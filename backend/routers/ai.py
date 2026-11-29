@@ -1100,6 +1100,9 @@ def _ask_trainer_response(
     # For the days the plan took, not every day the reply named (#266).
     result["day_summaries"] = outcome.day_summaries
     result["message_id"] = outcome.message_id
+    # The updates that changed a day, not every one the model sent: the screen
+    # counts them as "days modified".
+    result["plan_updates"] = outcome.plan_updates or None
     return schemas.AskTrainerResponse.model_validate(result)
 
 
