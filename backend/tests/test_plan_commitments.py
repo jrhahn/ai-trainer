@@ -398,6 +398,24 @@ async def test_an_unusable_commitment_never_costs_the_plan_change(
         "sources": [],
     }
 
+    # The day the edit lands on: the response counts only what changed.
+    async with TestSessionLocal() as db:
+        user = await crud.get_user_by_email(db, "rider@example.com")
+        await crud.upsert_training_plan(
+            db,
+            user.id,
+            [
+                {
+                    "date": "2026-04-10",
+                    "workoutType": "endurance",
+                    "title": "Endurance Ride",
+                    "description": "Steady Z2",
+                    "durationMinutes": 60,
+                }
+            ],
+        )
+        await db.commit()
+
     response = await client.post(
         "/api/v1/ai/ask-trainer",
         headers=auth_headers,

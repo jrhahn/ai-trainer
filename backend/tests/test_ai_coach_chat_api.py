@@ -49,6 +49,19 @@ CONTEXT_WORKOUT = {
 }
 
 
+async def _store_plan(auth_headers, days: list[dict]) -> None:
+    """The plan the updates land on: an update for a day the plan does not hold
+    changes nothing, and the response counts only what changed (2026-11-29)."""
+    import crud
+    from auth import decode_token
+    from tests.conftest import TestSessionLocal
+
+    user_id = decode_token(auth_headers["Authorization"].split(" ", 1)[1])
+    async with TestSessionLocal() as db:
+        await crud.upsert_training_plan(db, user_id, days)
+        await db.commit()
+
+
 @pytest.mark.asyncio
 async def test_ask_trainer_without_context_workout_uses_explicit_only_rule():
     """Without context_workout the prompt must use the 'explicit request only' planUpdates rule."""
@@ -147,6 +160,7 @@ async def test_ask_trainer_with_context_workout_forwards_plan_updates(
         ],
     }
 
+    await _store_plan(auth_headers, [CONTEXT_WORKOUT])
     response = await client.post(
         "/api/v1/ai/ask-trainer",
         headers=auth_headers,
@@ -586,6 +600,7 @@ async def test_ask_trainer_intervals_forwarded_through_http_endpoint(
         ],
     }
 
+    await _store_plan(auth_headers, [CONTEXT_WORKOUT])
     response = await client.post(
         "/api/v1/ai/ask-trainer",
         headers=auth_headers,

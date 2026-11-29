@@ -61,6 +61,10 @@ class ReplyOutcome:
     day_summaries: list[dict] = field(default_factory=list)
     # The stored reply's id, so its offers can be answered (ai-trainer-ops#338 T1).
     message_id: str | None = None
+    # The coach's updates that changed a day. One that left its day as it was is
+    # no change, and "1 day modified" under it was the app agreeing with a reply
+    # that claimed a correction it never made (2026-11-29).
+    plan_updates: list[dict] = field(default_factory=list)
 
 
 def offers_for_storage(captured: chat_capture.Captured) -> dict | None:
@@ -399,6 +403,8 @@ async def apply_reply(
             for change in commit.applied_changes
             if change.get("applied")
         }
+    effective_updates = [u for u in plan_updates if str(u.get("date")) in changed_dates]
+    assistant_message.plan_update_count = len(effective_updates) or None
     # The coach's sentence per changed day goes under the reply, for the days the
     # plan took: a day a guard kept as it was says nothing (ai-trainer-ops#266).
     day_summaries = [
@@ -488,6 +494,7 @@ async def apply_reply(
         ride_label_updates=ride_label_updates,
         day_summaries=day_summaries,
         message_id=assistant_message.id,
+        plan_updates=effective_updates,
     )
 
 

@@ -1595,12 +1595,13 @@ _CHANGED_DE = (
     r"(?:geändert|angepasst|verschoben|getauscht|gestrichen|eingetragen|umgestellt|"
     r"ersetzt|gekürzt|verkürzt|reduziert|umgeplant|aktualisiert|freigehalten|"
     r"herausgenommen|rausgenommen|gelöscht|hinzugefügt|eingeplant|umgewandelt|"
-    r"markiert|verlegt|(?:zu[mr]|zu\s+ein(?:em|er))\s+\w+\s+gemacht|frei\s*gemacht)"
+    r"markiert|verlegt|korrigiert|berichtigt|behoben|richtiggestellt|"
+    r"(?:zu[mr]|zu\s+ein(?:em|er))\s+\w+\s+gemacht|frei\s*gemacht)"
 )
 _CHANGED_EN = (
     r"(?:changed|moved|swapped|updated|adjusted|replaced|removed|added|turned|"
     r"marked|scheduled|rescheduled|cleared|shortened|cut|converted|switched|"
-    r"dropped|reduced|trimmed|shifted|pushed|lowered|capped)"
+    r"dropped|reduced|trimmed|shifted|pushed|lowered|capped|corrected|fixed)"
 )
 # A participle followed by another auxiliary belongs to someone else's clause:
 # "dass du die Einheit verschoben hast".
