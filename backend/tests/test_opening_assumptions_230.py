@@ -86,7 +86,7 @@ async def test_a_german_account_reads_the_assumptions_as_the_translation_has_the
         "Zwei Annahmen über dich möchte ich prüfen:\n"
         f"- {starting_hypotheses.GERMAN[VOLUME]}\n"
         f"- {GERMAN_STATEMENTS[RECOVERY]}\n\n"
-        "Die Fragen dazu sind oben im Chat angeheftet; antippen genügt."
+        "Die Fragen dazu stehen unten im Chat; antippen genügt."
     )
     # The hand-written German needs no call; only the model's own statement is
     # translated, and that German is kept for the hypothesis card.
@@ -104,7 +104,7 @@ async def test_an_english_account_reads_the_statements_as_stored(model, athlete)
     assert opening.content.endswith(
         "There are two assumptions about you I'd like to check:\n"
         f"- {VOLUME}\n- {RECOVERY}\n\n"
-        "The questions are pinned above the chat; one tap answers each."
+        "The questions follow at the end of the chat; one tap answers each."
     )
     assert asked == [] and opening.translations == {}
 
@@ -202,7 +202,7 @@ async def test_the_fixed_message_lists_the_fixed_assumptions_in_german(
             f"- {starting_hypotheses.GERMAN[hypothesis.statement]}" in opening.content
         )
     assert opening.content.endswith(
-        "Die Fragen dazu sind oben im Chat angeheftet; antippen genügt."
+        "Die Fragen dazu stehen unten im Chat; antippen genügt."
     )
 
 
@@ -224,7 +224,7 @@ async def test_without_any_german_the_assumptions_are_named_generically(
     )
     assert opening.content.endswith(
         "Zwei Annahmen über dich möchte ich prüfen. "
-        "Die Fragen dazu sind oben im Chat angeheftet; antippen genügt."
+        "Die Fragen dazu stehen unten im Chat; antippen genügt."
     )
 
 

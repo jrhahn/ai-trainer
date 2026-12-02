@@ -3,7 +3,7 @@ import type { WheelEvent } from 'react'
 import { ArrowDown, Send, Trash2 } from 'lucide-react'
 import { useShallow } from 'zustand/shallow'
 import ChatMessageView from './chat/ChatMessageView'
-import PinnedInquiry from './chat/PinnedInquiry'
+import CoachQuestion from './chat/CoachQuestion'
 import TimelineEventView from './chat/TimelineEventView'
 import { useAppStore } from '../store/useAppStore'
 import { useProfile } from '../queries/profile'
@@ -11,6 +11,7 @@ import { clearChatHistoryRemote } from '../services/user'
 import { buildFeed, groupMessagesIntoExchanges } from '../utils/coachTimeline'
 import type { TimelineEvent } from '../utils/coachTimeline'
 import { enterSends } from '../utils/enterSends'
+import { endsWithQuestion } from '../utils/endsWithQuestion'
 import type { TrainingDay, ChatMessage } from '../store/useAppStore'
 import { useT } from '../i18n'
 import { usePlanText } from '../hooks/usePlanTranslations'
@@ -178,10 +179,19 @@ export default function AIChat({ contextWorkout, className }: Props) {
     }
   }
 
+  // The coach's last word is a question still open: no reply after it, and no
+  // card question taking the turn.
+  const lastMessage = displayMessages.at(-1)
+  const openReplyQuestion =
+    !pinnedInquiry && !loading && lastMessage?.role === 'assistant' && endsWithQuestion(lastMessage.content)
+      ? lastMessage
+      : undefined
+
   const renderMessage = (msg: ChatMessage, key: string) => (
     <ChatMessageView
       key={key}
       msg={msg}
+      awaitsAnswer={msg === openReplyQuestion}
       lastFailedMessage={lastFailedMessage}
       retryDisabled={loading || !authToken || !userProfile}
       onRetry={(failed) => void sendMessage(failed, { skipAddUserMessage: true })}
@@ -308,6 +318,13 @@ export default function AIChat({ contextWorkout, className }: Props) {
             </div>
           ),
         )}
+        {pinnedInquiry && (
+          <CoachQuestion
+            inquiry={pinnedInquiry}
+            onAnswer={(answer, option) => handleInquiryAnswer(pinnedInquiry, answer, option)}
+            onSkip={() => handleInquirySkip(pinnedInquiry)}
+          />
+        )}
         {loading && !showLoadingInLatestExchange && renderLoadingIndicator()}
       </div>
 
@@ -320,14 +337,6 @@ export default function AIChat({ contextWorkout, className }: Props) {
           <ArrowDown size={12} aria-hidden="true" />
           {t('Newest')}
         </button>
-      )}
-
-      {pinnedInquiry && (
-        <PinnedInquiry
-          inquiry={pinnedInquiry}
-          onAnswer={(answer, option) => handleInquiryAnswer(pinnedInquiry, answer, option)}
-          onSkip={() => handleInquirySkip(pinnedInquiry)}
-        />
       )}
 
       {/* Input */}

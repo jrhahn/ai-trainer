@@ -20,11 +20,16 @@ import { button, textButton } from '../ui'
 // message that failed.
 export default function ChatMessageView({
   msg,
+  awaitsAnswer = false,
   lastFailedMessage,
   retryDisabled,
   onRetry,
 }: {
   msg: ChatMessage
+  /** The newest coach message ends in a question the athlete has not answered
+   *  yet: an amber rule on its left, lighter than an open card question's tint
+   *  (ai-trainer-ops#346). */
+  awaitsAnswer?: boolean
   lastFailedMessage: string | null
   retryDisabled: boolean
   onRetry: (failedUserMessage?: string) => void
@@ -36,8 +41,11 @@ export default function ChatMessageView({
         className={`text-sm ${
           msg.role === 'user'
             ? 'max-w-[80%] rounded-2xl rounded-br-sm bg-gray-100 px-3 py-2 text-gray-900'
-            : 'max-w-[90%] rounded-2xl rounded-bl-sm border border-gray-200 bg-white px-3 py-2 text-gray-800'
+            : `max-w-[90%] rounded-2xl rounded-bl-sm border border-gray-200 bg-white px-3 py-2 text-gray-800 ${
+                awaitsAnswer ? 'border-l-4 border-l-amber-400' : ''
+              }`
         }`}
+        data-awaits-answer={awaitsAnswer || undefined}
       >
         {msg.planUpdateCount ? (
           <>

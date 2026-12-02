@@ -121,13 +121,13 @@ test('a German account goes from sign-up to a chat error without English', async
   // The coach speaks first, in German, without a reload (ai-trainer-ops#153).
   // The stub model answers nothing, so this is the fixed text.
   await expect(page.getByText('Hallo! Dein erster Plan steht.', { exact: false })).toBeVisible()
-  // Its starting assumptions are pinned as questions, answered with one tap
-  // (ai-trainer-ops#154, #155); the next one takes the pin.
+  // Its starting assumptions are asked as questions at the end of the chat,
+  // answered with one tap (ai-trainer-ops#154, #155, #346); the next one follows.
   await expect(page.getByRole('group', { name: 'Antworten zum Antippen' })).toBeVisible()
   // The assumptions themselves read German too (ai-trainer-ops#215): they are
   // stored in English for the engine. The first message lists them, as the app
   // has them (ai-trainer-ops#230); no timeline card repeats them while their
-  // pinned question is open (ai-trainer-ops#338 T7).
+  // question is open (ai-trainer-ops#338 T7).
   for (const assumption of [
     'Du bist in den letzten zwei Monaten 3 bis 6 Stunden pro Woche gefahren',
     'Du hast schon nach einem strukturierten Plan mit Intervallen trainiert',
@@ -136,13 +136,13 @@ test('a German account goes from sign-up to a chat error without English', async
     await expect(page.getByTestId('timeline-event').filter({ hasText: assumption })).toHaveCount(0)
   }
   await page.getByRole('button', { name: '3–6 h' }).click()
-  await expect(page.getByTestId('pinned-inquiry')).toContainText('Hast du schon einmal nach einem Plan')
-  // A failed save: the answer cannot be sent, and the pin says so in German.
+  await expect(page.getByTestId('coach-question')).toContainText('Hast du schon einmal nach einem Plan')
+  // A failed save: the answer cannot be sent, and the question says so in German.
   // It read "Couldn't send that answer — try again." (ai-trainer-ops#268).
   await page.route('**/api/v1/users/me/inquiries/*/answer', (route) =>
     route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ detail: 'Internal error' }) })
   )
-  await page.getByTestId('pinned-inquiry').getByRole('button', { name: 'Nein, noch nie' }).click()
+  await page.getByTestId('coach-question').getByRole('button', { name: 'Nein, noch nie' }).click()
   await expect(page.getByText('Die Antwort ließ sich nicht senden. Versuch es noch einmal.')).toBeVisible()
   await page.unroute('**/api/v1/users/me/inquiries/*/answer')
   await noFormerEnglish(page, 'the dashboard')

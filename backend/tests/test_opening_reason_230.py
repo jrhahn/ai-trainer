@@ -89,8 +89,8 @@ def test_the_pinned_line_is_said_as_it_stands(language):
     gets it to repeat (ai-trainer-ops#230)."""
     block = opening_message.assumptions_block(["a", "b"], language)
 
-    assert block.endswith(prompts.PINNED_QUESTIONS_LINE[language])
-    assert prompts.PINNED_QUESTIONS_LINE[language] not in (
+    assert block.endswith(prompts.QUESTIONS_LINE[language])
+    assert prompts.QUESTIONS_LINE[language] not in (
         prompts.opening_message_system(language, "cycling")
     )
 
@@ -101,7 +101,7 @@ def test_no_tipp_for_a_tap_in_the_prompt_or_the_fixed_text():
     fixed = opening_message.fixed_message({"answers": {}}, "German")
     block = opening_message.assumptions_block(["Eine Annahme"], "German")
 
-    assert prompts.PINNED_QUESTIONS_LINE["German"] in block
+    assert prompts.QUESTIONS_LINE["German"] in block
     assert "Tipp" not in fixed and "Tipp" not in block
     assert "Tipp" not in prompts.opening_message_system("German", "cycling")
 
