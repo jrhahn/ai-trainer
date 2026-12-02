@@ -82,6 +82,10 @@ CODE_DEFAULT: dict[str, str] = {
     "ai_stub_provider": "canned AI answers for the end-to-end stacks; no deployment may switch them on",
     "strava_encryption_key": "the pre-#613 name of SECRETS_ENCRYPTION_KEY, read inside that line's default()",
     "duration_refresh_lookback_days": "follows intervals.icu's delay in computing moving_time, not the host",
+    # ai-trainer-ops#349: a local trial against another OpenAI-compatible
+    # endpoint first; forwarded only once a switch is decided.
+    "openai_base_url": "OpenAI itself until a switch of endpoint is decided (ai-trainer-ops#349)",
+    "openai_json_schema": "off until a switch of endpoint is decided (ai-trainer-ops#349)",
     "captcha_challenge_rate_limit_attempts": _LIMIT,
     "captcha_challenge_rate_limit_seconds": _LIMIT,
     "login_rate_limit_attempts": _LIMIT,

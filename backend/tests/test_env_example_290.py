@@ -31,6 +31,8 @@ NOT_FORWARDED = (
 NOT_IN_EXAMPLE: dict[str, str] = {
     "database_url": "compose.yml builds it from POSTGRES_* in .env.example",
     "git_sha": "the image build and the deploy set it",
+    "openai_base_url": "a local trial only until a switch of endpoint is decided (ai-trainer-ops#349)",
+    "openai_json_schema": "a local trial only until a switch of endpoint is decided (ai-trainer-ops#349)",
     "strava_encryption_key": "the old name of SECRETS_ENCRYPTION_KEY, still read; .env.example names it in a comment",
     "authelia_internal_url": "compose.yml's own address of its authelia service",
     "authelia_users_db_path": "compose.yml's own mount of the user store",
