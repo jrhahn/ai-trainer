@@ -431,6 +431,41 @@ class LLMProvider(Protocol):
     ) -> str: ...
 
 
+def openai_json_schema(schema: dict) -> dict:
+    """A Gemini response schema as JSON Schema for OpenAI's ``json_schema``
+    response format (ai-trainer-ops#349).
+
+    Gemini writes types in capitals (``OBJECT``) and orders properties with its
+    own ``propertyOrdering``; JSON Schema wants lower case and orders by the
+    ``properties`` mapping, which keeps Gemini's order when it is rebuilt in
+    that order. ``nullable`` becomes a type union. Everything else used here
+    (``description``, ``enum``, ``format``, ``items``, ``required``) is the same
+    in both, except that a nullable enum also lists ``None``.
+    """
+    out: dict = {}
+    for key, value in schema.items():
+        if key in ("propertyOrdering", "nullable"):
+            continue
+        if key == "type" and isinstance(value, str):
+            out["type"] = value.lower()
+        elif key == "properties" and isinstance(value, dict):
+            order = schema.get("propertyOrdering") or []
+            names = [n for n in order if n in value] + [
+                n for n in value if n not in order
+            ]
+            out["properties"] = {n: openai_json_schema(value[n]) for n in names}
+        elif key == "items" and isinstance(value, dict):
+            out["items"] = openai_json_schema(value)
+        else:
+            out[key] = value
+    if schema.get("nullable") and "type" in out:
+        out["type"] = [out["type"], "null"]
+        # An enum lists the allowed values outright: null has to be one of them.
+        if isinstance(out.get("enum"), list) and None not in out["enum"]:
+            out["enum"] = [*out["enum"], None]
+    return out
+
+
 class OpenAIProvider:
     _model: str = OPENAI_MODEL  # class-level default; overridden by __init__
     _task: str = TASK_COACH
@@ -447,16 +482,36 @@ class OpenAIProvider:
         self._model = model
         self._task = task
         self._api_key = api_key or settings.openai_api_key
+        # The owner's key may go to another OpenAI-compatible endpoint
+        # (ai-trainer-ops#349); an athlete's own key goes to OpenAI only, never
+        # to a host they did not choose.
+        base_url = (settings.openai_base_url or None) if not api_key else None
         # One retry of its own on a 5xx; ``_observed`` bounds the whole call.
         self._client = AsyncOpenAI(
             api_key=self._api_key,
+            base_url=base_url,
             timeout=task_timeout(task),
             max_retries=1,
         )
 
-    async def _complete(self, system: str, messages: list, json_mode: bool) -> str:
+    async def _complete(
+        self,
+        system: str,
+        messages: list,
+        json_mode: bool,
+        response_schema: dict | None = None,
+    ) -> str:
         kwargs: dict = {}
-        if json_mode:
+        if json_mode and response_schema is not None and settings.openai_json_schema:
+            kwargs["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "reply",
+                    "schema": openai_json_schema(response_schema),
+                    "strict": False,
+                },
+            }
+        elif json_mode:
             kwargs["response_format"] = {"type": "json_object"}
         response = await _observed(
             task=self._task,
@@ -481,12 +536,12 @@ class OpenAIProvider:
         token_accounting.log_payload("response", text)
         return text
 
-    # *response_schema* is accepted and ignored: it is written in Gemini's
-    # schema dialect, and OpenAI's equivalent (``json_schema`` response format)
-    # needs a different document plus a strictness decision of its own. Ignoring
-    # it leaves this provider exactly as it was — ``json_object`` mode, prose
-    # still possible — rather than failing a call the athlete's settings routed
-    # here. Worth wiring up if OpenAI ever becomes more than a fallback.
+    # *response_schema* is Gemini's dialect. With ``openai_json_schema`` on it
+    # goes out converted, as a non-strict ``json_schema`` response format
+    # (ai-trainer-ops#349); off, it is ignored as before — ``json_object`` mode,
+    # prose still possible — rather than failing a call the athlete's settings
+    # routed here. Non-strict: strict mode wants every property required and
+    # no optional fields, which the coach's schema has.
     async def chat(
         self,
         system: str,
@@ -497,7 +552,7 @@ class OpenAIProvider:
         token_accounting.log_payload("system", system)
         token_accounting.log_payload("user", user)
         return await self._complete(
-            system, [{"role": "user", "content": user}], json_mode
+            system, [{"role": "user", "content": user}], json_mode, response_schema
         )
 
     async def chat_history(
@@ -508,7 +563,7 @@ class OpenAIProvider:
         response_schema: dict | None = None,
     ) -> str:
         token_accounting.log_payload("system", system)
-        return await self._complete(system, list(messages), json_mode)
+        return await self._complete(system, list(messages), json_mode, response_schema)
 
 
 # The Gemini API version, said rather than left to the SDK. google-genai 3.0

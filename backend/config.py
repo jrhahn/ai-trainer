@@ -395,6 +395,14 @@ class Settings(BaseSettings):
     # AI providers
     # ------------------------------------------------------------------
     openai_api_key: str = ""
+    openai_base_url: str = ""
+    """Another OpenAI-compatible endpoint for the backend owner's OpenAI key,
+    e.g. an EU-hosted inference API (ai-trainer-ops#349). Empty: OpenAI itself.
+    Never applied to an athlete's own OpenAI key, which is sent to OpenAI only."""
+    openai_json_schema: bool = False
+    """Send a call's response schema as OpenAI's ``json_schema`` response format
+    instead of bare ``json_object`` (ai-trainer-ops#349). Off by default: the
+    schemas are written for Gemini and converted on the way out."""
     gemini_api_key: str = ""
     allow_admin_ai_key_fallback: bool = True
     """When True (default), AI requests fall back to the backend owner's keys if
