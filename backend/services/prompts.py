@@ -3627,8 +3627,12 @@ def rest_day_options_section(
     day = next((d for d in next_n_days or [] if d.get("date") == today), None)
     if day is None or day.get("actualDurationMinutes"):
         return ""
+    # A rest-like type, or no type and no minutes. A session type with no
+    # minutes yet is a session still to be filled in, not a rest day.
     kind = str(day.get("workoutType") or "").strip().lower()
-    if kind not in {"rest", "off", "rest day"} and (day.get("durationMinutes") or 0):
+    if kind not in {"rest", "off", "rest day", "ruhetag", "pause"} and (
+        kind or day.get("durationMinutes")
+    ):
         return ""
     goal = _rest_day_goal(profile, motivation_model, _parse_today(today))
     against = f"their goal ({goal})" if goal else "the week ahead"
