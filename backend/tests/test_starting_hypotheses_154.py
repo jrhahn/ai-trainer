@@ -216,7 +216,7 @@ async def test_without_usable_assumptions_the_fixed_ones_go_out_under_the_messag
     async with TestSessionLocal() as db:
         [message] = (await db.scalars(select(models.ChatMessage))).all()
     assert message.content.startswith("Eine schöne Nachricht.\n\n")
-    assert "oben im Chat angeheftet" in message.content
+    assert "unten im Chat" in message.content
 
 
 @pytest.mark.asyncio

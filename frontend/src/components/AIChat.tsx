@@ -3,7 +3,7 @@ import type { WheelEvent } from 'react'
 import { ArrowDown, Send, Trash2 } from 'lucide-react'
 import { useShallow } from 'zustand/shallow'
 import ChatMessageView from './chat/ChatMessageView'
-import PinnedInquiry from './chat/PinnedInquiry'
+import CoachQuestion from './chat/CoachQuestion'
 import TimelineEventView from './chat/TimelineEventView'
 import { useAppStore } from '../store/useAppStore'
 import { useProfile } from '../queries/profile'
@@ -11,6 +11,7 @@ import { clearChatHistoryRemote } from '../services/user'
 import { buildFeed, groupMessagesIntoExchanges } from '../utils/coachTimeline'
 import type { TimelineEvent } from '../utils/coachTimeline'
 import { enterSends } from '../utils/enterSends'
+import { endsWithQuestion } from '../utils/endsWithQuestion'
 import type { TrainingDay, ChatMessage } from '../store/useAppStore'
 import { useT } from '../i18n'
 import { usePlanText } from '../hooks/usePlanTranslations'
@@ -53,6 +54,46 @@ export default function AIChat({ contextWorkout, className }: Props) {
     forwardToCoach,
   } = useSendMessage(contextWorkout)
   const { timelineEvents, pinnedInquiry, handleInquiryAnswer, handleInquirySkip } = useCoachTimeline(forwardToCoach)
+  // While the coach's question is open, the input answers it (ai-trainer-ops#346).
+  const [inquiryBusy, setInquiryBusy] = useState(false)
+  const [inquiryError, setInquiryError] = useState('')
+  // A new or rephrased question starts without the last one's error. Reset while
+  // rendering, not in an effect (ai-trainer-ops#286).
+  const [errorFor, setErrorFor] = useState(pinnedInquiry && `${pinnedInquiry.id}|${pinnedInquiry.question}`)
+  const questionKey = pinnedInquiry && `${pinnedInquiry.id}|${pinnedInquiry.question}`
+  if (questionKey !== errorFor) {
+    setErrorFor(questionKey)
+    setInquiryError('')
+  }
+
+  const answerInquiry = async (answer: string, option?: number) => {
+    if (!pinnedInquiry || inquiryBusy || !answer.trim()) return
+    setInquiryBusy(true)
+    setInquiryError('')
+    try {
+      await handleInquiryAnswer(pinnedInquiry, answer.trim(), option)
+      if (option === undefined) setInput('')
+    } catch {
+      setInquiryError("Couldn't send that answer — try again.")
+    } finally {
+      setInquiryBusy(false)
+    }
+  }
+
+  const skipInquiry = async () => {
+    if (!pinnedInquiry) return
+    setInquiryBusy(true)
+    setInquiryError('')
+    try {
+      await handleInquirySkip(pinnedInquiry)
+    } catch {
+      setInquiryError("Couldn't skip that — try again.")
+    } finally {
+      setInquiryBusy(false)
+    }
+  }
+
+  const send = () => (pinnedInquiry ? void answerInquiry(input) : void sendMessage())
 
   const [showMemory, setShowMemory] = useState(false)
   // How many feed items show, for the chat length they were set at: a new
@@ -178,10 +219,19 @@ export default function AIChat({ contextWorkout, className }: Props) {
     }
   }
 
+  // The coach's last word is a question still open: no reply after it, and no
+  // card question taking the turn.
+  const lastMessage = displayMessages.at(-1)
+  const openReplyQuestion =
+    !pinnedInquiry && !loading && lastMessage?.role === 'assistant' && endsWithQuestion(lastMessage.content)
+      ? lastMessage
+      : undefined
+
   const renderMessage = (msg: ChatMessage, key: string) => (
     <ChatMessageView
       key={key}
       msg={msg}
+      awaitsAnswer={msg === openReplyQuestion}
       lastFailedMessage={lastFailedMessage}
       retryDisabled={loading || !authToken || !userProfile}
       onRetry={(failed) => void sendMessage(failed, { skipAddUserMessage: true })}
@@ -308,7 +358,16 @@ export default function AIChat({ contextWorkout, className }: Props) {
             </div>
           ),
         )}
-        {loading && !showLoadingInLatestExchange && renderLoadingIndicator()}
+        {pinnedInquiry && (
+          <CoachQuestion
+            inquiry={pinnedInquiry}
+            busy={inquiryBusy}
+            error={inquiryError}
+            onTap={(label, option) => void answerInquiry(label, option)}
+            onSkip={() => void skipInquiry()}
+          />
+        )}
+        {(inquiryBusy || (loading && !showLoadingInLatestExchange)) && renderLoadingIndicator()}
       </div>
 
       {awayFromBottom && (
@@ -322,14 +381,6 @@ export default function AIChat({ contextWorkout, className }: Props) {
         </button>
       )}
 
-      {pinnedInquiry && (
-        <PinnedInquiry
-          inquiry={pinnedInquiry}
-          onAnswer={(answer, option) => handleInquiryAnswer(pinnedInquiry, answer, option)}
-          onSkip={() => handleInquirySkip(pinnedInquiry)}
-        />
-      )}
-
       {/* Input */}
       <div className="flex gap-2 border-t border-gray-100 p-3">
         <textarea
@@ -339,18 +390,23 @@ export default function AIChat({ contextWorkout, className }: Props) {
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && enterSends()) {
               e.preventDefault()
-              void sendMessage()
+              send()
             }
           }}
-          placeholder={t('Ask your coach...')}
-          aria-label={t('Message to coach')}
+          placeholder={pinnedInquiry ? t('Answer your coach...') : t('Ask your coach...')}
+          aria-label={
+            pinnedInquiry ? t('Answer: {question}', { question: pinnedInquiry.question }) : t('Message to coach')
+          }
           rows={1}
-          className={`flex-1 resize-none ${inputClass}`}
+          disabled={inquiryBusy}
+          className={`flex-1 resize-none disabled:opacity-50 ${inputClass}`}
         />
         <button
-          onClick={() => void sendMessage()}
-          disabled={loading || !input.trim()}
-          aria-label={t('Send message')}
+          onClick={send}
+          // An answer to the coach's question does not wait for a chat reply in
+          // flight: it goes on to the coach once that reply is in.
+          disabled={(pinnedInquiry ? inquiryBusy : loading) || !input.trim()}
+          aria-label={pinnedInquiry ? t('Send answer') : t('Send message')}
           className={button}
         >
           <Send size={16} />
