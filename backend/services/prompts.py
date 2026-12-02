@@ -3564,6 +3564,15 @@ def ask_trainer_system_sections(
         # Beside the reply, never in it: the prose stays free (ai-trainer-ops#266).
         '- "claims": what your response tells the athlete happened in this reply, '
         '{"planChanged": true or false, "ftpChanged": true or false} (required)\n'
+        # The span a report covers, stated before the days are changed: the
+        # coach changed today and left the hard days after a sore throat or a
+        # cold (ai-trainer-ops#344).
+        '- "affectedUntil": when the athlete reports something that lasts beyond '
+        "today (illness or its first signs, pain or an injury, tiredness, a trip, "
+        "an event they want to be fresh for, little time), the last date "
+        '(YYYY-MM-DD) it still affects their training; "" otherwise. Every '
+        "session up to that date must fit it: change it in planUpdates, or say "
+        "in the reply why it stays.\n"
         f"{plan_updates_rule}"
     )
 
