@@ -106,7 +106,9 @@ vi.mock('../components/TrainingCalendar', () => ({
 }))
 
 vi.mock('../components/AIChat', () => ({
-  default: ({ className }: { className?: string }) => <div data-testid="ai-chat" data-class={className} />,
+  default: ({ className, showToday }: { className?: string; showToday?: boolean }) => (
+    <div data-testid="ai-chat" data-class={className} data-show-today={showToday ? 'yes' : undefined} />
+  ),
 }))
 
 vi.mock('../components/PredictionScoreboard', () => ({
@@ -2386,3 +2388,24 @@ describe('DashboardPage — the coach on a phone (ai-trainer-ops#338)', () => {
   })
 })
 
+describe('DashboardPage — two columns from lg up (ai-trainer-ops#347)', () => {
+  it('puts the coach in its own sticky right column and the overview on the left', async () => {
+    const today = formatLocalDate(new Date())
+    setupStore({
+      trainingPlan: [{ date: today, workoutType: 'endurance', title: 'Easy', description: 'Easy.', durationMinutes: 60 }],
+    })
+    renderDashboard()
+
+    const chat = await screen.findByTestId('ai-chat')
+    const column = chat.parentElement!
+    expect(column).toHaveClass('lg:col-start-2', 'lg:row-span-2', 'lg:sticky', 'lg:h-[calc(100vh-4rem)]')
+    // The card fills the column from lg up instead of its 60vh.
+    expect((chat.dataset.class ?? '').split(' ')).toEqual(expect.arrayContaining(['lg:h-auto', 'lg:flex-1']))
+    // The day and the week on the left, above; the season under them.
+    const week = screen.getByText('Your week')
+    expect(week.closest('.lg\\:col-start-1')).toHaveClass('lg:row-start-1')
+    expect(column.parentElement).toHaveClass('lg:grid')
+    // On a phone the card names today's session, which scrolls away above it.
+    expect(chat.dataset.showToday).toBe('yes')
+  })
+})

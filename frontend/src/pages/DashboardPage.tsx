@@ -194,144 +194,150 @@ export default function DashboardPage() {
       : null
   const otherRides = recentRides.filter((ride) => !needsAnswer(ride) && ride !== latestRide)
 
+  // From `lg` up two columns: the day, the week and the season on the left, the
+  // coach on the right at full height, sticky, its input at the bottom. Below
+  // that one column as before: the day first, the coach under it, the rest after
+  // (owner, 2026-12-02, ai-trainer-ops#347). One grid, so the coach is rendered
+  // once and keeps its state across a resize.
   return (
-    <div className="space-y-5">
-      {/* Header. Adding an activity sits here, beside the greeting, instead of
-          taking a row of its own above the week (ai-trainer-ops#68). */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
-            {/* No name means no comma: "Good morning!", not "Good morning, !" (ai-trainer-ops#40). */}
-            {/* No waving hand (ai-trainer-ops#51.7). It was one of the emoji
-                the issue names, and there is no lucide icon that reads as a
-                greeting — `Hand` is a hand, not a wave. A greeting by name needs
-                no decoration, so it is dropped rather than translated. */}
-            {firstName ? `${t(greeting())}, ${firstName}!` : `${t(greeting())}!`}
-          </h1>
-          <p className="text-gray-500 text-sm mt-0.5">{formatLongDate(new Date(), language)}</p>
+    <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:grid-rows-[auto_1fr] lg:gap-6">
+      <div className="space-y-5 lg:col-start-1 lg:row-start-1">
+        {/* Header. Adding an activity sits here, beside the greeting, instead of
+            taking a row of its own above the week (ai-trainer-ops#68). */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
+              {/* No name means no comma: "Good morning!", not "Good morning, !" (ai-trainer-ops#40). */}
+              {/* No waving hand (ai-trainer-ops#51.7). It was one of the emoji
+                  the issue names, and there is no lucide icon that reads as a
+                  greeting — `Hand` is a hand, not a wave. A greeting by name needs
+                  no decoration, so it is dropped rather than translated. */}
+              {firstName ? `${t(greeting())}, ${firstName}!` : `${t(greeting())}!`}
+            </h1>
+            <p className="text-gray-500 text-sm mt-0.5">{formatLongDate(new Date(), language)}</p>
+          </div>
+          {/* On a phone the icon alone: the German label left about 150 px of a
+              390 px screen for the greeting, which then took three lines
+              (ai-trainer-ops#131). From sm up the label alone, like every other
+              button. */}
+          <div className="flex shrink-0 gap-2">
+            {/* A race is what the plan is built toward, and setting one should be
+                as easy to find as an activity (ai-trainer-ops#175). */}
+            <button
+              type="button"
+              onClick={() => setAddRaceOpen(true)}
+              aria-label={t('Add race')}
+              className={`${button} min-h-10 min-w-10 justify-center`}
+            >
+              <Flag size={15} aria-hidden="true" className="sm:hidden" />
+              <span className="hidden sm:inline">{t('Add race')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setAddActivityOpen(true)}
+              aria-label={t('Add activity')}
+              className={`${button} min-h-10 min-w-10 justify-center`}
+            >
+              <Plus size={15} aria-hidden="true" className="sm:hidden" />
+              <span className="hidden sm:inline">{t('Add activity')}</span>
+            </button>
+          </div>
         </div>
-        {/* On a phone the icon alone: the German label left about 150 px of a
-            390 px screen for the greeting, which then took three lines
-            (ai-trainer-ops#131). From sm up the label alone, like every other
-            button. */}
-        <div className="flex shrink-0 gap-2">
-          {/* A race is what the plan is built toward, and setting one should be
-              as easy to find as an activity (ai-trainer-ops#175). */}
-          <button
-            type="button"
-            onClick={() => setAddRaceOpen(true)}
-            aria-label={t('Add race')}
-            className={`${button} min-h-10 min-w-10 justify-center`}
-          >
-            <Flag size={15} aria-hidden="true" className="sm:hidden" />
-            <span className="hidden sm:inline">{t('Add race')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setAddActivityOpen(true)}
-            aria-label={t('Add activity')}
-            className={`${button} min-h-10 min-w-10 justify-center`}
-          >
-            <Plus size={15} aria-hidden="true" className="sm:hidden" />
-            <span className="hidden sm:inline">{t('Add activity')}</span>
-          </button>
-        </div>
-      </div>
-      {addRaceOpen && <AddRaceDialog onClose={() => setAddRaceOpen(false)} />}
+        {addRaceOpen && <AddRaceDialog onClose={() => setAddRaceOpen(false)} />}
 
-      {/* A failed sync was silent: the rides just never came (ai-trainer-ops#95). */}
-      {analysisStatus === 'error' && analysisError && (
-        <p role="alert" className={note(false)}>
-          {/* syncErrorMessage builds one of four fixed sentences (ai-trainer-ops#121). */}
-          {t(analysisError)}
-        </p>
-      )}
+        {/* A failed sync was silent: the rides just never came (ai-trainer-ops#95). */}
+        {analysisStatus === 'error' && analysisError && (
+          <p role="alert" className={note(false)}>
+            {/* syncErrorMessage builds one of four fixed sentences (ai-trainer-ops#121). */}
+            {t(analysisError)}
+          </p>
+        )}
 
-      {/* What the athlete came for, before anything else on the page.  Also
-          where the week strip below reports: it selects, this re-renders (#634). */}
-      <SessionHero
-        sessions={selectedSessions}
-        date={selectedDate}
-        doneKeys={selectedDoneKeys}
-        onLog={setLoggingSession}
-      />
-      {isExpertMode && selectedDate === formatLocalDate(new Date()) && <DayBoardWhy />}
-      {/* The app rebuilt the plan by itself, and says why (#158, #206). */}
-      <PlanRebuildNotice />
-      {loggingSession && (
-        /* The same form as "Add activity", with this session as the answer to
-           "which planned session was it?" (ai-trainer-ops#171). A failed save
-           keeps the form, with the error and the save again (#127). */
-        <LogSessionDialog
-          key={`${loggingSession.date}#${loggingSession.slot ?? 0}`}
-          open
-          session={loggingSession}
-          onLogPlanned={logSession}
-          onClose={() => setLoggingSession(null)}
+        {/* What the athlete came for, before anything else on the page.  Also
+            where the week strip below reports: it selects, this re-renders (#634). */}
+        <SessionHero
+          sessions={selectedSessions}
+          date={selectedDate}
+          doneKeys={selectedDoneKeys}
+          onLog={setLoggingSession}
         />
-      )}
-
-      {/* Anything the plan and the sync do not know about: a ride on a rest
-          day, a run instead of the ride, a day the plan never covered (#47).
-          Opened from the header button, and mounted only while open so every
-          opening starts from an empty form. It asks whether this was a planned
-          session of the day, and logs it as that one if so (#170, #171). */}
-      {addActivityOpen && (
-        <LogSessionDialog open onLogPlanned={logSession} onClose={() => setAddActivityOpen(false)} />
-      )}
-      {editingActivity && (
-        <LogSessionDialog
-          /* Closing clears `editingActivity`, so this block unmounts and the
-             next entry's form is a fresh mount — that, not this key, is what
-             keeps one entry's values out of another's form, and the cancel test
-             pins it. The key is kept only so the guarantee survives a refactor
-             that renders the dialog unconditionally. */
-          key={`${editingActivity.date}#${editingActivity.slot}`}
-          open
-          editing={editingActivity}
-          onClose={() => setEditingActivity(null)}
-        />
-      )}
-
-      {/* The week is the daily read; the month is a question asked occasionally,
-          so it opens over the page instead of sitting under it (#621). */}
-      {trainingPlan.length > 0 && (
-        <WeekStrip
-          plan={trainingPlan}
-          selectedDate={selectedDate}
-          onSelect={setSelectedDate}
-          onShowMore={() => setCalendarOpen(true)}
-        />
-      )}
-
-      <Modal open={calendarOpen} onClose={() => setCalendarOpen(false)} title={t('Training calendar')}>
-        <TrainingCalendar showLoggedActivities />
-      </Modal>
-
-      {/* A ride the coach needs an answer about is the one piece of history
-          that stays on the first screen (ai-trainer-ops#68), and above the
-          chat: below a 60vh chat box it sat two screens down on a phone
-          (review of 2026-11-01, ai-trainer-ops#338 F5). */}
-      {ridesAwaitingAnswer.length > 0 && (
-        <div className={card}>
-          <h2 className={cardTitle}>{t('Needs your answer')}</h2>
-          <div className="divide-y divide-gray-100">{ridesAwaitingAnswer.map(renderRide)}</div>
-        </div>
-      )}
-
-      {latestRide && (
-        <div className={card}>
-          <h2 className={cardTitle}>{t('Your latest activity')}</h2>
-          <ActivityRow
-            ride={latestRide}
-            isNew={isNew(latestRide)}
-            onEdit={editEnteredActivity}
-            onRemove={removeEnteredActivity}
-            stacked
+        {isExpertMode && selectedDate === formatLocalDate(new Date()) && <DayBoardWhy />}
+        {/* The app rebuilt the plan by itself, and says why (#158, #206). */}
+        <PlanRebuildNotice />
+        {loggingSession && (
+          /* The same form as "Add activity", with this session as the answer to
+             "which planned session was it?" (ai-trainer-ops#171). A failed save
+             keeps the form, with the error and the save again (#127). */
+          <LogSessionDialog
+            key={`${loggingSession.date}#${loggingSession.slot ?? 0}`}
+            open
+            session={loggingSession}
+            onLogPlanned={logSession}
+            onClose={() => setLoggingSession(null)}
           />
-        </div>
-      )}
+        )}
 
+        {/* Anything the plan and the sync do not know about: a ride on a rest
+            day, a run instead of the ride, a day the plan never covered (#47).
+            Opened from the header button, and mounted only while open so every
+            opening starts from an empty form. It asks whether this was a planned
+            session of the day, and logs it as that one if so (#170, #171). */}
+        {addActivityOpen && (
+          <LogSessionDialog open onLogPlanned={logSession} onClose={() => setAddActivityOpen(false)} />
+        )}
+        {editingActivity && (
+          <LogSessionDialog
+            /* Closing clears `editingActivity`, so this block unmounts and the
+               next entry's form is a fresh mount — that, not this key, is what
+               keeps one entry's values out of another's form, and the cancel test
+               pins it. The key is kept only so the guarantee survives a refactor
+               that renders the dialog unconditionally. */
+            key={`${editingActivity.date}#${editingActivity.slot}`}
+            open
+            editing={editingActivity}
+            onClose={() => setEditingActivity(null)}
+          />
+        )}
+
+        {/* The week is the daily read; the month is a question asked occasionally,
+            so it opens over the page instead of sitting under it (#621). */}
+        {trainingPlan.length > 0 && (
+          <WeekStrip
+            plan={trainingPlan}
+            selectedDate={selectedDate}
+            onSelect={setSelectedDate}
+            onShowMore={() => setCalendarOpen(true)}
+          />
+        )}
+
+        <Modal open={calendarOpen} onClose={() => setCalendarOpen(false)} title={t('Training calendar')}>
+          <TrainingCalendar showLoggedActivities />
+        </Modal>
+
+        {/* A ride the coach needs an answer about is the one piece of history
+            that stays on the first screen (ai-trainer-ops#68), and above the
+            chat: below a 60vh chat box it sat two screens down on a phone
+            (review of 2026-11-01, ai-trainer-ops#338 F5). */}
+        {ridesAwaitingAnswer.length > 0 && (
+          <div className={card}>
+            <h2 className={cardTitle}>{t('Needs your answer')}</h2>
+            <div className="divide-y divide-gray-100">{ridesAwaitingAnswer.map(renderRide)}</div>
+          </div>
+        )}
+
+        {latestRide && (
+          <div className={card}>
+            <h2 className={cardTitle}>{t('Your latest activity')}</h2>
+            <ActivityRow
+              ride={latestRide}
+              isNew={isNew(latestRide)}
+              onEdit={editEnteredActivity}
+              onRemove={removeEnteredActivity}
+              stacked
+            />
+          </div>
+        )}
+      </div>
       {/* The coach right after today and the week: on a phone it sat below the
           cold-start, season and countdown cards, almost two screens down, the
           last thing a new tester reached (review of 2026-11-01,
@@ -339,7 +345,7 @@ export default function DashboardPage() {
       {/* Coach Timeline — the recent-training summary opens the conversation as a
           pinned coach entry, then plan updates, recommendations and chat interleave
           in the feed below (#418). Takes up the majority of the remaining space. */}
-      <div className="flex flex-col">
+      <div className="flex flex-col lg:sticky lg:top-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:h-[calc(100vh-4rem)] lg:self-start">
         {/* `sr-only`, not deleted (ai-trainer-ops#51.6). The words appeared
             twice, a hand's width apart: here as the section label, and again as
             the card's own title inside `AIChat`.
@@ -357,68 +363,74 @@ export default function DashboardPage() {
 
         <TrainingSummaryCard summaryLoading={summaryLoading} />
 
-        <AIChat contextWorkout={coachContextWorkout} className="md:h-[60vh] md:min-h-[24rem]" />
+        <AIChat
+          contextWorkout={coachContextWorkout}
+          showToday
+          className="md:h-[60vh] md:min-h-[24rem] lg:h-auto lg:min-h-0 lg:flex-1"
+        />
       </div>
+      <div className="space-y-5 lg:col-start-1 lg:row-start-2">
 
-      {/* What a plan without rides rests on (ai-trainer-ops#89). */}
-      <ColdStartNote />
-      {/* The race the athlete trains for stays in view: it renders only when
-          one is ahead, and it is the goal, not history (ai-trainer-ops#68). */}
-      <SeasonCountdown />
+        {/* What a plan without rides rests on (ai-trainer-ops#89). */}
+        <ColdStartNote />
+        {/* The race the athlete trains for stays in view: it renders only when
+            one is ahead, and it is the goal, not history (ai-trainer-ops#68). */}
+        <SeasonCountdown />
 
-      {/* What the weeks are for: this one and the ones after it
-          (ai-trainer-ops#98). */}
-      {trainingPlan.length > 0 && <SeasonPlan />}
+        {/* What the weeks are for: this one and the ones after it
+            (ai-trainer-ops#98). */}
+        {trainingPlan.length > 0 && <SeasonPlan />}
 
-      {/* Strava history analysis progress */}
-      <ActivityAnalysisProgress />
+        {/* Strava history analysis progress */}
+        <ActivityAnalysisProgress />
 
-      {/* Everything else is one tap away, not stacked under the coach
-          (ai-trainer-ops#68; the owner: "the chat is the interface"). A native
-          disclosure: no state, keyboard and screen reader work as they are. */}
-      {(otherRides.length > 0 || hasScoredPredictions || isExpertMode) && (
-      <details className={`group ${card}`}>
-        <summary className={`cursor-pointer select-none ${cardTitle}`}>
-          {t('More: recent activities and predictions')}
-        </summary>
-        <div className="mt-3 space-y-5">
-          {otherRides.length > 0 && (
-            <div>
-              <h2 className="text-sm font-semibold text-gray-900">{t('Recent activities')}</h2>
-              <div className="divide-y divide-gray-100">{otherRides.map(renderRide)}</div>
-            </div>
-          )}
+        {/* Everything else is one tap away, not stacked under the coach
+            (ai-trainer-ops#68; the owner: "the chat is the interface"). A native
+            disclosure: no state, keyboard and screen reader work as they are. */}
+        {(otherRides.length > 0 || hasScoredPredictions || isExpertMode) && (
+        <details className={`group ${card}`}>
+          <summary className={`cursor-pointer select-none ${cardTitle}`}>
+            {t('More: recent activities and predictions')}
+          </summary>
+          <div className="mt-3 space-y-5">
+            {otherRides.length > 0 && (
+              <div>
+                <h2 className="text-sm font-semibold text-gray-900">{t('Recent activities')}</h2>
+                <div className="divide-y divide-gray-100">{otherRides.map(renderRide)}</div>
+              </div>
+            )}
 
-          {/* How often the coach's checkable predictions came true, misses
-              included (ai-trainer-ops#16). Renders nothing until one is scored. */}
-          <PredictionScoreboard />
+            {/* How often the coach's checkable predictions came true, misses
+                included (ai-trainer-ops#16). Renders nothing until one is scored. */}
+            <PredictionScoreboard />
 
-          {/* Everything below here is expert mode, gathered in one place so turning
-              it on adds a block at the bottom rather than pushing the coach down. */}
-          {isExpertMode && (
-            <p className="text-sm text-gray-500">
-              {t('Consumed tokens')}:{' '}
-              <span className="font-medium text-gray-900">{consumedTokens.toLocaleString(localeTag(language))}</span>
-            </p>
-          )}
+            {/* Everything below here is expert mode, gathered in one place so turning
+                it on adds a block at the bottom rather than pushing the coach down. */}
+            {isExpertMode && (
+              <p className="text-sm text-gray-500">
+                {t('Consumed tokens')}:{' '}
+                <span className="font-medium text-gray-900">{consumedTokens.toLocaleString(localeTag(language))}</span>
+              </p>
+            )}
 
-          {/* Form and fitness over time: a diagnostic, not a daily read.  #619
-              promoted it onto the front page; it belongs behind expert mode. */}
-          {isExpertMode && (
-            // Nothing while its code arrives; the rest of the dashboard stays.
-            <Suspense fallback={null}>
-              <ProgressionChart />
-            </Suspense>
-          )}
+            {/* Form and fitness over time: a diagnostic, not a daily read.  #619
+                promoted it onto the front page; it belongs behind expert mode. */}
+            {isExpertMode && (
+              // Nothing while its code arrives; the rest of the dashboard stays.
+              <Suspense fallback={null}>
+                <ProgressionChart />
+              </Suspense>
+            )}
 
-          {/* Coach's model of the athlete + its confidences — expert mode only */}
-          {isExpertMode && <AthletePerformanceModelCard />}
+            {/* Coach's model of the athlete + its confidences — expert mode only */}
+            {isExpertMode && <AthletePerformanceModelCard />}
 
-          {/* Recent plan changes / override analytics — expert mode only (#357) */}
-          {isExpertMode && authToken && <PlanChangesPanel authToken={authToken} />}
-        </div>
-      </details>
-      )}
+            {/* Recent plan changes / override analytics — expert mode only (#357) */}
+            {isExpertMode && authToken && <PlanChangesPanel authToken={authToken} />}
+          </div>
+        </details>
+        )}
+      </div>
     </div>
   )
 }

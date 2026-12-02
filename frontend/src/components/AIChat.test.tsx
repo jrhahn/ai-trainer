@@ -144,6 +144,20 @@ describe('AIChat', () => {
     expect(classes).toContain('md:max-h-none')
   })
 
+  it("names today's session in a slim line on a phone when asked to (ai-trainer-ops#347)", () => {
+    setupStore()
+    const day: TrainingDay = { date: '2026-06-15', workoutType: 'endurance', title: 'Endurance Base', description: '', durationMinutes: 90 }
+    const { unmount } = render(<AIChat contextWorkout={day} showToday />)
+    const line = screen.getByTestId('chat-today')
+    expect(line).toHaveTextContent(/^Today: Endurance Base · /)
+    expect(line).toHaveClass('lg:hidden')
+    unmount()
+
+    // The day view passes its day for context only: no line there.
+    render(<AIChat contextWorkout={day} />)
+    expect(screen.queryByTestId('chat-today')).not.toBeInTheDocument()
+  })
+
   it('shows a welcome message when there is no chat history', () => {
     setupStore()
     render(<AIChat />)
@@ -243,7 +257,8 @@ describe('AIChat', () => {
     beforeEach(() => {
       extra = 0
       vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
-        return this.children.length * 100 + extra
+        // The feed scrolls; its one child holds the items.
+        return (this.firstElementChild?.children.length ?? 0) * 100 + extra
       })
       vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => 400)
     })
@@ -306,6 +321,36 @@ describe('AIChat', () => {
       release([planEntry({ recordedAt: '2026-06-15T10:10:00.000Z' })])
       await screen.findByText('Coach chat')
       expect(feed.scrollTop).toBe(200)
+    })
+
+    it('stays at the bottom when the feed changes size, and not when scrolled up (ai-trainer-ops#347)', () => {
+      const callbacks: (() => void)[] = []
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: () => void) {
+            callbacks.push(callback)
+          }
+          observe() {}
+          disconnect() {}
+        },
+      )
+      setupStore({ chatHistory: exchanges(3) })
+      render(<AIChat />)
+      const feed = screen.getByLabelText('Coach chat messages')
+
+      // The keyboard opens: the same content, a smaller box, the view moved up.
+      feed.scrollTop = 100
+      act(() => callbacks.forEach((callback) => callback()))
+      expect(feed.scrollTop).toBe(300)
+
+      // Scrolled up on purpose: a resize leaves them there.
+      extra = 600
+      feed.scrollTop = 200
+      fireEvent.scroll(feed)
+      act(() => callbacks.forEach((callback) => callback()))
+      expect(feed.scrollTop).toBe(200)
+      vi.unstubAllGlobals()
     })
 
     it('keeps the same message in view when older ones are added above it', () => {
