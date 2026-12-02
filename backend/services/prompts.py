@@ -1713,7 +1713,7 @@ STARTING_HYPOTHESIS_CATEGORIES = STARTING_CATEGORIES
 # Said as it stands, not translated anew on every call: the model made "a tap"
 # into "ein Tipp", a hint (ai-trainer-ops#230). The app adds it under the
 # assumptions, which it lists itself (services.opening_message).
-PINNED_QUESTIONS_LINE = {
+QUESTIONS_LINE = {
     "German": "Die Fragen dazu stehen unten im Chat; antippen genügt.",
     "English": "The questions follow at the end of the chat; one tap answers each.",
 }

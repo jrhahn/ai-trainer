@@ -627,7 +627,7 @@ def test_the_prompt_asks_for_two_testable_assumptions_in_the_language():
     # The app lists them under the message, with the pinned line as it stands
     # (ai-trainer-ops#230): the model is told not to name them itself.
     assert "do not name them in it" in system
-    assert prompts.PINNED_QUESTIONS_LINE["German"] not in system
-    assert prompts.PINNED_QUESTIONS_LINE["German"] in (
+    assert prompts.QUESTIONS_LINE["German"] not in system
+    assert prompts.QUESTIONS_LINE["German"] in (
         opening_message.assumptions_block(["Erholt sich schnell"], "German")
     )

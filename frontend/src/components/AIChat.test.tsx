@@ -1475,11 +1475,14 @@ describe('AIChat pinned inquiries (#506)', () => {
     expect(question).toHaveTextContent('Your rides show the absence but never the reason.')
     expect(question).toHaveTextContent('Settings > Athlete > Availability')
     expect(question).toHaveClass('bg-amber-50')
-    // In the feed, after the newest message, and the input answers it.
+    // In the feed, after the newest message, before the input.
     const feed = screen.getByLabelText('Coach chat messages')
     expect(feed.contains(question)).toBe(true)
     expect(screen.getByText('A solid week.').compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.getByPlaceholderText('Answer your coach...')).toBe(screen.getByLabelText(/^Answer:/))
+    const input = screen.getByPlaceholderText('Ask your coach...')
+    expect(question.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The chat's input stays the chat: a new athlete's first words reach the coach.
+    expect(input).toBe(screen.getByLabelText('Message to coach'))
   })
 
   it("marks the coach's reply that ends in a question until the athlete answers (ai-trainer-ops#346)", async () => {
@@ -1499,27 +1502,25 @@ describe('AIChat pinned inquiries (#506)', () => {
     expect(screen.getByText(/Shall I make Wednesday easy too\?/).closest('[data-awaits-answer]')).toBeNull()
   })
 
-  it('leaves a reply that ends in a statement unmarked', () => {
+  it('leaves a reply that ends in a statement unmarked, and one under an open card question', async () => {
     setupStore({
       chatHistory: [
         { role: 'user', content: 'My throat is sore.', timestamp: '2026-06-15T10:00:00.000Z' },
         { role: 'assistant', content: 'Was it bad? Then rest today.', timestamp: '2026-06-15T10:00:01.000Z' },
       ],
     })
-    render(<AIChat />)
+    const { unmount } = render(<AIChat />)
     expect(document.querySelector('[data-awaits-answer]')).toBeNull()
-  })
+    unmount()
 
-  it('asks the coach again once the question is dealt with', async () => {
-    setupStore()
+    // The card question has the turn: one amber mark at a time.
+    setupStore({
+      chatHistory: [{ role: 'assistant', content: 'Shall I make Wednesday easy too?', timestamp: '2026-06-15T10:00:01.000Z' }],
+    })
     mockFetchAthleteInquiries.mockResolvedValue([inquiry()])
-    mockDismissAthleteInquiry.mockResolvedValue(undefined)
     render(<AIChat />)
-
     await screen.findByTestId('coach-question')
-    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
-    await waitFor(() => expect(screen.queryByTestId('coach-question')).not.toBeInTheDocument())
-    expect(screen.getByPlaceholderText('Ask your coach...')).toBe(screen.getByLabelText('Message to coach'))
+    expect(document.querySelector('[data-awaits-answer]')).toBeNull()
   })
 
   it('pins only the longest-waiting question, not every open one', async () => {
@@ -1547,7 +1548,7 @@ describe('AIChat pinned inquiries (#506)', () => {
 
     const pin = await screen.findByTestId('coach-question')
     await typeAnswer('Work trips.')
-    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     await waitFor(() => expect(screen.queryByTestId('coach-question')).not.toBeInTheDocument())
     expect(mockAnswerAthleteInquiry).toHaveBeenCalledWith('token-123', 'inq-1', 'Work trips.')
@@ -1638,7 +1639,7 @@ describe('AIChat pinned inquiries (#506)', () => {
 
     await screen.findByTestId('coach-question')
     await typeAnswer('Sunny. Ride again tomorrow?')
-    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     expect(await screen.findByText('Tomorrow is a ride now.')).toBeInTheDocument()
     expect(mockAskTrainer).toHaveBeenCalledWith(
@@ -1652,11 +1653,7 @@ describe('AIChat pinned inquiries (#506)', () => {
 
   it('sends the card answer on once the chat request in flight has finished', async () => {
     setupStore()
-    // The question arrives while a chat reply is still on its way.
-    let releaseInquiries: (value: unknown) => void = () => {}
-    mockFetchAthleteInquiries
-      .mockImplementationOnce(() => new Promise((resolve) => { releaseInquiries = resolve }))
-      .mockResolvedValue([inquiry()])
+    mockFetchAthleteInquiries.mockResolvedValue([inquiry()])
     let finishFirst: (value: { response: string }) => void = () => {}
     mockAskTrainer
       .mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve }))
@@ -1668,13 +1665,12 @@ describe('AIChat pinned inquiries (#506)', () => {
       forwardToCoach: true,
     })
     render(<AIChat />)
+    await screen.findByTestId('coach-question')
 
     await userEvent.type(screen.getByPlaceholderText('Ask your coach...'), 'How was my week?')
     await userEvent.click(screen.getByRole('button', { name: /Send message/i }))
-    releaseInquiries([inquiry()])
-    await screen.findByTestId('coach-question')
     await typeAnswer('Sunny. Ride again tomorrow?')
-    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     expect(await screen.findByText('Good legs and good weather, fair enough.')).toBeInTheDocument()
     expect(mockAskTrainer).toHaveBeenCalledTimes(1)
 
@@ -1703,7 +1699,7 @@ describe('AIChat pinned inquiries (#506)', () => {
 
     await screen.findByTestId('coach-question')
     await typeAnswer('Can I ride tomorrow instead?')
-    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     expect(await screen.findByText('Tomorrow is a ride now.')).toBeInTheDocument()
   })
@@ -1720,7 +1716,7 @@ describe('AIChat pinned inquiries (#506)', () => {
 
     await screen.findByTestId('coach-question')
     await typeAnswer('Work trips.')
-    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     expect(await screen.findByText('Thanks, noted.')).toBeInTheDocument()
     expect(mockAskTrainer).not.toHaveBeenCalled()
@@ -1748,7 +1744,7 @@ describe('AIChat pinned inquiries (#506)', () => {
 
     await screen.findByTestId('coach-question')
     await typeAnswer('dunno')
-    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     const pin = await screen.findByTestId('coach-question')
     await waitFor(() =>
@@ -1771,7 +1767,7 @@ describe('AIChat pinned inquiries (#506)', () => {
 
     await screen.findByTestId('coach-question')
     await typeAnswer('still dunno')
-    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     await waitFor(() => expect(screen.queryByTestId('coach-question')).not.toBeInTheDocument())
     expect(
@@ -1803,7 +1799,7 @@ describe('AIChat pinned inquiries (#506)', () => {
 
     await screen.findByTestId('coach-question')
     await typeAnswer('Work trips.')
-    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     expect(await screen.findByText(/Couldn't send that answer/)).toBeInTheDocument()
     expect(screen.getByTestId('coach-question')).toBeInTheDocument()
@@ -1909,7 +1905,7 @@ describe('AIChat pinned inquiry edge cases (#506)', () => {
     const box = await typeAnswer('Work trips.')
     fireEvent.keyDown(box, { key: 'Enter' })
     fireEvent.keyDown(box, { key: 'Enter' })
-    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     // waitFor still catches a genuine double send: at two calls this can never
     // settle on one, so the test times out rather than passing.
@@ -1926,7 +1922,7 @@ describe('AIChat pinned inquiry edge cases (#506)', () => {
 
     await screen.findByTestId('coach-question')
     await typeAnswer('Work trips.')
-    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     await waitFor(() => expect(screen.queryByTestId('coach-question')).not.toBeInTheDocument())
     // Question and answer are still recorded; there is simply no third message.
@@ -2010,7 +2006,7 @@ describe('AIChat pinned inquiry resilience (#506)', () => {
 
     // The disabled attributes are the single guard against a double submit.
     await waitFor(() => expect(skip).toBeDisabled())
-    expect(screen.getByRole('button', { name: 'Send answer' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
     expect(screen.getByLabelText(/^Answer:/)).toBeDisabled()
     fireEvent.click(skip)
     expect(mockDismissAthleteInquiry).toHaveBeenCalledTimes(1)
@@ -2037,7 +2033,7 @@ describe('AIChat pinned inquiry resilience (#506)', () => {
 
     await screen.findByTestId('coach-question')
     await typeAnswer('dunno')
-    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     await waitFor(() =>
       expect(screen.getByTestId('coach-question')).toHaveTextContent(
@@ -2066,7 +2062,7 @@ describe('AIChat pinned inquiry resilience (#506)', () => {
 
     await screen.findByTestId('coach-question')
     await typeAnswer('dunno')
-    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     await waitFor(() =>
       expect(screen.getByTestId('coach-question')).toHaveTextContent(
@@ -2098,7 +2094,7 @@ describe('AIChat pinned inquiry resilience (#506)', () => {
 
     await screen.findByTestId('coach-question')
     await typeAnswer('Work trips.')
-    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(screen.queryByTestId('coach-question')).not.toBeInTheDocument())
 
     release([inquiry()])
@@ -2125,11 +2121,11 @@ describe('AIChat pinned inquiry vs. background refresh (#506)', () => {
 
   it('discards a list fetch that was already in flight when the athlete skipped', async () => {
     setupStore()
-    const second = { ...inquiry, id: 'inq-2', question: 'Which days suit a long ride?' }
     let releaseFetch: (value: unknown) => void = () => {}
     mockFetchAthleteInquiries
-      .mockResolvedValueOnce([inquiry, second])
+      .mockResolvedValueOnce([inquiry])
       .mockImplementation(() => new Promise((resolve) => { releaseFetch = resolve }))
+    mockAskTrainer.mockResolvedValue({ response: 'Sure thing.' })
     mockAnswerAthleteInquiry.mockResolvedValue({
       inquiry: { ...inquiry, status: 'answered' as const, answer: 'Work trips.' },
       accepted: true,
@@ -2139,20 +2135,21 @@ describe('AIChat pinned inquiry vs. background refresh (#506)', () => {
 
     await screen.findByTestId('coach-question')
 
-    // Answering the first question kicks off a refresh that is still in flight...
-    await typeAnswer('Work trips.')
-    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }))
-    await waitFor(() => expect(screen.getByTestId('coach-question')).toHaveTextContent('Which days suit a long ride?'))
+    // An ordinary chat message kicks off a refresh that is still in flight...
+    fireEvent.change(screen.getByLabelText('Message to coach'), {
+      target: { value: 'How is my week looking?' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
     await waitFor(() => expect(mockFetchAthleteInquiries).toHaveBeenCalledTimes(2))
 
-    // ...while the athlete skips the next one. A skip writes no chat message, so
-    // that fetch is never cancelled: the handled-id filter is the only thing
-    // standing between it and a re-pin.
+    // ...while the athlete skips the pinned question. A skip writes no chat
+    // message, so the effect is never re-run and that fetch is never cancelled —
+    // the handled-id filter is the only thing standing between it and a re-pin.
     fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
     await waitFor(() => expect(screen.queryByTestId('coach-question')).not.toBeInTheDocument())
 
     // The stale list resolves last and must not resurrect the skipped question.
-    releaseFetch([second])
+    releaseFetch([inquiry])
     await Promise.resolve()
     await waitFor(() => expect(screen.queryByTestId('coach-question')).not.toBeInTheDocument())
   })

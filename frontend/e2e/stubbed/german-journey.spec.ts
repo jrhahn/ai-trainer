@@ -145,11 +145,6 @@ test('a German account goes from sign-up to a chat error without English', async
   await page.getByTestId('coach-question').getByRole('button', { name: 'Nein, noch nie' }).click()
   await expect(page.getByText('Die Antwort ließ sich nicht senden. Versuch es noch einmal.')).toBeVisible()
   await page.unroute('**/api/v1/users/me/inquiries/*/answer')
-  // While a question is open the input answers it; skipped, it asks the coach
-  // again (ai-trainer-ops#346).
-  await expect(page.getByPlaceholder('Antworte deinem Coach …')).toBeVisible()
-  await page.getByTestId('coach-question').getByRole('button', { name: 'Später' }).click()
-  await expect(page.getByTestId('coach-question')).toHaveCount(0)
   await noFormerEnglish(page, 'the dashboard')
 
   const input = page.getByPlaceholder('Frag deinen Coach …')

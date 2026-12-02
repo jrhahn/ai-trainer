@@ -54,46 +54,6 @@ export default function AIChat({ contextWorkout, className }: Props) {
     forwardToCoach,
   } = useSendMessage(contextWorkout)
   const { timelineEvents, pinnedInquiry, handleInquiryAnswer, handleInquirySkip } = useCoachTimeline(forwardToCoach)
-  // While the coach's question is open, the input answers it (ai-trainer-ops#346).
-  const [inquiryBusy, setInquiryBusy] = useState(false)
-  const [inquiryError, setInquiryError] = useState('')
-  // A new or rephrased question starts without the last one's error. Reset while
-  // rendering, not in an effect (ai-trainer-ops#286).
-  const [errorFor, setErrorFor] = useState(pinnedInquiry && `${pinnedInquiry.id}|${pinnedInquiry.question}`)
-  const questionKey = pinnedInquiry && `${pinnedInquiry.id}|${pinnedInquiry.question}`
-  if (questionKey !== errorFor) {
-    setErrorFor(questionKey)
-    setInquiryError('')
-  }
-
-  const answerInquiry = async (answer: string, option?: number) => {
-    if (!pinnedInquiry || inquiryBusy || !answer.trim()) return
-    setInquiryBusy(true)
-    setInquiryError('')
-    try {
-      await handleInquiryAnswer(pinnedInquiry, answer.trim(), option)
-      if (option === undefined) setInput('')
-    } catch {
-      setInquiryError("Couldn't send that answer — try again.")
-    } finally {
-      setInquiryBusy(false)
-    }
-  }
-
-  const skipInquiry = async () => {
-    if (!pinnedInquiry) return
-    setInquiryBusy(true)
-    setInquiryError('')
-    try {
-      await handleInquirySkip(pinnedInquiry)
-    } catch {
-      setInquiryError("Couldn't skip that — try again.")
-    } finally {
-      setInquiryBusy(false)
-    }
-  }
-
-  const send = () => (pinnedInquiry ? void answerInquiry(input) : void sendMessage())
 
   const [showMemory, setShowMemory] = useState(false)
   // How many feed items show, for the chat length they were set at: a new
@@ -361,13 +321,11 @@ export default function AIChat({ contextWorkout, className }: Props) {
         {pinnedInquiry && (
           <CoachQuestion
             inquiry={pinnedInquiry}
-            busy={inquiryBusy}
-            error={inquiryError}
-            onTap={(label, option) => void answerInquiry(label, option)}
-            onSkip={() => void skipInquiry()}
+            onAnswer={(answer, option) => handleInquiryAnswer(pinnedInquiry, answer, option)}
+            onSkip={() => handleInquirySkip(pinnedInquiry)}
           />
         )}
-        {(inquiryBusy || (loading && !showLoadingInLatestExchange)) && renderLoadingIndicator()}
+        {loading && !showLoadingInLatestExchange && renderLoadingIndicator()}
       </div>
 
       {awayFromBottom && (
@@ -390,23 +348,18 @@ export default function AIChat({ contextWorkout, className }: Props) {
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && enterSends()) {
               e.preventDefault()
-              send()
+              void sendMessage()
             }
           }}
-          placeholder={pinnedInquiry ? t('Answer your coach...') : t('Ask your coach...')}
-          aria-label={
-            pinnedInquiry ? t('Answer: {question}', { question: pinnedInquiry.question }) : t('Message to coach')
-          }
+          placeholder={t('Ask your coach...')}
+          aria-label={t('Message to coach')}
           rows={1}
-          disabled={inquiryBusy}
-          className={`flex-1 resize-none disabled:opacity-50 ${inputClass}`}
+          className={`flex-1 resize-none ${inputClass}`}
         />
         <button
-          onClick={send}
-          // An answer to the coach's question does not wait for a chat reply in
-          // flight: it goes on to the coach once that reply is in.
-          disabled={(pinnedInquiry ? inquiryBusy : loading) || !input.trim()}
-          aria-label={pinnedInquiry ? t('Send answer') : t('Send message')}
+          onClick={() => void sendMessage()}
+          disabled={loading || !input.trim()}
+          aria-label={t('Send message')}
           className={button}
         >
           <Send size={16} />

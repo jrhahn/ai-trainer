@@ -317,7 +317,7 @@ _ASSUMPTIONS_LEAD = {
 
 def assumptions_block(lines: list[str], language: str | None) -> str:
     """The starting assumptions under the message, as the hypothesis cards show
-    them, and the line on the pinned questions (ai-trainer-ops#230).
+    them, and the line on the questions (ai-trainer-ops#230).
 
     The model used to translate the English statements into its message on the
     fly, and garbled them ("Einvoraus-Ermüdung"). The app lists them itself:
@@ -326,13 +326,13 @@ def assumptions_block(lines: list[str], language: str | None) -> str:
     """
     key = "German" if language == "German" else "English"
     if not lines:
-        return f"{_ASSUMPTIONS_LEAD[key]}. {prompts.PINNED_QUESTIONS_LINE[key]}"
+        return f"{_ASSUMPTIONS_LEAD[key]}. {prompts.QUESTIONS_LINE[key]}"
     return "\n".join(
         [
             f"{_ASSUMPTIONS_LEAD[key]}:",
             *[f"- {line}" for line in lines],
             "",
-            prompts.PINNED_QUESTIONS_LINE[key],
+            prompts.QUESTIONS_LINE[key],
         ]
     )
 
