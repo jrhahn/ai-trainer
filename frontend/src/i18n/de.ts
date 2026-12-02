@@ -1679,6 +1679,8 @@ export const DE: Record<string, string> = {
   'Toggle expert mode': 'Expertenmodus umschalten',
   'Toggle menu': 'Menü umschalten',
   'Navigation menu': 'Navigationsmenü',
+  'Expand menu': 'Menü ausklappen',
+  'Collapse menu': 'Menü einklappen',
   'Close dialog': 'Dialog schließen',
   'Delete this activity? Its training load goes with it.': 'Diese Aktivität löschen? Ihre Trainingsbelastung wird mit gelöscht.',
   new: 'neu',

@@ -432,6 +432,44 @@ describe('updateRideMetricLabel', () => {
   })
 })
 
+describe('toggleSidebar (ai-trainer-ops#348)', () => {
+  it('flips the rail and remembers it for this browser', () => {
+    const initial = useAppStore.getState().sidebarCollapsed
+    useAppStore.getState().toggleSidebar()
+    expect(useAppStore.getState().sidebarCollapsed).toBe(!initial)
+    expect(localStorage.getItem('ai_trainer_sidebar_collapsed')).toBe(String(!initial))
+    useAppStore.getState().toggleSidebar()
+    expect(localStorage.getItem('ai_trainer_sidebar_collapsed')).toBe(String(initial))
+  })
+
+  it.each([
+    ['true', false, true],
+    ['false', true, false],
+    [null, true, true],
+    [null, false, false],
+  ])('starts from the stored %s, else as a rail on a mid-sized screen (%s)', async (stored, midSized, expected) => {
+    vi.resetModules()
+    if (stored === null) localStorage.removeItem('ai_trainer_sidebar_collapsed')
+    else localStorage.setItem('ai_trainer_sidebar_collapsed', stored)
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: midSized && query.includes('1279px') }))
+    const { useAppStore: fresh } = await import('./useAppStore')
+    expect(fresh.getState().sidebarCollapsed).toBe(expected)
+    vi.unstubAllGlobals()
+    localStorage.removeItem('ai_trainer_sidebar_collapsed')
+  })
+
+  it('starts full when the screen cannot be asked', async () => {
+    vi.resetModules()
+    localStorage.removeItem('ai_trainer_sidebar_collapsed')
+    vi.stubGlobal('matchMedia', () => {
+      throw new Error('no matchMedia')
+    })
+    const { useAppStore: fresh } = await import('./useAppStore')
+    expect(fresh.getState().sidebarCollapsed).toBe(false)
+    vi.unstubAllGlobals()
+  })
+})
+
 describe('toggleExpertMode', () => {
   it('flips the expert-mode flag', () => {
     const initial = useAppStore.getState().isExpertMode

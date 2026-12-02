@@ -24,10 +24,14 @@ vi.mock('../i18n', async (importOriginal) => ({
 }))
 const mockToggleExpertMode = vi.hoisted(() => vi.fn())
 const mockLogout = vi.hoisted(() => vi.fn())
+const mockToggleSidebar = vi.hoisted(() => vi.fn())
 let expertMode = false
+let rail = false
 type StoreShape = {
   isExpertMode: boolean
   toggleExpertMode: () => void
+  sidebarCollapsed: boolean
+  toggleSidebar: () => void
   logout: () => void
 }
 vi.mock('../store/useAppStore', () => ({
@@ -35,6 +39,8 @@ vi.mock('../store/useAppStore', () => ({
     selector({
       isExpertMode: expertMode,
       toggleExpertMode: mockToggleExpertMode,
+      sidebarCollapsed: rail,
+      toggleSidebar: mockToggleSidebar,
       logout: mockLogout,
     }),
 }))
@@ -56,6 +62,7 @@ beforeEach(() => {
   // The profile is react-query's, not the store's (ai-trainer-ops#273).
   setProfile({ name: 'Jane Rider' } as UserProfile)
   expertMode = false
+  rail = false
   mockUseImportProgress.mockReturnValue({ status: 'idle', imported: 0, skipped: 0 })
 })
 
@@ -303,5 +310,48 @@ describe('Layout', () => {
     renderLayout()
     expect(screen.getAllByRole('link', { name: 'Guide' })[0]).toHaveAttribute('href', '/anleitung')
     mockLanguage.mockReturnValue('en')
+  })
+})
+
+describe('Layout — the sidebar as a rail (ai-trainer-ops#348)', () => {
+  const sidebar = () => screen.getByRole('complementary', { name: 'Navigation menu' })
+
+  it('collapses to a rail of icons from a button at its foot', async () => {
+    renderLayout()
+    expect(sidebar()).toHaveClass('w-56')
+    const toggle = within(sidebar()).getByRole('button', { name: 'Collapse menu' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(toggle)
+    expect(mockToggleSidebar).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps every entry named for screen readers and as a tooltip when narrow', () => {
+    rail = true
+    renderLayout()
+    expect(sidebar()).toHaveClass('w-16')
+    expect(screen.getByRole('main')).toHaveClass('md:ml-16')
+    for (const name of ['Coach', 'Settings', 'Guide', 'Privacy policy', 'Legal notice']) {
+      const link = within(sidebar()).getByRole('link', { name })
+      expect(link).toHaveAttribute('title', name)
+      expect(within(link).getByText(name)).toHaveClass('sr-only')
+    }
+    expect(within(sidebar()).getByRole('button', { name: 'Expert' })).toBeInTheDocument()
+    expect(within(sidebar()).getByRole('button', { name: 'Sign out' })).toHaveAttribute('title', 'Sign out')
+    const toggle = within(sidebar()).getByRole('button', { name: 'Expand menu' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('shows the labels and no tooltips when full', () => {
+    renderLayout()
+    const settings = within(sidebar()).getByRole('link', { name: 'Settings' })
+    expect(settings).not.toHaveAttribute('title')
+    expect(within(settings).getByText('Settings')).not.toHaveClass('sr-only')
+    expect(screen.getByRole('main')).toHaveClass('md:ml-56')
+  })
+
+  it('glides for a moment, and not at all when the system asks for less motion', () => {
+    renderLayout()
+    expect(sidebar()).toHaveClass('transition-[width]', 'duration-150', 'motion-reduce:transition-none')
+    expect(screen.getByRole('main')).toHaveClass('motion-reduce:transition-none')
   })
 })

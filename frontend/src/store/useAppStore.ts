@@ -20,6 +20,7 @@ function forgetLegacyToken(): void {
 }
 
 const EXPERT_MODE_KEY = 'ai_trainer_expert_mode'
+const SIDEBAR_COLLAPSED_KEY = 'ai_trainer_sidebar_collapsed'
 const UI_LANGUAGE_KEY = 'ai_trainer_ui_language'
 
 /** The interface language the athlete chose in Settings, per browser like the
@@ -39,6 +40,23 @@ function readExpertMode(): boolean {
 
 function persistExpertMode(value: boolean): void {
   writeLocal(EXPERT_MODE_KEY, value ? 'true' : 'false')
+}
+
+/** Whether the desktop sidebar is a narrow icon rail (ai-trainer-ops#348), per
+ * browser like the expert mode. Until the athlete chooses, it starts as a rail
+ * on mid-sized screens, where the dashboard's two columns need the room. */
+function readSidebarCollapsed(): boolean {
+  const stored = readLocal(SIDEBAR_COLLAPSED_KEY)
+  if (stored === 'true' || stored === 'false') return stored === 'true'
+  try {
+    return window.matchMedia('(max-width: 1279px)').matches
+  } catch {
+    return false
+  }
+}
+
+function persistSidebarCollapsed(value: boolean): void {
+  writeLocal(SIDEBAR_COLLAPSED_KEY, value ? 'true' : 'false')
 }
 import {
   fetchChatHistory,
@@ -186,6 +204,8 @@ interface AppState {
     feelLegs: 'fresh' | 'normal' | 'heavy' | null,
   ) => void
   toggleExpertMode: () => void
+  sidebarCollapsed: boolean
+  toggleSidebar: () => void
   setUiLanguage: (language: 'auto' | 'en' | 'de') => void
   pendingCoachMessage: string | null
   setPendingCoachMessage: (msg: string | null) => void
@@ -250,6 +270,7 @@ export const useAppStore = create<AppState>()(
     ...initialState,    // Expert mode preference — persisted per browser (lib/storage), survives tab close.
     // NOT part of initialState so that resetAll() / logout() does not clear it.
     isExpertMode: readExpertMode(),
+    sidebarCollapsed: readSidebarCollapsed(),
     // Same reasoning: a sign-out does not change which language this browser reads.
     uiLanguage: readUiLanguage(),    // Null until App has asked the server whether a cookie session exists
     // (`resumeSession`, ai-trainer-ops#45).
@@ -339,6 +360,12 @@ export const useAppStore = create<AppState>()(
         const next = !state.isExpertMode
         persistExpertMode(next)
         return { isExpertMode: next }
+      }),
+    toggleSidebar: () =>
+      set((state) => {
+        const next = !state.sidebarCollapsed
+        persistSidebarCollapsed(next)
+        return { sidebarCollapsed: next }
       }),
     loadUserData: (tokenOverride) => {
       const token = tokenOverride ?? get().authToken
