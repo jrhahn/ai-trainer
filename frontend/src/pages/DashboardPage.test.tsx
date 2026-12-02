@@ -2401,13 +2401,26 @@ describe('DashboardPage — two columns from lg up (ai-trainer-ops#347)', () => 
     expect(column).toHaveClass('lg:col-start-2', 'lg:row-span-2', 'lg:sticky', 'lg:h-[calc(100vh-4rem)]')
     // The card fills the column from lg up instead of its 60vh.
     expect((chat.dataset.class ?? '').split(' ')).toEqual(expect.arrayContaining(['lg:h-auto', 'lg:flex-1', 'lg:min-h-[18rem]']))
-    // A long summary above it scrolls on its own instead of squeezing the chat.
-    expect(within(column).getByTestId('summary-slot')).toHaveClass('lg:max-h-[30vh]', 'lg:overflow-y-auto')
     // The day and the week on the left, above; the season under them.
     const week = screen.getByText('Your week')
     expect(week.closest('.lg\\:col-start-1')).toHaveClass('lg:row-start-1')
     expect(column.parentElement).toHaveClass('lg:grid')
     // On a phone the card names today's session, which scrolls away above it.
     expect(chat.dataset.showToday).toBe('yes')
+  })
+
+  it('keeps the recent-training summary out of the coach column, on the left under the day', async () => {
+    // Owner, 2026-12-02: the summary above the chat pushed the coach down.
+    setupStore({
+      riderAssessment: assessmentWithStatus({ trainingStatusLabel: 'On track' }),
+    })
+    renderDashboard()
+
+    const summary = (await screen.findByText('Your recent training summary')).closest('div.rounded-2xl')!
+    const chat = await screen.findByTestId('ai-chat')
+    expect(chat.parentElement!.contains(summary)).toBe(false)
+    expect(summary.closest('.lg\\:col-start-1')).toHaveClass('lg:row-start-2')
+    // On a phone, one column: the coach first, the summary after it.
+    expect(chat.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })
