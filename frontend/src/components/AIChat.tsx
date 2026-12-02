@@ -59,7 +59,7 @@ export default function AIChat({ contextWorkout, showToday = false, className }:
     sendMessage,
     forwardToCoach,
   } = useSendMessage(contextWorkout)
-  const { timelineEvents, pinnedInquiry, handleInquiryAnswer, handleInquirySkip } = useCoachTimeline(forwardToCoach)
+  const { timelineEvents, openInquiry, handleInquiryAnswer, handleInquirySkip } = useCoachTimeline(forwardToCoach)
 
   const [showMemory, setShowMemory] = useState(false)
   // How many feed items show, for the chat length they were set at: a new
@@ -163,7 +163,7 @@ export default function AIChat({ contextWorkout, showToday = false, className }:
     const ownMessageArrived = chatHistory.length > seenChatLengthRef.current && lastRole === 'user'
     seenChatLengthRef.current = chatHistory.length
     if (atBottomRef.current || ownMessageArrived) scrollToBottom()
-  }, [chatHistory.length, lastRole, loading, timelineEvents.length, pinnedInquiry?.id])
+  }, [chatHistory.length, lastRole, loading, timelineEvents.length, openInquiry?.id])
 
   // The feed changes size without a new message: the phone's keyboard opens,
   // the phone turns, the dashboard's columns resize; or what is in it grows: the
@@ -206,7 +206,7 @@ export default function AIChat({ contextWorkout, showToday = false, className }:
   // card question taking the turn.
   const lastMessage = displayMessages.at(-1)
   const openReplyQuestion =
-    !pinnedInquiry && !loading && lastMessage?.role === 'assistant' && endsWithQuestion(lastMessage.content)
+    !openInquiry && !loading && lastMessage?.role === 'assistant' && endsWithQuestion(lastMessage.content)
       ? lastMessage
       : undefined
 
@@ -352,11 +352,11 @@ export default function AIChat({ contextWorkout, showToday = false, className }:
               </div>
             ),
           )}
-          {pinnedInquiry && (
+          {openInquiry && (
             <CoachQuestion
-              inquiry={pinnedInquiry}
-              onAnswer={(answer, option) => handleInquiryAnswer(pinnedInquiry, answer, option)}
-              onSkip={() => handleInquirySkip(pinnedInquiry)}
+              inquiry={openInquiry}
+              onAnswer={(answer, option) => handleInquiryAnswer(openInquiry, answer, option)}
+              onSkip={() => handleInquirySkip(openInquiry)}
             />
           )}
           {loading && !showLoadingInLatestExchange && renderLoadingIndicator()}

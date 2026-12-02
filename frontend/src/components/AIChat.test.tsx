@@ -1476,7 +1476,7 @@ describe('AIChat — Coach Timeline events', () => {
  * help, because the call never happens (#534).
  */
 async function typeAnswer(value: string) {
-  // Re-fires the change until it sticks. PinnedInquiry clears its answer state
+  // Re-fires the change until it sticks. CoachQuestion clears its answer state
   // in an effect keyed on the question, so a change applied before that effect
   // runs is wiped and a single fireEvent silently loses the text.
   await waitFor(() => {
