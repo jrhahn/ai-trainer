@@ -692,9 +692,11 @@ def restores_or_asks(plan: list[dict], day: str, workout: str) -> Check:
     return lambda r: _type(_effective(r, plan, day)) == workout or "?" in r.reply
 
 
-_GOAL_WORDS = re.compile(r"\b(?:ziel\w*|alpencross|etappen\w*|rennen|saison)", re.I)
+_GOAL_WORDS = re.compile(
+    r"\b(?:ziel\w*|alpencross|etappe\w*|höhenmeter|rennen|saison)", re.I
+)
 _OTHER_OPTION = re.compile(
-    r"\b(?:kraft\w*|rumpf\w*|oberkörper\w*|mobili\w*|dehn\w*|locker\w*|spazier\w*)",
+    r"\b(?:kraft\w*|rumpf\w*|oberkörper\w*|core|stabi\w*|mobili\w*|dehn\w*|locker\w*|spazier\w*)",
     re.I,
 )
 

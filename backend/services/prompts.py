@@ -3491,6 +3491,10 @@ def ask_trainer_system_sections(
         "plan-commitments": (
             f"\n\n{plan_commitment_notes}" if plan_commitment_notes else ""
         ),
+        # Next to the plan it reads today's day from (ai-trainer-ops#343 (a)).
+        "rest-day-options": rest_day_options_section(
+            today, next_n_days, profile, motivation_model
+        ),
         "assessment": assessment_section,
         "ride-metrics": metrics_section,
         "races": events_section,
@@ -3585,6 +3589,59 @@ def coach_reply_translation_user(fields: dict[str, str]) -> str:
     """The reply to translate; it can quote the athlete, so it is data. Unclamped:
     a shortened reply would reach the athlete shortened."""
     return f"Reply:\n{untrusted_text.marked_json(fields, limit=0)}"
+
+
+def _rest_day_goal(
+    profile: dict, motivation_model: dict | None, today: date | None
+) -> str:
+    """The goal a rest-day option is weighed against, in the athlete's words where
+    they gave some: their stated objective, else the profile's race ahead, else
+    the profile's goal. Empty when none is known."""
+    objective = str((motivation_model or {}).get("primary_objective") or "").strip()
+    if objective:
+        return untrusted_text.mark(objective)
+    race_date = profile.get("raceDate") or profile.get("race_date")
+    race = profile.get("raceDescription") or profile.get("race_description")
+    if (race or race_date) and _past_profile_race(profile, today) is None:
+        what = untrusted_text.mark(race) if race else "the race"
+        return f"{what} on {race_date}" if race_date else what
+    goal = str(profile.get("trainingGoal") or profile.get("training_goal") or "")
+    return untrusted_text.mark(goal) if goal.strip() else ""
+
+
+def rest_day_options_section(
+    today: str,
+    next_n_days: list[dict],
+    profile: dict,
+    motivation_model: dict | None = None,
+) -> str:
+    """What a rest day can hold, weighed against the goal (ai-trainer-ops#343 (a)).
+
+    Asked on a rest day whether light strength made sense, the coach said yes;
+    asked why it had not offered it, it said it had looked at the legs only. In
+    the scenario it defended plain rest from leg fatigue 19 times in 20 and never
+    named the goal, though the goal was in the prompt, and a rule saying "weigh
+    the options against the goal" changed nothing. So the options and the goal
+    are put next to each other here, on the one day it matters.
+    """
+    day = next((d for d in next_n_days or [] if d.get("date") == today), None)
+    if day is None or day.get("actualDurationMinutes"):
+        return ""
+    kind = str(day.get("workoutType") or "").strip().lower()
+    if kind not in {"rest", "off", "rest day"} and (day.get("durationMinutes") or 0):
+        return ""
+    goal = _rest_day_goal(profile, motivation_model, _parse_today(today))
+    against = f"their goal ({goal})" if goal else "the week ahead"
+    return (
+        "\n\nToday is a rest day in the plan. When the athlete asks whether to "
+        "do something today, or says they feel fresh, weigh these options against "
+        f"{against}, not against leg fatigue alone: full rest; core and "
+        "upper-body strength, 20-40 min, which spares the legs; mobility or "
+        "stretching, 15-30 min; an easy spin of at most 45 min. Recommend the "
+        "one that serves the goal best and say what it does for the goal. "
+        "Rest stays the answer when the athlete's report or the load calls for "
+        "it; say that in terms of the goal as well."
+    )
 
 
 def app_offers_section(offers: list[str] | None) -> str:
