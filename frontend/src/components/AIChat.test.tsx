@@ -289,6 +289,25 @@ describe('AIChat', () => {
       expect(feed.scrollTop).toBe(feed.scrollHeight)
     })
 
+    it('does not pull down again for an own message that is already there (review of #1354)', async () => {
+      // A failed send leaves the athlete's message last. A plan update arriving
+      // later must not pull back down someone who scrolled up since.
+      setupStore({
+        chatHistory: [...exchanges(3), { role: 'user' as const, content: 'Unanswered', timestamp: '2026-06-15T10:09:00.000Z' }],
+      })
+      let release: (value: unknown) => void = () => {}
+      mockFetchPlanHistory.mockImplementation(() => new Promise((resolve) => { release = resolve }))
+      render(<AIChat />)
+      const feed = screen.getByLabelText('Coach chat messages')
+      extra = 600
+      feed.scrollTop = 200
+      fireEvent.scroll(feed)
+
+      release([planEntry({ recordedAt: '2026-06-15T10:10:00.000Z' })])
+      await screen.findByText('Coach chat')
+      expect(feed.scrollTop).toBe(200)
+    })
+
     it('keeps the same message in view when older ones are added above it', () => {
       setupStore({ chatHistory: exchanges(6) })
       render(<AIChat />)

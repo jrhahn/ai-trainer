@@ -145,11 +145,16 @@ export default function AIChat({ contextWorkout, className }: Props) {
     keepPositionRef.current = null
   }, [visibleItemCount])
 
-  // New content: follow it when reading at the bottom, and always after the
-  // athlete's own message — they just wrote it and wait for the answer.
+  // New content: follow it when reading at the bottom, and always right after
+  // the athlete's own message — they just wrote it and wait for the answer. Only
+  // when it arrives: a failed send leaves it the last message, and a later
+  // refresh must not pull back down someone who scrolled up since.
   const lastRole = chatHistory.at(-1)?.role
+  const seenChatLengthRef = useRef(chatHistory.length)
   useLayoutEffect(() => {
-    if (atBottomRef.current || lastRole === 'user') scrollToBottom()
+    const ownMessageArrived = chatHistory.length > seenChatLengthRef.current && lastRole === 'user'
+    seenChatLengthRef.current = chatHistory.length
+    if (atBottomRef.current || ownMessageArrived) scrollToBottom()
   }, [chatHistory.length, lastRole, loading, timelineEvents.length, pinnedInquiry?.id])
 
   const handleMessagesScroll = () => {
