@@ -129,6 +129,18 @@ describe('App, signed out', () => {
     }
   })
 
+  it.each([
+    [false, 'md:left-56'],
+    [true, 'md:left-16'],
+  ])('starts the banner beside the sidebar (rail %s) (ai-trainer-ops#348)', async (rail, left) => {
+    useAppStore.setState({ dataLoadFailures: [], dataLoadWarning: 'Banner beside the sidebar.', sidebarCollapsed: rail })
+    await renderResumed()
+
+    const banner = screen.getByText('Banner beside the sidebar.').closest('div.fixed')
+    expect(banner).toHaveClass(left, 'motion-reduce:transition-none')
+    useAppStore.setState({ sidebarCollapsed: false })
+  })
+
   it('offers no retry for a failed action alone', async () => {
     // A warning with no failed load behind it: reloading would not help.
     useAppStore.setState({ dataLoadFailures: [], dataLoadWarning: 'The conversation could not be cleared.' })

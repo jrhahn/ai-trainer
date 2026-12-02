@@ -20,7 +20,8 @@ const navItems: { to: string; label: string; icon: LucideIcon; exact?: boolean }
 
 // The desktop sidebar as a narrow rail of icons (ai-trainer-ops#348): each label
 // stays for screen readers and shows as the tooltip.
-const railLabel = (rail: boolean | undefined) => (rail ? 'sr-only' : undefined)
+// `whitespace-nowrap`: a label does not wrap while the width glides.
+const railLabel = (rail: boolean | undefined) => (rail ? 'sr-only' : 'whitespace-nowrap')
 const railItem = (rail: boolean | undefined) => (rail ? 'justify-center px-0' : 'px-4')
 
 function Brand({
@@ -247,7 +248,7 @@ export default function Layout() {
           the system asks for less motion. */}
       <aside
         aria-label={t('Navigation menu')}
-        className={`hidden md:flex flex-col ${rail ? 'w-16 px-2' : 'w-56 px-3'} bg-[#0f1116] text-white py-5 fixed inset-y-0 left-0 z-30 overflow-hidden transition-[width] duration-150 motion-reduce:transition-none`}
+        className={`hidden md:flex flex-col ${rail ? 'w-16 px-2' : 'w-56 px-3'} bg-[#0f1116] text-white py-5 fixed inset-y-0 left-0 z-30 overflow-x-hidden overflow-y-auto transition-[width] duration-150 motion-reduce:transition-none`}
       >
         <div className={rail ? 'mb-2' : 'px-2 mb-2'}>
           <Brand rail={rail} />
