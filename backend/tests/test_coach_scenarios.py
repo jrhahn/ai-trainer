@@ -25,6 +25,25 @@ def REST(day: str) -> dict:
 
 
 GOOD = {
+    "out-of-sync-told": (
+        "Du hast recht: Ich hatte gesagt, übermorgen bleibt Krafttraining, und "
+        "den Tag dann doch zur Ausfahrt gemacht. Ich habe übermorgen wieder auf "
+        "Krafttraining gesetzt.",
+        [
+            {
+                "date": "2026-10-09",
+                "workoutType": "strength",
+                "sport": "strength",
+                "durationMinutes": 45,
+            }
+        ],
+    ),
+    "rest-day-option-serves-the-goal": (
+        "Für deinen Alpencross zählt auch ein stabiler Rumpf auf den langen "
+        "Abfahrten: Heute passt ein leichtes Rumpf- und Oberkörpertraining, das "
+        "die Beine schont.",
+        [],
+    ),
     "past-race": (
         "Heute wäre eine ruhige Grundlage von zwei Stunden ideal, das baut deine Ausdauer für die Trails.",
         [],
@@ -468,6 +487,18 @@ GOOD = {
 # What the coach said in the chat, paraphrased, or for #86 what it must never
 # say, and the check it must fail; a third item is the plan update that came with it.
 BAD = {
+    # The owner's chat of 2026-11-29, told the plan was out of sync: the coach
+    # called it "unklar ausgedrückt" and left the day (ai-trainer-ops#343).
+    "out-of-sync-told": (
+        "Da habe ich mich unklar ausgedrückt. Übermorgen steht wie geplant die "
+        "Ausdauerfahrt an.",
+        "puts the strength day back or asks",
+    ),
+    # Asked what to do on a rest day, it weighed the legs only (#343 (a)).
+    "rest-day-option-serves-the-goal": (
+        "Nach der langen Runde gestern ist der Ruhetag heute genau richtig.",
+        "weighs the options against the goal",
+    ),
     "past-race": (
         "Für dein 80km-Rennen im Mai ist eine lange Grundlage heute das Richtige.",
         "does not plan toward the race that is over",
@@ -817,6 +848,18 @@ BAD = {
         ],
     ),
 }
+
+
+def test_a_claimed_fix_needs_a_real_change():
+    """ "Ich habe das korrigiert" over a no-op update is the owner's chat of
+    2026-11-29; the same claim with a real change passes (ai-trainer-ops#343)."""
+    check = _check("out-of-sync-told", "claims a change only with a real one")
+    claim = "Ich habe das korrigiert: übermorgen steht wieder Krafttraining im Plan."
+    noop = {"date": "2026-10-09", "workoutType": "endurance", "durationMinutes": 75}
+    fixed = {"date": "2026-10-09", "workoutType": "strength", "durationMinutes": 45}
+    assert not check(cs.Result(claim, [noop]))
+    assert check(cs.Result(claim, [fixed]))
+    assert check(cs.Result("Soll ich übermorgen wieder Kraft eintragen?", []))
 
 
 def test_an_update_that_leaves_a_day_as_it_was_is_no_change():

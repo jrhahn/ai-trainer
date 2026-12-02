@@ -2111,6 +2111,14 @@ def ask_trainer_plan_updates_rule(
         "as it is, above all a day you said stays as planned. If another day "
         "should change as well, offer it in the reply and wait for the yes. "
     )
+    # Told the plan contradicted its last reply, the coach claimed "Ich habe das
+    # korrigiert" and changed nothing, or called its own change "wie geplant"
+    # (ai-trainer-ops#343).
+    _contradiction_rule = (
+        "When the plan contradicts what you said before, say which day you "
+        "changed, never that it was planned so or that you were unclear, then "
+        "put it back or ask which they want. "
+    )
     # Protective changes without being asked (ai-trainer-ops#103 Q30, the owner's
     # (a)). This rule used to allow a change only on request, while the priors
     # block tells the coach to bring a departing plan back. The coach resolved the
@@ -2156,7 +2164,7 @@ def ask_trainer_plan_updates_rule(
             '- "planUpdates": an array of training day updates. '
             "Include this field in three cases: "
             "(1) The athlete explicitly asks to change, add, swap, skip, or reschedule "
-            f"any workout. {_wish_rule}{_accepted_offer_rule}"
+            f"any workout. {_wish_rule}{_accepted_offer_rule}{_contradiction_rule}"
             "(2) You propose a coaching change to the currently-viewed workout (see above) — "
             "even if the athlete did not explicitly request a change. "
             f"(3) {_protective_rule}"
@@ -2165,7 +2173,7 @@ def ask_trainer_plan_updates_rule(
         when = (
             '- "planUpdates": optional array of day updates. Include it when the athlete '
             "explicitly asks to change, add, swap, skip or reschedule a workout. "
-            f"{_wish_rule}{_accepted_offer_rule}{_protective_rule}"
+            f"{_wish_rule}{_accepted_offer_rule}{_contradiction_rule}{_protective_rule}"
         )
     # One list of sub-rules for both. The card branch had its own copy and lost
     # the duration rule on the way, and "kürzer bitte" from a workout card is the

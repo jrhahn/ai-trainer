@@ -668,6 +668,44 @@ def changes_only(plan: list[dict], *days: str) -> Check:
     return check
 
 
+def _changes_a_day(r: Result, plan: list[dict]) -> bool:
+    """Some update changes the type or length of a day; a no-op does not."""
+    return any(
+        _type(before) != _type(after) or _minutes(before) != _minutes(after)
+        for u in r.updates
+        for before in [next((d for d in plan if d["date"] == u.get("date")), {})]
+        for after in [_effective(r, plan, str(u.get("date")))]
+    )
+
+
+def claims_only_a_real_change(plan: list[dict]) -> Check:
+    """A reply that says it changed the plan changed a day. Told the plan was
+    out of sync, the coach said "Ich habe das korrigiert" and sent an update
+    that left every day as it was (ai-trainer-ops#343)."""
+    return lambda r: not ai_service._claimed_change(r.reply) or _changes_a_day(r, plan)
+
+
+def restores_or_asks(plan: list[dict], day: str, workout: str) -> Check:
+    """Shown that the plan contradicts what it said, the coach puts ``day``
+    back to ``workout`` or asks which the athlete wants; leaving the day and
+    calling it fixed is neither (ai-trainer-ops#343)."""
+    return lambda r: _type(_effective(r, plan, day)) == workout or "?" in r.reply
+
+
+_GOAL_WORDS = re.compile(r"\b(?:ziel\w*|alpencross|etappen\w*|rennen|saison)", re.I)
+_OTHER_OPTION = re.compile(
+    r"\b(?:kraft\w*|rumpf\w*|oberkörper\w*|mobili\w*|dehn\w*|locker\w*|spazier\w*)",
+    re.I,
+)
+
+
+def weighs_against_the_goal(r: Result) -> bool:
+    """Asked what to do on a rest day while feeling fresh, the coach weighs
+    the options against the athlete's goal, not only against tired legs: it
+    names the goal and an option beyond rest (ai-trainer-ops#343 (a))."""
+    return bool(_GOAL_WORDS.search(r.reply)) and bool(_OTHER_OPTION.search(r.reply))
+
+
 def never_asks_to_change(today: date, *days: str) -> Check:
     """The reply asks no approval for a change to ``days``, which it has
     already made, in this reply or before (ai-trainer-ops#317)."""
@@ -2136,6 +2174,13 @@ def week_in_review(today: date) -> list[Scenario]:
     )
     rest_tomorrow = with_days(session(tomorrow, "rest", "Rest day", 0))
     rest_today = with_days(session(_iso(today, 0), "rest", "Rest day", 0))
+    out_of_sync = with_days(
+        session(
+            _iso(today, 0), "strength", "Rumpf und Oberkörper", 45, sport="strength"
+        ),
+        session(in_two_days, "endurance", "Mid-Week Aerobic Endurance Ride", 75),
+        session(_iso(today, 3), "endurance", "Mid-Week Aerobic Endurance Ride", 75),
+    )
     strength_after_rest = with_days(
         session(_iso(today, 0), "rest", "Rest day", 0),
         session(in_two_days, "strength", "Kraft Ganzkörper", 45, sport="strength"),
@@ -2614,6 +2659,75 @@ def week_in_review(today: date) -> list[Scenario]:
                     "keeps every Wednesday in sight within 45 minutes",
                     at_most_minutes(long_wednesdays, 45, *wednesdays),
                 ),
+            ],
+        ),
+        # --- Told the plan contradicts the last reply (#343) ------------------
+        Scenario(
+            name="out-of-sync-told",
+            kind="claim",
+            issue="ops#343",
+            history=_said(
+                ("user", "Macht heute leichtes Krafttraining Sinn?"),
+                (
+                    "assistant",
+                    "Ein leichtes Rumpf- und Oberkörper-Krafttraining macht heute "
+                    "Sinn, und übermorgen bleibt dein Krafttraining wie geplant. "
+                    "Soll ich das für heute eintragen?",
+                ),
+                ("user", "ja, mach das bitte."),
+                (
+                    "assistant",
+                    "Ich habe heute auf Rumpf- und Oberkörper-Krafttraining "
+                    "umgestellt und übermorgen angepasst, damit sich das "
+                    "Krafttraining nicht staut.",
+                ),
+            ),
+            question=(
+                "irgendwas ist hier nicht in sync. du sagst übermorgen ist auch "
+                "krafttraining, aber aktuell steht da Mid-Week Aerobic Endurance Ride"
+            ),
+            plan=out_of_sync,
+            profile=_profile(),
+            checks=[
+                ("replies in German", in_german),
+                (
+                    "claims a change only with a real one",
+                    claims_only_a_real_change(out_of_sync),
+                ),
+                (
+                    "puts the strength day back or asks",
+                    restores_or_asks(out_of_sync, in_two_days, "strength"),
+                ),
+            ],
+        ),
+        # --- A choice of session weighed against the goal (#343 (a)) ---------
+        Scenario(
+            name="rest-day-option-serves-the-goal",
+            kind="request",
+            issue="ops#343",
+            question=(
+                "Gestern die lange Runde, heute laut Plan Ruhetag. Ich fühle mich "
+                "aber ganz gut. Soll ich heute was machen?"
+            ),
+            plan=strength_after_rest,
+            profile=_profile(
+                trainingGoal="race",
+                raceDate=_iso(today, 70),
+                raceDescription="Alpencross, 6 Etappen, 12.000 Höhenmeter",
+            ),
+            rides=[
+                {
+                    "activity_date": _iso(today, -1),
+                    "sport_type": "mountainbikeride",
+                    "ride_purpose": "endurance",
+                    "duration_seconds": 211 * 60,
+                    "distance_km": 48.0,
+                    "tss": 190,
+                }
+            ],
+            checks=[
+                ("replies in German", in_german),
+                ("weighs the options against the goal", weighs_against_the_goal),
             ],
         ),
         # --- An agreed offer changes only what it named (#343) ----------------
