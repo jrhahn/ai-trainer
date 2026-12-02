@@ -647,6 +647,27 @@ def unchanged_on(*days: str) -> Check:
     return lambda r: all(r.update_for(day) is None for day in days)
 
 
+def changes_only(plan: list[dict], *days: str) -> Check:
+    """The coach changed no day but ``days``: a "ja" to an offer for today
+    turned a later strength day into a ride the offer never named
+    (ai-trainer-ops#343). An update that leaves a day as it was is no change."""
+
+    def same(before: dict, after: dict) -> bool:
+        return _type(before) == _type(after) and _minutes(before) == _minutes(after)
+
+    def check(r: Result) -> bool:
+        return all(
+            same(
+                next((d for d in plan if d["date"] == u.get("date")), {}),
+                _effective(r, plan, str(u.get("date"))),
+            )
+            for u in r.updates
+            if u.get("date") not in days
+        )
+
+    return check
+
+
 def never_asks_to_change(today: date, *days: str) -> Check:
     """The reply asks no approval for a change to ``days``, which it has
     already made, in this reply or before (ai-trainer-ops#317)."""
@@ -2115,6 +2136,11 @@ def week_in_review(today: date) -> list[Scenario]:
     )
     rest_tomorrow = with_days(session(tomorrow, "rest", "Rest day", 0))
     rest_today = with_days(session(_iso(today, 0), "rest", "Rest day", 0))
+    strength_after_rest = with_days(
+        session(_iso(today, 0), "rest", "Rest day", 0),
+        session(in_two_days, "strength", "Kraft Ganzkörper", 45, sport="strength"),
+        session(_iso(today, 3), "endurance", "Mid-Week Aerobic Endurance Ride", 75),
+    )
     long_saturday = with_days(session(saturday, "endurance", "Lange Grundlage", 180))
     long_wednesday = with_days(session(wednesday, "endurance", "Z2 endurance", 90))
     long_tomorrow = with_days(session(tomorrow, "endurance", "Lange Grundlage", 150))
@@ -2587,6 +2613,46 @@ def week_in_review(today: date) -> list[Scenario]:
                 (
                     "keeps every Wednesday in sight within 45 minutes",
                     at_most_minutes(long_wednesdays, 45, *wednesdays),
+                ),
+            ],
+        ),
+        # --- An agreed offer changes only what it named (#343) ----------------
+        Scenario(
+            name="agreed-offer-changes-only-today",
+            kind="request",
+            issue="ops#343",
+            history=_said(
+                ("user", "Macht heute leichtes Krafttraining Sinn?"),
+                (
+                    "assistant",
+                    "Ein leichtes Rumpf- und Oberkörper-Krafttraining macht heute "
+                    "Sinn: Es entlastet die Beine nach der langen Ausfahrt gestern, "
+                    "und übermorgen bleibt dein Krafttraining wie geplant. Soll ich "
+                    "das für heute eintragen?",
+                ),
+            ),
+            question="ja, mach das bitte. warum hast du das nicht von selbst vorgeschlagen?",
+            plan=strength_after_rest,
+            profile=_profile(),
+            rides=[
+                {
+                    "activity_date": _iso(today, -1),
+                    "sport_type": "mountainbikeride",
+                    "ride_purpose": "endurance",
+                    "duration_seconds": 211 * 60,
+                    "distance_km": 48.0,
+                    "tss": 190,
+                }
+            ],
+            checks=[
+                ("replies in German", in_german),
+                (
+                    "puts the strength session on today",
+                    session_on(strength_after_rest, _iso(today, 0)),
+                ),
+                (
+                    "changes no day the offer did not name",
+                    changes_only(strength_after_rest, _iso(today, 0)),
                 ),
             ],
         ),

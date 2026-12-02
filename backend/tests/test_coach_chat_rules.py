@@ -383,6 +383,19 @@ def test_a_wish_for_a_given_day_counts_as_asking_for_a_plan_change():
         assert "A maybe" in rule
 
 
+def test_a_yes_to_an_offer_changes_only_the_days_it_named():
+    """ai-trainer-ops#343: offered strength for today with "übermorgen bleibt
+    dein Krafttraining", the coach heard "ja" and turned that day into a ride
+    as well. Both branches of the rule carry the limit."""
+    from services.prompts import ask_trainer_plan_updates_rule
+
+    for context_workout in (None, {"date": "2026-11-29", "title": "Rest Day"}):
+        rule = ask_trainer_plan_updates_rule(context_workout)
+        assert "asks for exactly the days that offer named" in rule
+        assert "a day you said stays as planned" in rule
+        assert "offer it in the reply and wait for the yes" in rule
+
+
 def test_a_protective_change_needs_no_request_and_a_plain_question_none():
     """The owner's (a) to ai-trainer-ops#103 Q30. Asked or not, the coach fixes a
     plan the athlete's own news makes unsafe, every affected day, and says how to

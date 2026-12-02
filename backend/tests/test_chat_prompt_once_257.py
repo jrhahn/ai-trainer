@@ -114,9 +114,11 @@ async def test_the_chat_carries_the_strength_prescription_only_for_strength(
 # the rules said once (#1125), then said in fewer words, rule by rule, every rule
 # and every phrase a test holds one to kept. The issue's targets were 22,000 and
 # 6,500 characters; the wording the incident tests pin is most of the rest. A
-# rule that needs more room is a deliberate change, made here.
+# rule that needs more room is a deliberate change, made here. 7000 → 7300 for
+# the rule that a yes to an offer changes only the days it named, as measured
+# (15 → 19 of 20 runs, ai-trainer-ops#343).
 PREFIX_MAX_CHARS = 23000
-PLAN_UPDATES_RULE_MAX_CHARS = 7000
+PLAN_UPDATES_RULE_MAX_CHARS = 7300
 
 
 def test_the_fixed_rules_stay_as_short_as_they_were_made():
