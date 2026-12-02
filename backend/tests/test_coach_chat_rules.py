@@ -396,6 +396,19 @@ def test_a_yes_to_an_offer_changes_only_the_days_it_named():
         assert "offer it in the reply and wait for the yes" in rule
 
 
+def test_a_contradiction_of_the_last_reply_is_named_not_explained_away():
+    """ai-trainer-ops#343: told the plan contradicted its last reply, the coach
+    said "Ich habe das korrigiert" and changed nothing, or called its own change
+    planned that way. Both branches of the rule carry the answer."""
+    from services.prompts import ask_trainer_plan_updates_rule
+
+    for context_workout in (None, {"date": "2026-11-29", "title": "Rest Day"}):
+        rule = ask_trainer_plan_updates_rule(context_workout)
+        assert "When the plan contradicts what you said before" in rule
+        assert "never that it was planned so or that you were unclear" in rule
+        assert "put it back or ask which they want" in rule
+
+
 def test_a_protective_change_needs_no_request_and_a_plain_question_none():
     """The owner's (a) to ai-trainer-ops#103 Q30. Asked or not, the coach fixes a
     plan the athlete's own news makes unsafe, every affected day, and says how to
