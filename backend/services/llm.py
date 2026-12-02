@@ -440,7 +440,7 @@ def openai_json_schema(schema: dict) -> dict:
     ``properties`` mapping, which keeps Gemini's order when it is rebuilt in
     that order. ``nullable`` becomes a type union. Everything else used here
     (``description``, ``enum``, ``format``, ``items``, ``required``) is the same
-    in both.
+    in both, except that a nullable enum also lists ``None``.
     """
     out: dict = {}
     for key, value in schema.items():
@@ -450,7 +450,9 @@ def openai_json_schema(schema: dict) -> dict:
             out["type"] = value.lower()
         elif key == "properties" and isinstance(value, dict):
             order = schema.get("propertyOrdering") or []
-            names = [n for n in order if n in value] + [n for n in value if n not in order]
+            names = [n for n in order if n in value] + [
+                n for n in value if n not in order
+            ]
             out["properties"] = {n: openai_json_schema(value[n]) for n in names}
         elif key == "items" and isinstance(value, dict):
             out["items"] = openai_json_schema(value)
@@ -458,6 +460,9 @@ def openai_json_schema(schema: dict) -> dict:
             out[key] = value
     if schema.get("nullable") and "type" in out:
         out["type"] = [out["type"], "null"]
+        # An enum lists the allowed values outright: null has to be one of them.
+        if isinstance(out.get("enum"), list) and None not in out["enum"]:
+            out["enum"] = [*out["enum"], None]
     return out
 
 
@@ -480,7 +485,7 @@ class OpenAIProvider:
         # The owner's key may go to another OpenAI-compatible endpoint
         # (ai-trainer-ops#349); an athlete's own key goes to OpenAI only, never
         # to a host they did not choose.
-        base_url = (settings.openai_base_url or None) if api_key is None else None
+        base_url = (settings.openai_base_url or None) if not api_key else None
         # One retry of its own on a 5xx; ``_observed`` bounds the whole call.
         self._client = AsyncOpenAI(
             api_key=self._api_key,

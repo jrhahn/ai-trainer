@@ -39,6 +39,16 @@ def test_an_athlete_key_never_leaves_for_another_host(monkeypatch):
     assert kwargs["base_url"] is None
 
 
+def test_an_empty_athlete_key_counts_as_none(monkeypatch):
+    # No key of the athlete's own: the owner's key is used, and goes where the
+    # owner's key goes (review of #1359).
+    monkeypatch.setattr(settings, "openai_api_key", "owner-key")
+    monkeypatch.setattr(settings, "openai_base_url", "https://inference.example.eu/v1")
+    kwargs = _client_kwargs(monkeypatch, api_key="")
+    assert kwargs["api_key"] == "owner-key"
+    assert kwargs["base_url"] == "https://inference.example.eu/v1"
+
+
 def test_no_endpoint_configured_means_openai(monkeypatch):
     monkeypatch.setattr(settings, "openai_api_key", "owner-key")
     monkeypatch.setattr(settings, "openai_base_url", "")
@@ -70,7 +80,10 @@ SCHEMA = {
             "type": "ARRAY",
             "items": {
                 "type": "OBJECT",
-                "properties": {"date": {"type": "STRING", "format": "date"}, "minutes": {"type": "INTEGER"}},
+                "properties": {
+                    "date": {"type": "STRING", "format": "date"},
+                    "minutes": {"type": "INTEGER"},
+                },
                 "propertyOrdering": ["minutes", "date"],
             },
         },
@@ -86,7 +99,11 @@ def test_a_gemini_schema_becomes_json_schema():
     assert out["type"] == "object"
     # Gemini's order is kept, as the order of the properties mapping.
     assert list(out["properties"]) == ["kind", "reply", "days"]
-    assert out["properties"]["kind"] == {"type": ["string", "null"], "enum": ["a", "b"]}
+    # Nullable: null is a type, and, the values being listed, one of the values.
+    assert out["properties"]["kind"] == {
+        "type": ["string", "null"],
+        "enum": ["a", "b", None],
+    }
     assert out["properties"]["reply"]["description"] == "What the coach says."
     item = out["properties"]["days"]["items"]
     assert item["type"] == "object"
@@ -98,7 +115,11 @@ def test_a_gemini_schema_becomes_json_schema():
 
 def test_properties_outside_the_ordering_keep_their_place_after_it():
     out = llm.openai_json_schema(
-        {"type": "OBJECT", "properties": {"x": {"type": "STRING"}, "y": {"type": "STRING"}}, "propertyOrdering": ["y"]}
+        {
+            "type": "OBJECT",
+            "properties": {"x": {"type": "STRING"}, "y": {"type": "STRING"}},
+            "propertyOrdering": ["y"],
+        }
     )
     assert list(out["properties"]) == ["y", "x"]
 
@@ -115,7 +136,9 @@ def test_the_coach_schema_converts_without_gemini_words():
 async def test_the_schema_goes_out_as_json_schema_when_switched_on(monkeypatch):
     monkeypatch.setattr(settings, "openai_json_schema", True)
     create = AsyncMock(return_value=_completion('{"reply": "ok"}'))
-    await _provider_with(create).chat("system", "user", json_mode=True, response_schema=SCHEMA)
+    await _provider_with(create).chat(
+        "system", "user", json_mode=True, response_schema=SCHEMA
+    )
     fmt = create.call_args.kwargs["response_format"]
     assert fmt["type"] == "json_schema"
     assert fmt["json_schema"]["strict"] is False
@@ -127,7 +150,10 @@ async def test_chat_history_sends_the_schema_too(monkeypatch):
     monkeypatch.setattr(settings, "openai_json_schema", True)
     create = AsyncMock(return_value=_completion('{"reply": "ok"}'))
     await _provider_with(create).chat_history(
-        "system", [{"role": "user", "content": "hi"}], json_mode=True, response_schema=SCHEMA
+        "system",
+        [{"role": "user", "content": "hi"}],
+        json_mode=True,
+        response_schema=SCHEMA,
     )
     assert create.call_args.kwargs["response_format"]["type"] == "json_schema"
 
@@ -136,7 +162,9 @@ async def test_chat_history_sends_the_schema_too(monkeypatch):
 async def test_switched_off_the_schema_is_ignored_as_before(monkeypatch):
     monkeypatch.setattr(settings, "openai_json_schema", False)
     create = AsyncMock(return_value=_completion('{"reply": "ok"}'))
-    await _provider_with(create).chat("system", "user", json_mode=True, response_schema=SCHEMA)
+    await _provider_with(create).chat(
+        "system", "user", json_mode=True, response_schema=SCHEMA
+    )
     assert create.call_args.kwargs["response_format"] == {"type": "json_object"}
 
 
