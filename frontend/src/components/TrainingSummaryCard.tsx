@@ -35,7 +35,7 @@ export default function TrainingSummaryCard({ summaryLoading }: { summaryLoading
 
   if (!riderAssessment?.loginSummary && !summaryLoading && !trainingStatus) return null
   return (
-    <div className={`${card} mb-3`} title={trainingStatus?.title}>
+    <div className={card} title={trainingStatus?.title}>
       <h3 className={cardTitle}>{t('Your recent training summary')}</h3>
       {/* The verdict, once, in words (#623; owner's review, 2026-10-24). */}
       {trainingStatus && <p className="text-sm font-medium text-gray-700">{trainingStatus.label}</p>}

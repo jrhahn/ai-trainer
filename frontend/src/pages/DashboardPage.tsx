@@ -342,31 +342,22 @@ export default function DashboardPage() {
           cold-start, season and countdown cards, almost two screens down, the
           last thing a new tester reached (review of 2026-11-01,
           ai-trainer-ops#338; #68 asked for today and the coach first). */}
-      {/* Coach Timeline — the recent-training summary opens the conversation as a
-          pinned coach entry, then plan updates, recommendations and chat interleave
-          in the feed below (#418). Takes up the majority of the remaining space. */}
+      {/* Coach Timeline: plan updates, recommendations and chat interleave in
+          one feed (#418). The column holds the chat alone; the recent-training
+          summary sits with the overview on the left (owner, 2026-12-02). */}
       <div className="flex flex-col lg:sticky lg:top-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:h-[calc(100vh-4rem)] lg:self-start">
         {/* `sr-only`, not deleted (ai-trainer-ops#51.6). The words appeared
             twice, a hand's width apart: here as the section label, and again as
             the card's own title inside `AIChat`.
 
             Hidden rather than removed because the card's title is a `<span>`,
-            so this `<h2>` is the only landmark a screen reader can navigate to
-            — and the section holds more than the card, the training-status
-            summary sits above it. Deleting the heading would take away the one
-            structural handle on that whole region to fix something only sighted
-            readers can see.
+            so this `<h2>` is the only landmark a screen reader can navigate to.
+            Deleting the heading would take away the one structural handle on
+            that region to fix something only sighted readers can see.
 
             `AIChat` keeps its title: it is also used on the day view, where it
             is the only thing naming the card. */}
         <h2 className="sr-only">{t('Coach Timeline')}</h2>
-
-        {/* In the right column at most a third of the height, scrolling on its
-            own: a long summary on a short laptop left the chat a strip (review
-            of #1357). */}
-        <div data-testid="summary-slot" className="lg:max-h-[30vh] lg:shrink-0 lg:overflow-y-auto">
-          <TrainingSummaryCard summaryLoading={summaryLoading} />
-        </div>
 
         <AIChat
           contextWorkout={coachContextWorkout}
@@ -375,6 +366,11 @@ export default function DashboardPage() {
         />
       </div>
       <div className="space-y-5 lg:col-start-1 lg:row-start-2">
+        {/* The recent-training summary is a read, not part of the
+            conversation: above the chat it pushed the coach down and, in the
+            right column, squeezed it (owner, 2026-12-02). With the overview it
+            sits on the left from lg up, and under the coach on a phone. */}
+        <TrainingSummaryCard summaryLoading={summaryLoading} />
 
         {/* What a plan without rides rests on (ai-trainer-ops#89). */}
         <ColdStartNote />
