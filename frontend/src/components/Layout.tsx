@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Outlet, NavLink } from 'react-router-dom'
-import { LayoutDashboard, Settings, Menu, X, Bike, SlidersHorizontal, CheckCircle, LogOut, User, LifeBuoy, ShieldCheck, Scale, BookOpen } from 'lucide-react'
+import { LayoutDashboard, Settings, Menu, X, Bike, SlidersHorizontal, CheckCircle, LogOut, User, LifeBuoy, ShieldCheck, Scale, BookOpen, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useImportProgress } from '../hooks/useImportProgress'
 import { usePlanTranslationSync } from '../hooks/usePlanTranslations'
@@ -18,12 +18,20 @@ const navItems: { to: string; label: string; icon: LucideIcon; exact?: boolean }
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
+// The desktop sidebar as a narrow rail of icons (ai-trainer-ops#348): each label
+// stays for screen readers and shows as the tooltip.
+// `whitespace-nowrap`: a label does not wrap while the width glides.
+const railLabel = (rail: boolean | undefined) => (rail ? 'sr-only' : 'whitespace-nowrap')
+const railItem = (rail: boolean | undefined) => (rail ? 'justify-center px-0' : 'px-4')
+
 function Brand({
   compact,
+  rail,
   onNavigate,
   replace,
 }: {
   compact?: boolean
+  rail?: boolean
   onNavigate?: () => void
   replace?: boolean
 }) {
@@ -33,19 +41,22 @@ function Brand({
       end
       replace={replace}
       onClick={onNavigate}
-      className="flex items-center gap-2 rounded-lg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-400"
+      title={rail ? 'Train Like a Pro' : undefined}
+      className={`flex items-center gap-2 rounded-lg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-400 ${
+        rail ? 'justify-center' : ''
+      }`}
     >
       <div className={`bg-amber-500 rounded-lg ${compact ? 'p-1' : 'p-1.5'}`}>
         <Bike size={compact ? 18 : 20} className="text-white" />
       </div>
-      <span className={`whitespace-nowrap font-bold tracking-tight ${compact ? 'text-base' : 'text-base'}`}>
+      <span className={rail ? 'sr-only' : `whitespace-nowrap font-bold tracking-tight ${compact ? 'text-base' : 'text-base'}`}>
         Train Like a Pro
       </span>
     </NavLink>
   )
 }
 
-function NavLinks({ onClick }: { onClick?: () => void }) {
+function NavLinks({ onClick, rail }: { onClick?: () => void; rail?: boolean }) {
   const t = useT()
   return (
     <nav className="flex flex-col gap-1 mt-6">
@@ -58,16 +69,17 @@ function NavLinks({ onClick }: { onClick?: () => void }) {
           // on the new page does not land on the old one (#338 A12).
           replace={!!onClick}
           onClick={onClick}
+          title={rail ? t(label) : undefined}
           className={({ isActive }) =>
-            `flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
+            `flex items-center gap-3 ${railItem(rail)} py-3 rounded-lg text-sm font-medium transition-colors ${
               isActive
                 ? 'bg-amber-500 text-gray-950'
                 : 'text-gray-300 hover:bg-white/10 hover:text-white'
             }`
           }
         >
-          <Icon size={18} />
-          {t(label)}
+          <Icon size={18} aria-hidden="true" />
+          <span className={railLabel(rail)}>{t(label)}</span>
         </NavLink>
       ))}
     </nav>
@@ -77,80 +89,108 @@ function NavLinks({ onClick }: { onClick?: () => void }) {
 function ExpertToggle({
   isExpertMode,
   toggleExpertMode,
+  rail,
 }: {
   isExpertMode: boolean
   toggleExpertMode: () => void
+  rail?: boolean
 }) {
   const t = useT()
   return (
     <button
       onClick={toggleExpertMode}
       title={isExpertMode ? t('Expert mode ON — click to turn off') : t('Turn on Expert mode')}
-      className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
+      className={`w-full flex items-center gap-3 ${railItem(rail)} py-3 rounded-lg text-sm font-medium transition-colors ${
         isExpertMode
           ? 'bg-amber-500 text-gray-950'
           : 'text-gray-300 hover:bg-white/10 hover:text-white'
       }`}
     >
-      <SlidersHorizontal size={18} />
-      {t('Expert')}
+      <SlidersHorizontal size={18} aria-hidden="true" />
+      <span className={railLabel(rail)}>{t('Expert')}</span>
     </button>
   )
 }
 
 /** Where to turn when something is broken, and the privacy page (ai-trainer-ops#15, #2).
  *  The problem link appears only when the server names a contact address. */
-function HelpLinks({ contactEmail, onNavigate }: { contactEmail: string | null; onNavigate?: () => void }) {
+function HelpLinks({
+  contactEmail,
+  onNavigate,
+  rail,
+}: {
+  contactEmail: string | null
+  onNavigate?: () => void
+  rail?: boolean
+}) {
   const t = useT()
   const language = useLanguage()
-  const linkClass =
-    'w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm text-gray-400 hover:bg-white/10 hover:text-white transition-colors'
+  const linkClass = `w-full flex items-center gap-3 ${railItem(rail)} py-2 rounded-lg text-sm text-gray-400 hover:bg-white/10 hover:text-white transition-colors`
   return (
     <div className="border-t border-white/10 pt-2 mt-2">
       {/* The guide, with its "every day" part, also once signed in: two weeks
           without the owner standing next to the tester (review of 2026-11-01,
           ai-trainer-ops#338 F6). */}
-      <NavLink to={language === 'de' ? '/anleitung' : '/guide'} replace={!!onNavigate} onClick={onNavigate} className={linkClass}>
+      <NavLink
+        to={language === 'de' ? '/anleitung' : '/guide'}
+        replace={!!onNavigate}
+        onClick={onNavigate}
+        title={rail ? t('Guide') : undefined}
+        className={linkClass}
+      >
         <BookOpen size={16} aria-hidden="true" />
-        {t('Guide')}
+        <span className={railLabel(rail)}>{t('Guide')}</span>
       </NavLink>
       {contactEmail && (
         <a
           href={`mailto:${contactEmail}?subject=${encodeURIComponent(t('Problem with Train Like a Pro'))}`}
+          title={rail ? t('Report a problem') : undefined}
           className={linkClass}
         >
           <LifeBuoy size={16} aria-hidden="true" />
-          {t('Report a problem')}
+          <span className={railLabel(rail)}>{t('Report a problem')}</span>
         </a>
       )}
-      <NavLink to="/privacy" replace={!!onNavigate} onClick={onNavigate} className={linkClass}>
+      <NavLink to="/privacy" replace={!!onNavigate} onClick={onNavigate} title={rail ? t('Privacy policy') : undefined} className={linkClass}>
         <ShieldCheck size={16} aria-hidden="true" />
-        {t('Privacy policy')}
+        <span className={railLabel(rail)}>{t('Privacy policy')}</span>
       </NavLink>
-      <NavLink to="/impressum" replace={!!onNavigate} onClick={onNavigate} className={linkClass}>
+      <NavLink to="/impressum" replace={!!onNavigate} onClick={onNavigate} title={rail ? t('Legal notice') : undefined} className={linkClass}>
         <Scale size={16} aria-hidden="true" />
-        {t('Legal notice')}
+        <span className={railLabel(rail)}>{t('Legal notice')}</span>
       </NavLink>
     </div>
   )
 }
 
-function AccountBlock({ userProfile, onLogout }: { userProfile: UserProfile | null; onLogout: () => void }) {
+function AccountBlock({
+  userProfile,
+  onLogout,
+  rail,
+}: {
+  userProfile: UserProfile | null
+  onLogout: () => void
+  rail?: boolean
+}) {
   const t = useT()
   return (
     <div className="border-t border-white/10 pt-2 mt-2">
       {userProfile?.name && (
-        <div className="flex items-center gap-2 px-4 py-2 text-sm text-gray-400">
-          <User size={16} className="shrink-0" />
-          <span className="truncate">{userProfile.name}</span>
+        <div
+          title={rail ? userProfile.name : undefined}
+          className={`flex items-center gap-2 ${railItem(rail)} py-2 text-sm text-gray-400`}
+        >
+          <User size={16} className="shrink-0" aria-hidden="true" />
+          <span className={rail ? 'sr-only' : 'truncate'}>{userProfile.name}</span>
         </div>
       )}
       <button
         onClick={onLogout}
-        className="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors"
+        title={rail ? t('Sign out') : undefined}
+        className={`w-full flex items-center gap-3 ${railItem(rail)} py-3 rounded-lg text-sm font-medium text-gray-300 hover:bg-white/10 hover:text-white transition-colors`}
       >
-        <LogOut size={18} />
-        {t('Sign out')}
+        <LogOut size={18} aria-hidden="true" />
+        <span className={railLabel(rail)}>{t('Sign out')}</span>
       </button>
     </div>
   )
@@ -165,6 +205,8 @@ export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const isExpertMode = useAppStore((s) => s.isExpertMode)
   const toggleExpertMode = useAppStore((s) => s.toggleExpertMode)
+  const rail = useAppStore((s) => s.sidebarCollapsed)
+  const toggleSidebar = useAppStore((s) => s.toggleSidebar)
   const userProfile = useProfile()
   const logout = useAppStore((s) => s.logout)
 
@@ -199,16 +241,33 @@ export default function Layout() {
 
   return (
     <div className="flex min-h-screen bg-gray-100">
-      {/* Desktop sidebar */}
-      <aside className="hidden md:flex flex-col w-56 bg-[#0f1116] text-white px-3 py-5 fixed inset-y-0 left-0 z-30">
-        <div className="px-2 mb-2">
-          <Brand />
+      {/* Desktop sidebar: full, or a narrow rail of icons the athlete chooses
+          (ai-trainer-ops#348). It does not slide in from the edge on hover: next
+          to the dashboard's left column that fired by accident, and nobody
+          finds a menu that is not there. A short glide of the width, none when
+          the system asks for less motion. */}
+      <aside
+        aria-label={t('Navigation menu')}
+        className={`hidden md:flex flex-col ${rail ? 'w-16 px-2' : 'w-56 px-3'} bg-[#0f1116] text-white py-5 fixed inset-y-0 left-0 z-30 overflow-x-hidden overflow-y-auto transition-[width] duration-150 motion-reduce:transition-none`}
+      >
+        <div className={rail ? 'mb-2' : 'px-2 mb-2'}>
+          <Brand rail={rail} />
         </div>
-        <NavLinks />
-        <div className="mt-auto px-1 pt-4">
-          <ExpertToggle isExpertMode={isExpertMode} toggleExpertMode={toggleExpertMode} />
-          <HelpLinks contactEmail={contactEmail} />
-          <AccountBlock userProfile={userProfile} onLogout={handleLogout} />
+        <NavLinks rail={rail} />
+        <div className={`mt-auto pt-4 ${rail ? '' : 'px-1'}`}>
+          <ExpertToggle isExpertMode={isExpertMode} toggleExpertMode={toggleExpertMode} rail={rail} />
+          <HelpLinks contactEmail={contactEmail} rail={rail} />
+          <AccountBlock userProfile={userProfile} onLogout={handleLogout} rail={rail} />
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-expanded={!rail}
+            title={rail ? t('Expand menu') : t('Collapse menu')}
+            className={`mt-2 w-full flex items-center gap-3 ${railItem(rail)} py-2 rounded-lg text-sm text-gray-400 hover:bg-white/10 hover:text-white transition-colors`}
+          >
+            {rail ? <ChevronsRight size={16} aria-hidden="true" /> : <ChevronsLeft size={16} aria-hidden="true" />}
+            <span className={railLabel(rail)}>{rail ? t('Expand menu') : t('Collapse menu')}</span>
+          </button>
         </div>
       </aside>
 
@@ -261,7 +320,9 @@ export default function Layout() {
       {/* Main content. `min-w-0`: a flex item is otherwise as wide as its widest
           unbreakable line, so a long activity name pushed the page past a
           phone's width instead of being cut short by its `truncate`. */}
-      <main className="flex-1 min-w-0 md:ml-56 pt-14 md:pt-0 min-h-screen">
+      <main
+        className={`flex-1 min-w-0 ${rail ? 'md:ml-16' : 'md:ml-56'} pt-14 md:pt-0 min-h-screen transition-[margin] duration-150 motion-reduce:transition-none`}
+      >
         <div className="p-4 md:p-8 max-w-6xl mx-auto">
           <Outlet />
         </div>

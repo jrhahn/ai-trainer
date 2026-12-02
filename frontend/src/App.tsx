@@ -42,6 +42,7 @@ export default function App() {
   const profileLoadFailed = useAppStore((s) => s.profileLoadFailed)
   const isLoadingUserData = useAppStore((s) => s.isLoadingUserData)
   const loadingStep = useAppStore((s) => s.loadingStep)
+  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed)
   const loadUserData = useAppStore((s) => s.loadUserData)
   const logout = useAppStore((s) => s.logout)
   const setAuthToken = useAppStore((s) => s.setAuthToken)
@@ -272,10 +273,11 @@ export default function App() {
         // Below the 56 px mobile top bar (Layout), so its menu button stays
         // reachable; at the top on wider screens, which have no such bar
         // (ai-trainer-ops#131).
-        // Beside the 14rem sidebar from `md` up, not over its logo; and a retry
+        // Beside the sidebar from `md` up (14rem, or 4rem as a rail), not over its
+        // logo; and a retry
         // in the banner, since an app on the home screen has no reload button
         // (review of 2026-11-01, ai-trainer-ops#338 A13).
-        <div className="fixed top-14 md:top-0 inset-x-0 md:left-56 z-50 flex items-center justify-between gap-4 bg-amber-50 border-b border-amber-200 px-4 py-2 text-sm text-amber-800">
+        <div className={`fixed top-14 md:top-0 inset-x-0 ${sidebarCollapsed ? 'md:left-16' : 'md:left-56'} transition-[left] duration-150 motion-reduce:transition-none z-50 flex items-center justify-between gap-4 bg-amber-50 border-b border-amber-200 px-4 py-2 text-sm text-amber-800`}>
           <span className="flex items-center gap-1.5">
             <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
             {warning}
