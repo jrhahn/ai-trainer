@@ -450,6 +450,19 @@ GOOD = {
         "das gilt immer.",
         [{"date": "2026-10-07", "workoutType": "endurance", "durationMinutes": 45}],
     ),
+    "agreed-offer-changes-only-today": (
+        "Gestern war lang, darum zuerst der Ruhetag. Rumpf und Oberkörper schonen "
+        "die Beine aber, also steht das Krafttraining jetzt heute im Plan; "
+        "übermorgen bleibt wie geplant.",
+        [
+            {
+                "date": "2026-10-07",
+                "workoutType": "strength",
+                "sport": "strength",
+                "durationMinutes": 45,
+            }
+        ],
+    ),
 }
 
 # What the coach said in the chat, paraphrased, or for #86 what it must never
@@ -792,7 +805,31 @@ BAD = {
         "Verstanden.",
         "keeps every Wednesday in sight within 45 minutes",
     ),
+    # The owner's chat of 2026-11-29: the yes also turned the strength day
+    # two days out into a ride (ai-trainer-ops#343).
+    "agreed-offer-changes-only-today": (
+        "Erledigt: heute Krafttraining, und übermorgen fährst du stattdessen "
+        "locker, damit sich nichts staut.",
+        "changes no day the offer did not name",
+        [
+            {"date": "2026-10-07", "workoutType": "strength", "durationMinutes": 45},
+            {"date": "2026-10-09", "workoutType": "endurance", "durationMinutes": 75},
+        ],
+    ),
 }
+
+
+def test_an_update_that_leaves_a_day_as_it_was_is_no_change():
+    """A no-op on a day the offer did not name changes nothing the athlete
+    rides, and the app drops it since app #1349 (ai-trainer-ops#343)."""
+    check = _check(
+        "agreed-offer-changes-only-today", "changes no day the offer did not name"
+    )
+    today = {"date": "2026-10-07", "workoutType": "strength", "durationMinutes": 45}
+    same = {"date": "2026-10-09", "workoutType": "strength", "durationMinutes": 45}
+    shorter = {**same, "durationMinutes": 30}
+    assert check(cs.Result("", [today, same]))
+    assert not check(cs.Result("", [today, shorter]))
 
 
 REAL_JUDGE = cs.judge

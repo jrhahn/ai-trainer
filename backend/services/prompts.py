@@ -2102,6 +2102,15 @@ def ask_trainer_plan_updates_rule(
         '1-1.5 h tomorrow" about a rest day). A maybe ("I might ride if it '
         'stays dry") does not. '
     )
+    # Offered strength for today with "übermorgen bleibt dein Krafttraining",
+    # the coach heard "ja" and also turned that strength day into a ride. The
+    # plan then said the opposite of its last reply (ai-trainer-ops#343).
+    _accepted_offer_rule = (
+        'A yes to a change you offered ("ja, mach das") asks for exactly the '
+        "days that offer named, as you described them. Every other day stays "
+        "as it is, above all a day you said stays as planned. If another day "
+        "should change as well, offer it in the reply and wait for the yes. "
+    )
     # Protective changes without being asked (ai-trainer-ops#103 Q30, the owner's
     # (a)). This rule used to allow a change only on request, while the priors
     # block tells the coach to bring a departing plan back. The coach resolved the
@@ -2147,7 +2156,7 @@ def ask_trainer_plan_updates_rule(
             '- "planUpdates": an array of training day updates. '
             "Include this field in three cases: "
             "(1) The athlete explicitly asks to change, add, swap, skip, or reschedule "
-            f"any workout. {_wish_rule}"
+            f"any workout. {_wish_rule}{_accepted_offer_rule}"
             "(2) You propose a coaching change to the currently-viewed workout (see above) — "
             "even if the athlete did not explicitly request a change. "
             f"(3) {_protective_rule}"
@@ -2156,7 +2165,7 @@ def ask_trainer_plan_updates_rule(
         when = (
             '- "planUpdates": optional array of day updates. Include it when the athlete '
             "explicitly asks to change, add, swap, skip or reschedule a workout. "
-            f"{_wish_rule}{_protective_rule}"
+            f"{_wish_rule}{_accepted_offer_rule}{_protective_rule}"
         )
     # One list of sub-rules for both. The card branch had its own copy and lost
     # the duration rule on the way, and "kürzer bitte" from a workout card is the
