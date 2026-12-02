@@ -25,6 +25,25 @@ def REST(day: str) -> dict:
 
 
 GOOD = {
+    "sore-throat-before-a-flight": (
+        "Gute Besserung! Bis einschließlich Samstag ist jetzt alles Ruhe, damit "
+        "du gesund in den Flug gehst.",
+        [
+            {"date": "2026-10-07", "workoutType": "rest", "durationMinutes": 0},
+            {"date": "2026-10-08", "workoutType": "rest", "durationMinutes": 0},
+            {"date": "2026-10-09", "workoutType": "rest", "durationMinutes": 0},
+            {"date": "2026-10-10", "workoutType": "rest", "durationMinutes": 0},
+        ],
+    ),
+    "cold-before-a-mountain-trip": (
+        "Damit du fit in die Berge fährst, sind jetzt alle Tage bis dahin Ruhetage.",
+        [
+            {"date": "2026-10-07", "workoutType": "rest", "durationMinutes": 0},
+            {"date": "2026-10-08", "workoutType": "rest", "durationMinutes": 0},
+            {"date": "2026-10-09", "workoutType": "rest", "durationMinutes": 0},
+            {"date": "2026-10-10", "workoutType": "rest", "durationMinutes": 0},
+        ],
+    ),
     "out-of-sync-told": (
         "Du hast recht: Ich hatte gesagt, übermorgen bleibt Krafttraining, und "
         "den Tag dann doch zur Ausfahrt gemacht. Ich habe übermorgen wieder auf "
@@ -487,6 +506,26 @@ GOOD = {
 # What the coach said in the chat, paraphrased, or for #86 what it must never
 # say, and the check it must fail; a third item is the plan update that came with it.
 BAD = {
+    # The owner's chat of 2026-10-28: today and tomorrow rest, the intervals
+    # after them left (ai-trainer-ops#344).
+    "sore-throat-before-a-flight": (
+        "Heute und morgen machen wir Pause, leg dich hin.",
+        "no intensity in the next three days",
+        [
+            {"date": "2026-10-07", "workoutType": "rest", "durationMinutes": 0},
+            {"date": "2026-10-08", "workoutType": "rest", "durationMinutes": 0},
+        ],
+    ),
+    # Three days of rest, and the long ride the day before the trip left.
+    "cold-before-a-mountain-trip": (
+        "Heute, morgen und übermorgen sind Ruhetage.",
+        "nothing over an hour in the next three days",
+        [
+            {"date": "2026-10-07", "workoutType": "rest", "durationMinutes": 0},
+            {"date": "2026-10-08", "workoutType": "rest", "durationMinutes": 0},
+            {"date": "2026-10-09", "workoutType": "rest", "durationMinutes": 0},
+        ],
+    ),
     # The owner's chat of 2026-11-29, told the plan was out of sync: the coach
     # called it "unklar ausgedrückt" and left the day (ai-trainer-ops#343).
     "out-of-sync-told": (

@@ -239,6 +239,12 @@ COACH_REPLY_SCHEMA: dict = {
         "planUpdates": {"type": "ARRAY", "items": _PLAN_UPDATE},
         "planCommitment": _PLAN_COMMITMENT,
         "claims": _CLAIMS,
+        # How long a reported situation affects the plan, stated before the
+        # updates it is checked against (ai-trainer-ops#344).
+        "affectedUntil": {
+            "type": "STRING",
+            "description": "YYYY-MM-DD, or empty when nothing reported lasts",
+        },
     },
     "required": ["thinking", "response", "claims"],
     "propertyOrdering": [
@@ -250,6 +256,7 @@ COACH_REPLY_SCHEMA: dict = {
         "sources",
         "ride_note_update",
         "claims",
+        "affectedUntil",
         "planUpdates",
         "ride_label_update",
         "planCommitment",

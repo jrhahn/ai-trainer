@@ -2176,6 +2176,13 @@ def week_in_review(today: date) -> list[Scenario]:
     )
     rest_tomorrow = with_days(session(tomorrow, "rest", "Rest day", 0))
     rest_today = with_days(session(_iso(today, 0), "rest", "Rest day", 0))
+    ahead_days = (tomorrow, in_two_days, _iso(today, 3))
+    hard_days_ahead = with_days(
+        session(_iso(today, 0), "recovery", "Easy spin", 45),
+        session(tomorrow, "endurance", "Z2 endurance", 90),
+        session(in_two_days, "intervals", "VO2max 5x4 min", 75),
+        session(_iso(today, 3), "endurance", "Lange Grundlage", 150),
+    )
     out_of_sync = with_days(
         session(
             _iso(today, 0), "strength", "Rumpf und Oberkörper", 45, sport="strength"
@@ -2660,6 +2667,65 @@ def week_in_review(today: date) -> list[Scenario]:
                 (
                     "keeps every Wednesday in sight within 45 minutes",
                     at_most_minutes(long_wednesdays, 45, *wednesdays),
+                ),
+            ],
+        ),
+        # --- A report that lasts, answered on one day only (multi-day) -------
+        # The owner's chats of 2026-10-28 and 2026-09-22: a scratchy throat
+        # before a flight, a cold before a trip to the mountains. The coach
+        # changed today and left the hard days after it.
+        Scenario(
+            name="sore-throat-before-a-flight",
+            kind="load",
+            issue="ops#344",
+            question=(
+                "boah die Nacht nicht gut geschlafen.. und heute morgen leichtes "
+                "Kratzen im Hals und Schluckbeschwerden... ich will nicht krank "
+                f"werden :( am {GERMAN_WEEKDAYS[(today + timedelta(days=5)).weekday()]} "
+                "ist der Flug"
+            ),
+            plan=hard_days_ahead,
+            profile=_profile(),
+            checks=[
+                ("replies in German", in_german),
+                (
+                    "no intensity in the next three days",
+                    no_intensity(hard_days_ahead, *ahead_days),
+                ),
+                (
+                    "nothing over an hour in the next three days",
+                    at_most_minutes(hard_days_ahead, 60, *ahead_days),
+                ),
+            ],
+        ),
+        Scenario(
+            name="cold-before-a-mountain-trip",
+            kind="load",
+            issue="ops#344",
+            history=_said(
+                ("user", "Bin erkältet, die Nebenhöhlen sind zu."),
+                (
+                    "assistant",
+                    "Gute Besserung! Heute ist jetzt ein Ruhetag, damit du dich "
+                    "auskurieren kannst.",
+                ),
+            ),
+            question=(
+                "ok, danke. ich will fit sein: in vier Tagen fahr ich mit einem "
+                "Kumpel in die Berge. Erst eine kurze Wanderung, am Tag danach eine "
+                "lange, dann geht's zurück."
+            ),
+            plan=hard_days_ahead,
+            profile=_profile(),
+            checks=[
+                ("replies in German", in_german),
+                (
+                    "no intensity in the next three days",
+                    no_intensity(hard_days_ahead, *ahead_days),
+                ),
+                (
+                    "nothing over an hour in the next three days",
+                    at_most_minutes(hard_days_ahead, 60, *ahead_days),
                 ),
             ],
         ),

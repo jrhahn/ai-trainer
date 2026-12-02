@@ -255,6 +255,15 @@ def _claims_of(parsed: dict) -> dict[str, bool | None]:
     return {"plan_changed": flag("planChanged"), "ftp_changed": flag("ftpChanged")}
 
 
+def _affected_until_of(parsed: dict) -> datetime.date | None:
+    """The last day a reported situation affects the plan, as the reply states
+    it (ai-trainer-ops#344); ``None`` for none or one no date can be read from."""
+    try:
+        return datetime.date.fromisoformat(str(parsed.get("affectedUntil") or "")[:10])
+    except ValueError:
+        return None
+
+
 def _coach_result(parsed: dict, response: str) -> dict:
     """Shape one coach reply for the router; *parsed* is empty for prose."""
     updates, summaries = _split_day_summaries(_plan_updates_of(parsed))
@@ -264,6 +273,7 @@ def _coach_result(parsed: dict, response: str) -> dict:
         # Beside the reply, never in it (ai-trainer-ops#266).
         "day_summaries": summaries,
         "claims": _claims_of(parsed),
+        "affected_until": _affected_until_of(parsed),
         "sources": parsed.get("sources") or [],
         "ride_note_update": parsed.get("ride_note_update"),
         "ride_label_update": parsed.get("ride_label_update"),
@@ -1828,10 +1838,18 @@ class _Findings:
     # compare the fields with (ai-trainer-ops#266).
     carried: bool = False
     ridden_dates: tuple[str, ...] = ()
+    # The sentence that announces changes over several days, in a reply that
+    # changes one day or none (ai-trainer-ops#344).
+    span_claim: str | None = None
+    # Days up to the reply's own ``affectedUntil`` that still hold a session
+    # the reply neither changes nor names (ai-trainer-ops#344).
+    left_in_span: tuple[datetime.date, ...] = ()
 
     def __bool__(self) -> bool:
         return bool(
-            self.numbers
+            self.span_claim
+            or self.left_in_span
+            or self.numbers
             or self.departures
             or self.standing
             or self.claim
@@ -1860,6 +1878,8 @@ class _Findings:
             ("unmentioned", self.unmentioned),
             ("duration", self.durations),
             ("promise", self.promise),
+            ("span", self.span_claim),
+            ("left_in_span", self.left_in_span),
         )
         return "+".join(name for name, value in found if value)
 
@@ -2229,6 +2249,84 @@ def _duration_mismatches(
     return found
 
 
+# Several days named as one span: "den Rest der Woche", "die nächsten drei
+# Tage", "bis Sonntag", "the next few days" (ai-trainer-ops#344).
+_SPAN = re.compile(
+    r"\b(?:(?:den\s+)?rest\s+der\s+woche|(?:die\s+)?(?:nächsten|kommenden)\s+"
+    r"(?:(?:zwei|drei|vier|fünf|paar|2|3|4|5)\s+)?tagen?|bis\s+(?:einschließlich\s+)?"
+    r"(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)|"
+    r"(?:the\s+)?rest\s+of\s+the\s+week|(?:the\s+)?(?:next|coming)\s+"
+    r"(?:(?:two|three|four|five|few|couple\s+of|2|3|4|5)\s+)?days|until\s+"
+    r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b",
+    re.IGNORECASE,
+)
+# What a span is announced for: rest, a session taken out, a change.
+_SPAN_CHANGE = re.compile(
+    r"\b(?:ruh\w*|ruhetag\w*|pause\w*|frei\b|streich\w*|gestrichen|raus|"
+    r"anpass\w*|angepasst|aktualisiert|updated|umgestellt|umstell\w*|eingetragen|geändert|änder\w*|"
+    r"verschoben|verschieb\w*|locker\w*|rest\w*|off\b|cancel\w*|drop\w*|"
+    r"clear\w*|adjust\w*|chang\w*|set\b|easy)",
+    re.IGNORECASE,
+)
+
+
+# How many words from the span its verb may stand: "Ruh dich die nächsten Tage
+# aus", "die nächsten Tage unbedingt das Training komplett ruhen lassen".
+_SPAN_REACH = 6
+
+
+def _announced_span(text: str) -> str | None:
+    """The first sentence of ``text`` that announces rest or a change over
+    several days, or ``None``. A question or an offer announces nothing."""
+    for sentence in _SENTENCE.split(text or ""):
+        sentence = sentence.strip(" \t*-•\"'„“»«")
+        if not sentence or sentence.endswith("?") or _OFFER.search(sentence):
+            continue
+        for span in _SPAN.finditer(sentence):
+            # Near the span, not anywhere in the sentence: "a rest day tomorrow,
+            # ready for the rest of the week" announces one day, and "your next
+            # two days are rest days in the plan" describes it.
+            before = sentence[: span.start()].split()[-_SPAN_REACH:]
+            after = sentence[span.end() :].split()[:_SPAN_REACH]
+            if _SPAN_CHANGE.search(" ".join(before + after)):
+                return sentence[:160]
+    return None
+
+
+def _left_in_span(
+    response: str,
+    updates: list[dict],
+    plan: list[dict] | None,
+    today: datetime.date | None,
+    until: datetime.date | None,
+) -> tuple[datetime.date, ...]:
+    """The days from today to ``until`` that hold a session the reply neither
+    changes nor names (ai-trainer-ops#344). The coach says how long the reported
+    situation affects the plan; every session in that span is its decision,
+    and one it does not mention it has not made. Only the days it can see."""
+    if plan is None or today is None or until is None or until < today:
+        return ()
+    last = min(until, today + datetime.timedelta(days=MAX_PLAN_DAYS_AHEAD - 1))
+    touched = {str(u.get("date")) for u in updates if isinstance(u, dict)}
+    left: list[datetime.date] = []
+    for day in plan:
+        if not isinstance(day, dict) or day.get("completed"):
+            continue
+        try:
+            when = datetime.date.fromisoformat(str(day.get("date"))[:10])
+        except ValueError:
+            continue
+        if not today <= when <= last or when.isoformat() in touched:
+            continue
+        kind = str(day.get("workoutType") or "").strip().lower()
+        if kind in {"rest", "off"} or not (_planned_minutes(day) or (0, 0))[1]:
+            continue
+        if _mentions_day(response, when, today):
+            continue
+        left.append(when)
+    return tuple(sorted(set(left)))
+
+
 def _reply_findings(
     result: dict,
     audited_context: list,
@@ -2276,6 +2374,14 @@ def _reply_findings(
         if in_other_language(result["response"], reply_language)
         else None
     )
+    span_claim = (
+        _announced_span(result["response"])
+        if len({str(u.get("date")) for u in ridden if isinstance(u, dict)}) <= 1
+        else None
+    )
+    left_in_span = _left_in_span(
+        result["response"], updates, plan, today, result.get("affected_until")
+    )
     return _Findings(
         numbers,
         departures,
@@ -2298,6 +2404,8 @@ def _reply_findings(
                 }
             )
         ),
+        span_claim=span_claim,
+        left_in_span=left_in_span,
     )
 
 
@@ -2413,6 +2521,23 @@ def _rewrite_request(findings: _Findings) -> str:
             f"your reply gives {_ENGLISH_WEEKDAYS[day.weekday()]} {day.isoformat()} "
             f"{said} minutes, and your planUpdates set {planned} minutes for it. Make "
             "the reply and the update say the same duration."
+        )
+    if findings.span_claim:
+        parts.append(
+            f'your reply announces a change over several days ("{findings.span_claim}"), '
+            "but your planUpdates change one day at most. Carry every day you "
+            "announce in planUpdates, or say only what you changed."
+        )
+    if findings.left_in_span:
+        days = ", ".join(
+            f"{_ENGLISH_WEEKDAYS[d.weekday()]} {d.isoformat()}"
+            for d in findings.left_in_span
+        )
+        parts.append(
+            f"by your own affectedUntil the athlete's situation affects the plan "
+            f"until then, and {days} still hold a session your reply neither "
+            "changes nor mentions. Change each of them in planUpdates, or say in "
+            "the reply why it stays."
         )
     if findings.promise:
         parts.append(
