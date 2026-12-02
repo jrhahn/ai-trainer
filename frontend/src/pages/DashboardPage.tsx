@@ -361,12 +361,17 @@ export default function DashboardPage() {
             is the only thing naming the card. */}
         <h2 className="sr-only">{t('Coach Timeline')}</h2>
 
-        <TrainingSummaryCard summaryLoading={summaryLoading} />
+        {/* In the right column at most a third of the height, scrolling on its
+            own: a long summary on a short laptop left the chat a strip (review
+            of #1357). */}
+        <div data-testid="summary-slot" className="lg:max-h-[30vh] lg:shrink-0 lg:overflow-y-auto">
+          <TrainingSummaryCard summaryLoading={summaryLoading} />
+        </div>
 
         <AIChat
           contextWorkout={coachContextWorkout}
           showToday
-          className="md:h-[60vh] md:min-h-[24rem] lg:h-auto lg:min-h-0 lg:flex-1"
+          className="md:h-[60vh] md:min-h-[24rem] lg:h-auto lg:min-h-[18rem] lg:flex-1"
         />
       </div>
       <div className="space-y-5 lg:col-start-1 lg:row-start-2">

@@ -2400,7 +2400,9 @@ describe('DashboardPage — two columns from lg up (ai-trainer-ops#347)', () => 
     const column = chat.parentElement!
     expect(column).toHaveClass('lg:col-start-2', 'lg:row-span-2', 'lg:sticky', 'lg:h-[calc(100vh-4rem)]')
     // The card fills the column from lg up instead of its 60vh.
-    expect((chat.dataset.class ?? '').split(' ')).toEqual(expect.arrayContaining(['lg:h-auto', 'lg:flex-1']))
+    expect((chat.dataset.class ?? '').split(' ')).toEqual(expect.arrayContaining(['lg:h-auto', 'lg:flex-1', 'lg:min-h-[18rem]']))
+    // A long summary above it scrolls on its own instead of squeezing the chat.
+    expect(within(column).getByTestId('summary-slot')).toHaveClass('lg:max-h-[30vh]', 'lg:overflow-y-auto')
     // The day and the week on the left, above; the season under them.
     const week = screen.getByText('Your week')
     expect(week.closest('.lg\\:col-start-1')).toHaveClass('lg:row-start-1')
