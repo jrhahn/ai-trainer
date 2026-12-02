@@ -168,7 +168,7 @@ describe('AIChat', () => {
     expect(screen.getByText(/How are you feeling about it/i)).toBeInTheDocument()
   })
 
-  it('shows the newest exchange first while keeping each question above its answer', () => {
+  it('reads like a chat: oldest at the top, newest right above the input (ai-trainer-ops#345)', () => {
     setupStore({
       chatHistory: [
         { role: 'user', content: 'Older question', timestamp: '2026-06-15T10:00:00.000Z' },
@@ -183,11 +183,14 @@ describe('AIChat', () => {
     const newestAnswer = screen.getByText('Newest answer')
     const olderQuestion = screen.getByText('Older question')
 
+    expect(olderQuestion.compareDocumentPosition(newestQuestion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(newestQuestion.compareDocumentPosition(newestAnswer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(newestAnswer.compareDocumentPosition(olderQuestion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The input comes after the feed, not above it.
+    const input = screen.getByPlaceholderText('Ask your coach...')
+    expect(newestAnswer.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('starts with four exchanges and appends earlier history near the scroll end', () => {
+  it('starts with four exchanges and adds earlier history when scrolled near the top', () => {
     setupStore({
       chatHistory: Array.from({ length: 6 }).flatMap((_, index) => [
         {
@@ -215,7 +218,7 @@ describe('AIChat', () => {
     Object.defineProperties(messages, {
       clientHeight: { configurable: true, value: 400 },
       scrollHeight: { configurable: true, value: 800 },
-      scrollTop: { configurable: true, value: 340 },
+      scrollTop: { configurable: true, value: 40, writable: true },
     })
     fireEvent.scroll(messages)
 
@@ -228,7 +231,81 @@ describe('AIChat', () => {
     expect(screen.queryByRole('button', { name: /Show earlier messages/i })).not.toBeInTheDocument()
   })
 
-  it('keeps earlier history hidden until the athlete wheels toward older messages', () => {
+  describe('scrolling (ai-trainer-ops#345)', () => {
+    const exchanges = (n: number) =>
+      Array.from({ length: n }).flatMap((_, index) => [
+        { role: 'user' as const, content: `Q${index + 1}`, timestamp: `2026-06-15T10:0${index}:00.000Z` },
+        { role: 'assistant' as const, content: `A${index + 1}`, timestamp: `2026-06-15T10:0${index}:01.000Z` },
+      ])
+    // The feed's height grows with what it shows: 100 px per item, plus `extra`
+    // for a test that grows it by hand.
+    let extra = 0
+    beforeEach(() => {
+      extra = 0
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.children.length * 100 + extra
+      })
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => 400)
+    })
+    afterEach(() => vi.restoreAllMocks())
+
+    it('opens at the newest message', () => {
+      setupStore({ chatHistory: exchanges(3) })
+      render(<AIChat />)
+      // Three exchanges, nothing older: 300 px.
+      expect(screen.getByLabelText('Coach chat messages').scrollTop).toBe(300)
+      expect(screen.queryByRole('button', { name: 'Newest' })).not.toBeInTheDocument()
+    })
+
+    it('leaves an athlete reading older messages where they are, with a way back down', () => {
+      setupStore({ chatHistory: exchanges(3) })
+      render(<AIChat />)
+      const feed = screen.getByLabelText('Coach chat messages')
+      extra = 600
+      feed.scrollTop = 200
+      fireEvent.scroll(feed)
+
+      act(() =>
+        useAppStore.getState().addChatMessage({ role: 'assistant', content: 'A late note', timestamp: '2026-06-15T10:09:00.000Z' }),
+      )
+      expect(feed.scrollTop).toBe(200)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Newest' }))
+      expect(feed.scrollTop).toBe(feed.scrollHeight)
+      expect(screen.queryByRole('button', { name: 'Newest' })).not.toBeInTheDocument()
+    })
+
+    it("follows the athlete's own message even when scrolled up", () => {
+      setupStore({ chatHistory: exchanges(3) })
+      render(<AIChat />)
+      const feed = screen.getByLabelText('Coach chat messages')
+      extra = 600
+      feed.scrollTop = 200
+      fireEvent.scroll(feed)
+
+      act(() =>
+        useAppStore.getState().addChatMessage({ role: 'user', content: 'Mine', timestamp: '2026-06-15T10:09:00.000Z' }),
+      )
+      expect(feed.scrollTop).toBe(feed.scrollHeight)
+    })
+
+    it('keeps the same message in view when older ones are added above it', () => {
+      setupStore({ chatHistory: exchanges(6) })
+      render(<AIChat />)
+      const feed = screen.getByLabelText('Coach chat messages')
+      // Four exchanges and the older-history mark: 500 px.
+      expect(feed.scrollHeight).toBe(500)
+      feed.scrollTop = 50
+      fireEvent.scroll(feed)
+      expect(screen.getByText('Q1')).toBeInTheDocument()
+      // Six exchanges, no mark: 600 px. The 100 px added above move the view down
+      // by as much, so the message read before stays where it was.
+      expect(feed.scrollHeight).toBe(600)
+      expect(feed.scrollTop).toBe(150)
+    })
+  })
+
+  it('keeps earlier history hidden until the athlete wheels up toward older messages', () => {
     setupStore({
       chatHistory: Array.from({ length: 6 }).flatMap((_, index) => [
         {
@@ -251,7 +328,11 @@ describe('AIChat', () => {
     expect(screen.queryByText('Short question 1')).not.toBeInTheDocument()
     expect(screen.getByTestId('older-history-fade')).toBeInTheDocument()
 
+    // Down is toward the newest: nothing older comes.
     fireEvent.wheel(screen.getByLabelText('Coach chat messages'), { deltaY: 120 })
+    expect(screen.queryByText('Short question 2')).not.toBeInTheDocument()
+
+    fireEvent.wheel(screen.getByLabelText('Coach chat messages'), { deltaY: -120 })
 
     expect(screen.getByText('Short question 6')).toBeInTheDocument()
     expect(screen.getByText('Short question 2')).toBeInTheDocument()
@@ -267,7 +348,7 @@ describe('AIChat', () => {
       ]),
     })
     render(<AIChat />)
-    fireEvent.wheel(screen.getByLabelText('Coach chat messages'), { deltaY: 120 })
+    fireEvent.wheel(screen.getByLabelText('Coach chat messages'), { deltaY: -120 })
     expect(screen.getByText('Short question 1')).toBeInTheDocument()
 
     act(() => useAppStore.getState().addChatMessage({ role: 'user', content: 'A new question', timestamp: '2026-06-15T10:09:00.000Z' }))
@@ -1225,7 +1306,7 @@ describe('AIChat — Coach Timeline events', () => {
     const title = await screen.findByText('Plan generation')
     const event = title.closest('[data-testid="timeline-event"]')!
     expect(event.tagName).toBe('DETAILS')
-    expect(event).toHaveClass('text-sm', 'text-gray-500')
+    expect(event).toHaveClass('text-xs', 'text-gray-500')
     expect(event).not.toHaveAttribute('open')
     expect(within(event as HTMLElement).getByText('2 days updated (2 added)')).toBeInTheDocument()
 
@@ -1314,9 +1395,9 @@ describe('AIChat — Coach Timeline events', () => {
     const newerAnswer = screen.getByText('Newer answer')
     const olderQuestion = screen.getByText('Older question')
 
-    // Newest first: newer exchange → plan update → older exchange.
-    expect(newerAnswer.compareDocumentPosition(planUpdate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(planUpdate.compareDocumentPosition(olderQuestion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // In time order: older exchange → plan update → newer exchange.
+    expect(olderQuestion.compareDocumentPosition(planUpdate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(planUpdate.compareDocumentPosition(newerAnswer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })
 

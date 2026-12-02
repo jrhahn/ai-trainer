@@ -11,9 +11,10 @@ import ReplyNotes from './ReplyNotes'
 import WrongFlag from '../WrongFlag'
 import { button, textButton } from '../ui'
 
-// The athlete's words in a grey bubble on the right, the coach's as plain
-// text on the left: the side says who is speaking, without avatars or an
-// amber bubble (owner's review, 2026-10-24).
+// The athlete's words in a grey bubble on the right, the coach's in a white,
+// outlined one on the left: the side says who is speaking, without avatars or
+// an amber bubble (owner's review, 2026-10-24; both as bubbles, 2026-12-02,
+// ai-trainer-ops#345).
 //
 // Out of `AIChat` (ai-trainer-ops#274). The retry shows on the failure notice of the last
 // message that failed.
@@ -35,7 +36,7 @@ export default function ChatMessageView({
         className={`text-sm ${
           msg.role === 'user'
             ? 'max-w-[80%] rounded-2xl rounded-br-sm bg-gray-100 px-3 py-2 text-gray-900'
-            : 'max-w-[90%] text-gray-800'
+            : 'max-w-[90%] rounded-2xl rounded-bl-sm border border-gray-200 bg-white px-3 py-2 text-gray-800'
         }`}
       >
         {msg.planUpdateCount ? (

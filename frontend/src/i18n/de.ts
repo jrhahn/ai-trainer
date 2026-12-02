@@ -99,6 +99,7 @@ export const DE: Record<string, string> = {
   'Message to coach': 'Nachricht an den Coach',
   'Send message': 'Nachricht senden',
   'Coach chat messages': 'Nachrichten im Coach-Chat',
+  Newest: 'Neueste',
   "Hey, good to see you. Let's look at today's {title} session together. How are you feeling about it?":
     'Hey, schön, dass du da bist. Schauen wir uns die heutige Einheit „{title}“ gemeinsam an. Wie fühlst du dich damit?',
   'Hey, good to see you. How are you feeling about training today? We can talk plan, recovery, nutrition, or technique.':

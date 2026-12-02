@@ -1,6 +1,6 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import type { WheelEvent } from 'react'
-import { Send, Trash2 } from 'lucide-react'
+import { ArrowDown, Send, Trash2 } from 'lucide-react'
 import { useShallow } from 'zustand/shallow'
 import ChatMessageView from './chat/ChatMessageView'
 import PinnedInquiry from './chat/PinnedInquiry'
@@ -99,33 +99,76 @@ export default function AIChat({ contextWorkout, className }: Props) {
   const feedItems = buildFeed(displayExchanges, timelineEvents)
   const visibleFeedItems = feedItems.slice(0, visibleItemCount)
   const olderItemCount = Math.max(feedItems.length - visibleItemCount, 0)
-  // The active exchange (a just-sent question awaiting its answer) always sorts to
-  // the top of the feed, so the typing indicator belongs to the first item.
-  const firstItem = visibleFeedItems[0]
+  // The feed is built newest-first and read like any chat: oldest at the top,
+  // the newest right above the input (owner, 2026-12-02, ai-trainer-ops#345).
+  const shownFeedItems = [...visibleFeedItems].reverse()
+  // The active exchange (a just-sent question awaiting its answer) is the newest
+  // item, so the typing indicator belongs to the last one shown.
+  const newestItem = visibleFeedItems[0]
   const showLoadingInLatestExchange =
     loading &&
-    firstItem?.type === 'exchange' &&
-    firstItem.exchange.messages.at(-1)?.role === 'user'
+    newestItem?.type === 'exchange' &&
+    newestItem.exchange.messages.at(-1)?.role === 'user'
+
+  // Whether the athlete is reading at the bottom. Only then does new content pull
+  // the view down; scrolled up into older messages they are left there, with a
+  // button back down.
+  const atBottomRef = useRef(true)
+  const [awayFromBottom, setAwayFromBottom] = useState(false)
+  // Where the view stood before older items were added above it, so it can stay
+  // on the same message instead of jumping.
+  const keepPositionRef = useRef<{ height: number; top: number } | null>(null)
+
+  const scrollToBottom = () => {
+    const container = messagesRef.current
+    if (!container) return
+    container.scrollTop = container.scrollHeight
+    atBottomRef.current = true
+    setAwayFromBottom(false)
+  }
 
   const loadOlderItems = () => {
+    const container = messagesRef.current
+    if (container) keepPositionRef.current = { height: container.scrollHeight, top: container.scrollTop }
     setShown((current) => {
       const count = current.chatLength === chatHistory.length ? current.count : VISIBLE_ITEM_LIMIT
       return { count: Math.min(count + VISIBLE_ITEM_LIMIT, feedItems.length), chatLength: chatHistory.length }
     })
   }
 
+  // Older items went in above: move down by what they added.
+  useLayoutEffect(() => {
+    const container = messagesRef.current
+    const kept = keepPositionRef.current
+    if (!container || !kept) return
+    container.scrollTop = kept.top + (container.scrollHeight - kept.height)
+    keepPositionRef.current = null
+  }, [visibleItemCount])
+
+  // New content: follow it when reading at the bottom, and always after the
+  // athlete's own message — they just wrote it and wait for the answer.
+  const lastRole = chatHistory.at(-1)?.role
+  useLayoutEffect(() => {
+    if (atBottomRef.current || lastRole === 'user') scrollToBottom()
+  }, [chatHistory.length, lastRole, loading, timelineEvents.length, pinnedInquiry?.id])
+
   const handleMessagesScroll = () => {
     const container = messagesRef.current
-    if (!container || olderItemCount === 0) return
-
+    if (!container) return
     const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight
-    if (distanceFromBottom < 96) {
+    const atBottom = distanceFromBottom < 48
+    atBottomRef.current = atBottom
+    setAwayFromBottom(!atBottom)
+    if (container.scrollTop < 96 && olderItemCount > 0) {
       loadOlderItems()
     }
   }
 
+  // A feed too short to scroll gives no scroll event: a wheel toward older
+  // messages loads them all the same.
   const handleMessagesWheel = (event: WheelEvent<HTMLDivElement>) => {
-    if (event.deltaY > 0 && olderItemCount > 0) {
+    const container = messagesRef.current
+    if (event.deltaY < 0 && olderItemCount > 0 && (container?.scrollTop ?? 0) <= 0) {
       loadOlderItems()
     }
   }
@@ -185,7 +228,7 @@ export default function AIChat({ contextWorkout, className }: Props) {
   }
 
   return (
-    <div className={`${cardFrame} flex flex-col ${className ?? 'h-[28rem]'}`}>
+    <div className={`${cardFrame} relative flex flex-col ${className ?? 'h-[28rem]'}`}>
       {/* Header */}
       <div className="flex items-center justify-between border-b border-gray-100 px-4 py-2">
         <span className={cardTitle}>{t('Coach Timeline')}</span>
@@ -220,6 +263,60 @@ export default function AIChat({ contextWorkout, className }: Props) {
         </p>
       )}
 
+      {/* Coach memory panel */}
+      {showMemory && coachMemory && (
+        <div className="border-b border-gray-100 px-4 py-3 text-sm text-gray-700">
+          <p className="mb-1 font-medium text-gray-900">{t("Coach's notes about you")}</p>
+          <p className="whitespace-pre-wrap">{shownMemory(coachMemory, t)}</p>
+        </div>
+      )}
+
+      {/* Oldest at the top, newest at the bottom: conversation exchanges and system
+          events (plan updates, recommendations) interleaved by time
+          (ai-trainer-ops#345). */}
+      <div
+        ref={messagesRef}
+        aria-label={t('Coach chat messages')}
+        onScroll={handleMessagesScroll}
+        onWheel={handleMessagesWheel}
+        // On a phone the card has no fixed height (the page scrolls): with one,
+        // a pinned question left the newest reply a 100 px window under two
+        // text boxes (review of 2026-11-01, ai-trainer-ops#338). The feed
+        // still scrolls on its own past three quarters of the screen.
+        className="flex-1 overflow-y-auto max-h-[75vh] md:max-h-none p-4 flex flex-col gap-4"
+      >
+        {olderItemCount > 0 && (
+          <div className="flex justify-center pb-2" data-testid="older-history-fade" aria-hidden="true">
+            <div className="h-1 w-16 rounded-full bg-gray-200" />
+          </div>
+        )}
+
+        {shownFeedItems.map((item, itemIndex) =>
+          item.type === 'event' ? (
+            renderTimelineEvent(item.event)
+          ) : (
+            <div key={item.id} className="flex flex-col gap-2">
+              {item.exchange.messages.map((msg, messageIndex) =>
+                renderMessage(msg, `${item.id}-${messageIndex}`),
+              )}
+              {itemIndex === shownFeedItems.length - 1 && showLoadingInLatestExchange && renderLoadingIndicator()}
+            </div>
+          ),
+        )}
+        {loading && !showLoadingInLatestExchange && renderLoadingIndicator()}
+      </div>
+
+      {awayFromBottom && (
+        <button
+          type="button"
+          onClick={scrollToBottom}
+          className={`absolute bottom-20 left-1/2 -translate-x-1/2 inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-3 py-1 text-xs shadow-sm ${textButton}`}
+        >
+          <ArrowDown size={12} aria-hidden="true" />
+          {t('Newest')}
+        </button>
+      )}
+
       {pinnedInquiry && (
         <PinnedInquiry
           inquiry={pinnedInquiry}
@@ -229,7 +326,7 @@ export default function AIChat({ contextWorkout, className }: Props) {
       )}
 
       {/* Input */}
-      <div className="flex gap-2 border-b border-gray-100 p-3">
+      <div className="flex gap-2 border-t border-gray-100 p-3">
         <textarea
           ref={textareaRef}
           value={input}
@@ -253,57 +350,6 @@ export default function AIChat({ contextWorkout, className }: Props) {
         >
           <Send size={16} />
         </button>
-      </div>
-
-      {/* Coach memory panel */}
-      {showMemory && coachMemory && (
-        <div className="border-b border-gray-100 px-4 py-3 text-sm text-gray-700">
-          <p className="mb-1 font-medium text-gray-900">{t("Coach's notes about you")}</p>
-          <p className="whitespace-pre-wrap">{shownMemory(coachMemory, t)}</p>
-        </div>
-      )}
-
-      {/* The feed is newest-first: conversation exchanges and system events (plan
-          updates, recommendations) interleaved by time; each exchange reads question
-          before answer. */}
-      <div
-        ref={messagesRef}
-        aria-label={t('Coach chat messages')}
-        onScroll={handleMessagesScroll}
-        onWheel={handleMessagesWheel}
-        // On a phone the card has no fixed height (the page scrolls): with one,
-        // a pinned question left the newest reply a 100 px window under two
-        // text boxes (review of 2026-11-01, ai-trainer-ops#338). The feed
-        // still scrolls on its own past three quarters of the screen.
-        className="flex-1 overflow-y-auto max-h-[75vh] md:max-h-none p-4 flex flex-col gap-4"
-      >
-        {visibleFeedItems.map((item, itemIndex) =>
-          item.type === 'event' ? (
-            renderTimelineEvent(item.event)
-          ) : (
-            <div
-              key={item.id}
-              className="flex flex-col gap-2 border-b border-gray-100 pb-4 last:border-b-0 last:pb-0"
-            >
-              {item.exchange.messages.map((msg, messageIndex) =>
-                renderMessage(msg, `${item.id}-${messageIndex}`),
-              )}
-              {itemIndex === 0 && showLoadingInLatestExchange && renderLoadingIndicator()}
-            </div>
-          ),
-        )}
-        {loading && !showLoadingInLatestExchange && renderLoadingIndicator()}
-
-        {olderItemCount > 0 && (
-          <div
-            className="relative -mt-2 flex min-h-[70%] justify-center pt-8"
-            data-testid="older-history-fade"
-            aria-hidden="true"
-          >
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-linear-to-b from-white/20 via-white/85 to-white" />
-            <div className="relative mt-8 h-1 w-16 rounded-full bg-gray-200" />
-          </div>
-        )}
       </div>
 
     </div>
