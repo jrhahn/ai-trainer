@@ -12,7 +12,7 @@ const OPENING = [
   '- „Am Wochenende habe ich mehr Zeit“',
   '- „Ich fahre am 12. Mai ein Rennen“',
   'Ich gehe erst mal davon aus, dass du 3 bis 6 Stunden pro Woche fährst.',
-  'Die Fragen dazu sind oben im Chat angeheftet; antippen genügt.',
+  'Die Fragen dazu stehen unten im Chat; antippen genügt.',
 ].join('\n')
 
 describe('the list ends before the line after it (ai-trainer-ops#308)', () => {
@@ -84,7 +84,7 @@ describe('the list ends before the line after it (ai-trainer-ops#308)', () => {
     ])
     const after = container.querySelector('ul + p')
     expect(after?.textContent).toMatch(/^Ich gehe erst mal davon aus/)
-    expect(after?.textContent).toMatch(/angeheftet; antippen genügt\.$/)
+    expect(after?.textContent).toMatch(/unten im Chat; antippen genügt\.$/)
   })
 })
 

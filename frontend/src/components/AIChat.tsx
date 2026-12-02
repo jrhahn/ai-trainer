@@ -13,7 +13,8 @@ import type { TimelineEvent } from '../utils/coachTimeline'
 import { enterSends } from '../utils/enterSends'
 import { endsWithQuestion } from '../utils/endsWithQuestion'
 import type { TrainingDay, ChatMessage } from '../store/useAppStore'
-import { useT } from '../i18n'
+import { useLanguage, useT } from '../i18n'
+import { formatPlanDuration } from '../utils/planDuration'
 import { usePlanText } from '../hooks/usePlanTranslations'
 import { shownMemory } from '../utils/coachMemory'
 import { useCoachTimeline } from '../hooks/useCoachTimeline'
@@ -24,10 +25,15 @@ const VISIBLE_ITEM_LIMIT = 4
 
 interface Props {
   contextWorkout?: TrainingDay
+  /** A slim "Today" line under the title, below `lg`: on a phone the day's card
+   *  scrolls away while chatting (ai-trainer-ops#347). From `lg` up it stands
+   *  beside the chat. */
+  showToday?: boolean
   className?: string
 }
 
-export default function AIChat({ contextWorkout, className }: Props) {
+export default function AIChat({ contextWorkout, showToday = false, className }: Props) {
+  const language = useLanguage()
   const t = useT()
   const planText = usePlanText()
   const noRidesYet = useAppStore((s) => s.rideMetricsHistory.length === 0)
@@ -53,7 +59,7 @@ export default function AIChat({ contextWorkout, className }: Props) {
     sendMessage,
     forwardToCoach,
   } = useSendMessage(contextWorkout)
-  const { timelineEvents, pinnedInquiry, handleInquiryAnswer, handleInquirySkip } = useCoachTimeline(forwardToCoach)
+  const { timelineEvents, openInquiry, handleInquiryAnswer, handleInquirySkip } = useCoachTimeline(forwardToCoach)
 
   const [showMemory, setShowMemory] = useState(false)
   // How many feed items show, for the chat length they were set at: a new
@@ -63,6 +69,7 @@ export default function AIChat({ contextWorkout, className }: Props) {
   const visibleItemCount = shown.chatLength === chatHistory.length ? shown.count : VISIBLE_ITEM_LIMIT
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const messagesRef = useRef<HTMLDivElement>(null)
+  const feedContentRef = useRef<HTMLDivElement>(null)
 
   // Auto-grow the textarea as the user types
   useEffect(() => {
@@ -156,7 +163,23 @@ export default function AIChat({ contextWorkout, className }: Props) {
     const ownMessageArrived = chatHistory.length > seenChatLengthRef.current && lastRole === 'user'
     seenChatLengthRef.current = chatHistory.length
     if (atBottomRef.current || ownMessageArrived) scrollToBottom()
-  }, [chatHistory.length, lastRole, loading, timelineEvents.length, pinnedInquiry?.id])
+  }, [chatHistory.length, lastRole, loading, timelineEvents.length, openInquiry?.id])
+
+  // The feed changes size without a new message: the phone's keyboard opens,
+  // the phone turns, the dashboard's columns resize; or what is in it grows: the
+  // typing dots, an answered question making way, a disclosure opened. Someone
+  // reading at the bottom stays there (ai-trainer-ops#347).
+  useEffect(() => {
+    const container = messagesRef.current
+    const content = feedContentRef.current
+    if (!container || !content || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (atBottomRef.current) container.scrollTop = container.scrollHeight
+    })
+    observer.observe(container)
+    observer.observe(content)
+    return () => observer.disconnect()
+  }, [])
 
   const handleMessagesScroll = () => {
     const container = messagesRef.current
@@ -183,7 +206,7 @@ export default function AIChat({ contextWorkout, className }: Props) {
   // card question taking the turn.
   const lastMessage = displayMessages.at(-1)
   const openReplyQuestion =
-    !pinnedInquiry && !loading && lastMessage?.role === 'assistant' && endsWithQuestion(lastMessage.content)
+    !openInquiry && !loading && lastMessage?.role === 'assistant' && endsWithQuestion(lastMessage.content)
       ? lastMessage
       : undefined
 
@@ -271,6 +294,13 @@ export default function AIChat({ contextWorkout, className }: Props) {
         </div>
       </div>
 
+      {showToday && contextWorkout && (
+        <p data-testid="chat-today" className="truncate border-b border-gray-100 px-4 py-1.5 text-xs text-gray-500 lg:hidden">
+          <span className="font-medium text-gray-700">{t('Today')}:</span>{' '}
+          {[planText(contextWorkout.title), formatPlanDuration(contextWorkout, language)].filter(Boolean).join(' · ')}
+        </p>
+      )}
+
       {/* Stale-refresh warning */}
       {staleRefreshWarning && (
         <p className={`mx-4 mt-2 ${note(true)}`}>
@@ -298,34 +328,39 @@ export default function AIChat({ contextWorkout, className }: Props) {
         // a pinned question left the newest reply a 100 px window under two
         // text boxes (review of 2026-11-01, ai-trainer-ops#338). The feed
         // still scrolls on its own past three quarters of the screen.
-        className="flex-1 overflow-y-auto max-h-[75vh] md:max-h-none p-4 flex flex-col gap-4"
+        // No browser scroll anchoring: it moved the view when content grew below
+        // and fired a scroll that read as the athlete scrolling up. Keeping the
+        // place when older items load above is done here, by hand.
+        className="flex-1 overflow-y-auto max-h-[75vh] md:max-h-none p-4 [overflow-anchor:none]"
       >
-        {olderItemCount > 0 && (
-          <div className="flex justify-center pb-2" data-testid="older-history-fade" aria-hidden="true">
-            <div className="h-1 w-16 rounded-full bg-gray-200" />
-          </div>
-        )}
-
-        {shownFeedItems.map((item, itemIndex) =>
-          item.type === 'event' ? (
-            renderTimelineEvent(item.event)
-          ) : (
-            <div key={item.id} className="flex flex-col gap-2">
-              {item.exchange.messages.map((msg, messageIndex) =>
-                renderMessage(msg, `${item.id}-${messageIndex}`),
-              )}
-              {itemIndex === shownFeedItems.length - 1 && showLoadingInLatestExchange && renderLoadingIndicator()}
+        <div ref={feedContentRef} className="flex flex-col gap-4">
+          {olderItemCount > 0 && (
+            <div className="flex justify-center pb-2" data-testid="older-history-fade" aria-hidden="true">
+              <div className="h-1 w-16 rounded-full bg-gray-200" />
             </div>
-          ),
-        )}
-        {pinnedInquiry && (
-          <CoachQuestion
-            inquiry={pinnedInquiry}
-            onAnswer={(answer, option) => handleInquiryAnswer(pinnedInquiry, answer, option)}
-            onSkip={() => handleInquirySkip(pinnedInquiry)}
-          />
-        )}
-        {loading && !showLoadingInLatestExchange && renderLoadingIndicator()}
+          )}
+
+          {shownFeedItems.map((item, itemIndex) =>
+            item.type === 'event' ? (
+              renderTimelineEvent(item.event)
+            ) : (
+              <div key={item.id} className="flex flex-col gap-2">
+                {item.exchange.messages.map((msg, messageIndex) =>
+                  renderMessage(msg, `${item.id}-${messageIndex}`),
+                )}
+                {itemIndex === shownFeedItems.length - 1 && showLoadingInLatestExchange && renderLoadingIndicator()}
+              </div>
+            ),
+          )}
+          {openInquiry && (
+            <CoachQuestion
+              inquiry={openInquiry}
+              onAnswer={(answer, option) => handleInquiryAnswer(openInquiry, answer, option)}
+              onSkip={() => handleInquirySkip(openInquiry)}
+            />
+          )}
+          {loading && !showLoadingInLatestExchange && renderLoadingIndicator()}
+        </div>
       </div>
 
       {awayFromBottom && (

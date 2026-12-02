@@ -15,8 +15,8 @@ import { COACH_TIMELINE_QUERY_KEY } from '../queries/keys'
 const TIMELINE_STALE_MS = 5 * 60 * 1000
 const NO_TIMELINE: CoachTimeline = { history: [], questions: [], hypotheses: [], experiments: [], inquiries: [] }
 
-/** The coach timeline's plan changes and recommendations, and the question
- *  pinned above it, fetched again after each exchange (#418, #506). An answer
+/** The coach timeline's plan changes and recommendations, and the open question
+ *  at its end, fetched again after each exchange (#418, #506, ai-trainer-ops#346). An answer
  *  that also asks for something goes on through `forwardToCoach`.
  *  Out of `AIChat` (ai-trainer-ops#274); a query since ai-trainer-ops#277. */
 export function useCoachTimeline(forwardToCoach: (answer: string) => Promise<void>) {
@@ -62,14 +62,14 @@ export function useCoachTimeline(forwardToCoach: (answer: string) => Promise<voi
     [data, t, language, planText, isPending],
   )
   // Inquiries the athlete has already answered or skipped. A list fetch can be in
-  // flight when they deal with one. Re-pinning a question they just answered is
+  // flight when they deal with one. Asking again a question they just answered is
   // worse than picking up a new one a cycle late.
   const [handledInquiryIds, setHandledInquiryIds] = useState<ReadonlySet<string>>(() => new Set())
   // Rephrased questions the athlete has not answered yet, keyed by id. A fetch
   // carrying the pre-rephrase wording can resolve after the rephrase is applied
-  // and roll the pin back to the question the coach already moved on from.
+  // and roll the question back to the one the coach already moved on from.
   // handledInquiryIds cannot cover this: a rephrase is still pending, so the
-  // question must stay pinned rather than be filtered out.
+  // question must stay asked rather than be filtered out.
   const [rephrasedInquiries, setRephrasedInquiries] = useState<ReadonlyMap<string, AthleteInquiry>>(() => new Map())
   const pendingInquiries = (data?.inquiries ?? [])
     .filter((item) => !handledInquiryIds.has(item.id))
@@ -80,9 +80,9 @@ export function useCoachTimeline(forwardToCoach: (answer: string) => Promise<voi
       return local && local.askCount > item.askCount ? local : item
     })
 
-  // The oldest unanswered question gets the pin: one question at a time, and the
-  // one that has been waiting longest rather than the newest distraction.
-  const pinnedInquiry = pendingInquiries[0]
+  // The oldest unanswered question is the one asked: one question at a time, and
+  // the one that has been waiting longest rather than the newest distraction.
+  const openInquiry = pendingInquiries[0]
 
   const handleInquiryAnswer = async (inquiry: AthleteInquiry, answer: string, option?: number) => {
     if (!authToken) return
@@ -91,15 +91,15 @@ export function useCoachTimeline(forwardToCoach: (answer: string) => Promise<voi
         ? await answerAthleteInquiry(authToken, inquiry.id, answer)
         : await answerAthleteInquiry(authToken, inquiry.id, answer, option)
     // Mirror what the backend just persisted into the chat, so the exchange stays
-    // readable in the timeline after the pin clears.
+    // readable in the timeline after the question card goes.
     const timestamp = new Date().toISOString()
     addChatMessage({ role: 'assistant', content: inquiry.question, timestamp })
     addChatMessage({ role: 'user', content: answer, timestamp })
     if (result.coachReply) {
       addChatMessage({ role: 'assistant', content: result.coachReply, timestamp })
     }
-    // A rephrased question comes back still pending and re-pins itself; anything
-    // else (answered, or handed off to settings) leaves the pin for good.
+    // A rephrased question comes back still pending and asks again; anything
+    // else (answered, or handed off to settings) is gone for good.
     if (result.inquiry.status !== 'pending') {
       setHandledInquiryIds((ids) => new Set(ids).add(result.inquiry.id))
       setRephrasedInquiries((map) => withoutKey(map, result.inquiry.id))
@@ -130,7 +130,7 @@ export function useCoachTimeline(forwardToCoach: (answer: string) => Promise<voi
     setRephrasedInquiries((map) => withoutKey(map, inquiry.id))
   }
 
-  return { timelineEvents, pinnedInquiry, handleInquiryAnswer, handleInquirySkip }
+  return { timelineEvents, openInquiry, handleInquiryAnswer, handleInquirySkip }
 }
 
 function withoutKey<K, V>(map: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V> {
