@@ -187,7 +187,11 @@ test.describe('onboarding with everything filled in', () => {
     // 89–91 rather than exactly 90: the fixture builds the date from
     // `toISOString()` (UTC) while the countdown counts calendar days locally.
     await expect(page.getByText(/\b(89|90|91) days\b/).first()).toBeVisible()
-    await page.keyboard.press('Escape')
+    // Closed by its button, and gone before the menu is used: in CI an Escape
+    // pressed before the dialog had focus left it over the page.
+    const overview = page.getByRole('dialog', { name: 'Calendar & season' })
+    await overview.getByRole('button', { name: 'Close dialog' }).click()
+    await expect(overview).toHaveCount(0)
 
     await openSettings(page)
 
