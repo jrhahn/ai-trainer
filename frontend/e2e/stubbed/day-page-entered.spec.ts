@@ -44,7 +44,7 @@ async function onboard(page: Page, athlete: ReturnType<typeof newAthlete>) {
     await page.getByRole('button', { name: /^continue$/i }).first().click()
   }
   await page.getByRole('button', { name: /generate my 14-day training plan/i }).click()
-  await expect(page.getByRole('heading', { name: /your week/i }).first()).toBeVisible({
+  await expect(page.getByTestId('today-bar')).toBeVisible({
     timeout: 60_000,
   })
 }
@@ -62,6 +62,8 @@ test('a run entered before sign-up shows what was entered on its day, and change
   await onboard(page, newAthlete())
   const day = daysAgo(30)
 
+  // Behind the "+" beside the chat input (ai-trainer-ops#353).
+  await page.getByRole('button', { name: 'Add an activity or a race' }).click()
   await page.getByRole('button', { name: /add activity/i }).click()
   const form = page.getByRole('heading', { name: 'Log a session' })
   await expect(form).toBeVisible()

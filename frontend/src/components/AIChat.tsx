@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useLayoutEffect } from 'react'
-import type { WheelEvent } from 'react'
-import { ArrowDown, Send, Trash2 } from 'lucide-react'
+import type { ReactNode, WheelEvent } from 'react'
+import { ArrowDown, Plus, Send, Trash2 } from 'lucide-react'
 import { useShallow } from 'zustand/shallow'
 import ChatMessageView from './chat/ChatMessageView'
 import CoachQuestion from './chat/CoachQuestion'
@@ -13,8 +13,7 @@ import type { FeedActivity, TimelineEvent } from '../utils/coachTimeline'
 import { enterSends } from '../utils/enterSends'
 import { endsWithQuestion } from '../utils/endsWithQuestion'
 import type { TrainingDay, ChatMessage } from '../store/useAppStore'
-import { useLanguage, useT } from '../i18n'
-import { formatPlanDuration } from '../utils/planDuration'
+import { useT } from '../i18n'
 import { usePlanText } from '../hooks/usePlanTranslations'
 import { shownMemory } from '../utils/coachMemory'
 import { useCoachTimeline } from '../hooks/useCoachTimeline'
@@ -25,10 +24,14 @@ const VISIBLE_ITEM_LIMIT = 4
 
 interface Props {
   contextWorkout?: TrainingDay
-  /** A slim "Today" line under the title, below `lg`: on a phone the day's card
-   *  scrolls away while chatting (ai-trainer-ops#347). From `lg` up it stands
-   *  beside the chat. */
-  showToday?: boolean
+  /** A "+" beside the input that adds an activity or a race: on the dashboard
+   *  the chat is the page, so they sit where the athlete writes
+   *  (ai-trainer-ops#353). */
+  onAddActivity?: () => void
+  onAddRace?: () => void
+  /** What stands before the first message, such as the note on what a new
+   *  plan rests on (ai-trainer-ops#353). Shown once the oldest item is. */
+  feedStart?: ReactNode
   /** Activities as feed items, placed by their time (ai-trainer-ops#351). */
   activities?: FeedActivity[]
   /** Activities waiting for the athlete's answer: after the feed, right above
@@ -41,12 +44,13 @@ const NO_ACTIVITIES: FeedActivity[] = []
 
 export default function AIChat({
   contextWorkout,
-  showToday = false,
+  onAddActivity,
+  onAddRace,
+  feedStart,
   activities = NO_ACTIVITIES,
   activitiesAwaitingAnswer = NO_ACTIVITIES,
   className,
 }: Props) {
-  const language = useLanguage()
   const t = useT()
   const planText = usePlanText()
   const noRidesYet = useAppStore((s) => s.rideMetricsHistory.length === 0)
@@ -307,13 +311,6 @@ export default function AIChat({
         </div>
       </div>
 
-      {showToday && contextWorkout && (
-        <p data-testid="chat-today" className="truncate border-b border-gray-100 px-4 py-1.5 text-xs text-gray-500 lg:hidden">
-          <span className="font-medium text-gray-700">{t('Today')}:</span>{' '}
-          {[planText(contextWorkout.title), formatPlanDuration(contextWorkout, language)].filter(Boolean).join(' · ')}
-        </p>
-      )}
-
       {/* Stale-refresh warning */}
       {staleRefreshWarning && (
         <p className={`mx-4 mt-2 ${note(true)}`}>
@@ -352,6 +349,7 @@ export default function AIChat({
               <div className="h-1 w-16 rounded-full bg-gray-200" />
             </div>
           )}
+          {olderItemCount === 0 && feedStart}
 
           {shownFeedItems.map((item, itemIndex) =>
             item.type === 'event' ? (
@@ -394,6 +392,9 @@ export default function AIChat({
 
       {/* Input */}
       <div className="flex gap-2 border-t border-gray-100 p-3">
+        {(onAddActivity || onAddRace) && (
+          <AddMenu onAddActivity={onAddActivity} onAddRace={onAddRace} />
+        )}
         <textarea
           ref={textareaRef}
           value={input}
@@ -419,6 +420,54 @@ export default function AIChat({
         </button>
       </div>
 
+    </div>
+  )
+}
+
+/** "+": what the athlete adds besides words (ai-trainer-ops#353). A plain
+ *  disclosure with two buttons; Escape or a choice closes it. */
+function AddMenu({ onAddActivity, onAddRace }: { onAddActivity?: () => void; onAddRace?: () => void }) {
+  const t = useT()
+  const [open, setOpen] = useState(false)
+  const choose = (action?: () => void) => {
+    setOpen(false)
+    action?.()
+  }
+  return (
+    <div
+      className="relative"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') setOpen(false)
+      }}
+    >
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-controls="chat-add-menu"
+        aria-label={t('Add an activity or a race')}
+        title={t('Add an activity or a race')}
+        className={`${button} min-w-10 justify-center`}
+      >
+        <Plus size={16} aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          id="chat-add-menu"
+          className="absolute bottom-full left-0 z-10 mb-2 flex w-48 flex-col rounded-xl border border-gray-200 bg-white p-1 shadow-sm"
+        >
+          {onAddActivity && (
+            <button type="button" onClick={() => choose(onAddActivity)} className="min-h-10 rounded-lg px-3 text-left text-sm text-gray-900 hover:bg-gray-50">
+              {t('Add activity')}
+            </button>
+          )}
+          {onAddRace && (
+            <button type="button" onClick={() => choose(onAddRace)} className="min-h-10 rounded-lg px-3 text-left text-sm text-gray-900 hover:bg-gray-50">
+              {t('Add race')}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   )
 }

@@ -56,7 +56,7 @@ async function onboard(page: Page, athlete: ReturnType<typeof newAthlete>) {
   await expect(page.getByRole('heading', { name: /robin/i }).first()).toBeVisible({
     timeout: 60_000,
   })
-  await expect(page.getByRole('heading', { name: /your week/i }).first()).toBeVisible()
+  await expect(page.getByTestId('today-bar')).toBeVisible()
 }
 
 /** Local date, offset days from today, in the form the app's URLs use. */
@@ -81,7 +81,9 @@ async function openFeedbackForm(page: Page, dayOffset: number) {
   await expect(page.getByRole('heading', { name: /robin/i }).first()).toBeVisible({
     timeout: 60_000,
   })
-  await page.getByRole('button', { name: /^calendar$/i }).click()
+  // The calendar is in "Calendar & season", from the Today bar (ai-trainer-ops#353).
+  await page.getByTestId('today-bar').getByRole('button').first().click()
+  await page.getByRole('button', { name: 'Calendar & season' }).click()
   await page.getByRole('button', { name: `Calendar day ${localDate(dayOffset)}` }).click()
   await page.getByRole('button', { name: /log completed workout/i }).click()
   await expect(page.getByText('How hard was it?')).toBeVisible()
@@ -99,6 +101,8 @@ test.describe('on a phone, a long word does not break the layout', () => {
     const athlete = newAthlete()
     await onboard(page, athlete)
 
+    // The week strip is in the Today bar, opened (ai-trainer-ops#353).
+    await page.getByTestId('today-bar').getByRole('button').first().click()
     const labels = await page.evaluate(() => {
       const heading = Array.from(document.querySelectorAll('h2')).find(
         (h) => (h.textContent || '').trim().toLowerCase() === 'your week'
@@ -151,6 +155,7 @@ test.describe('on a phone, a long word does not break the layout', () => {
     const athlete = newAthlete()
     await onboard(page, athlete)
 
+    await page.getByTestId('today-bar').getByRole('button').first().click()
     const withIcons = await page.evaluate(() => {
       const heading = Array.from(document.querySelectorAll('h2')).find(
         (h) => (h.textContent || '').trim().toLowerCase() === 'your week'

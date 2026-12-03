@@ -67,18 +67,10 @@ test('a German phone shows the header and the banner without overlap', async ({ 
   await expect(dismiss).toBeVisible()
 
   const menu = page.getByRole('button', { name: 'Menü umschalten' })
-  const greeting = page.getByRole('heading', { level: 1 })
-  const add = page.getByRole('button', { name: 'Aktivität hinzufügen' })
 
   const bannerBox = await box(banner.locator('xpath=ancestor::div[contains(@class,"fixed")][1]'))
   const menuBox = await box(menu)
   expect(overlaps(bannerBox, menuBox), 'the banner covers the menu button').toBe(false)
-
-  // The greeting keeps to at most two lines beside the add button.
-  const greetingBox = await box(greeting)
-  const lineHeight = await greeting.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight))
-  expect(Math.round(greetingBox.height / lineHeight)).toBeLessThanOrEqual(2)
-  expect(overlaps(greetingBox, await box(add))).toBe(false)
 
   // The menu still opens with the banner up.
   await menu.click()

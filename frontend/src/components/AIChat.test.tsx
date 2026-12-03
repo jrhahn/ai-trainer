@@ -144,18 +144,32 @@ describe('AIChat', () => {
     expect(classes).toContain('md:max-h-none')
   })
 
-  it("names today's session in a slim line on a phone when asked to (ai-trainer-ops#347)", () => {
+  it('adds an activity or a race from the "+" beside the input (ai-trainer-ops#353)', async () => {
     setupStore()
-    const day: TrainingDay = { date: '2026-06-15', workoutType: 'endurance', title: 'Endurance Base', description: '', durationMinutes: 90 }
-    const { unmount } = render(<AIChat contextWorkout={day} showToday />)
-    const line = screen.getByTestId('chat-today')
-    expect(line).toHaveTextContent(/^Today: Endurance Base · /)
-    expect(line).toHaveClass('lg:hidden')
+    const onAddActivity = vi.fn()
+    const onAddRace = vi.fn()
+    const { unmount } = render(<AIChat onAddActivity={onAddActivity} onAddRace={onAddRace} />)
+
+    const plus = screen.getByRole('button', { name: 'Add an activity or a race' })
+    expect(plus).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(plus)
+    expect(plus).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(screen.getByRole('button', { name: 'Add race' }))
+    expect(onAddRace).toHaveBeenCalledOnce()
+    // A choice closes the menu.
+    expect(screen.queryByRole('button', { name: 'Add activity' })).not.toBeInTheDocument()
+
+    await userEvent.click(plus)
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('button', { name: 'Add activity' })).not.toBeInTheDocument()
+    await userEvent.click(plus)
+    await userEvent.click(screen.getByRole('button', { name: 'Add activity' }))
+    expect(onAddActivity).toHaveBeenCalledOnce()
     unmount()
 
-    // The day view passes its day for context only: no line there.
-    render(<AIChat contextWorkout={day} />)
-    expect(screen.queryByTestId('chat-today')).not.toBeInTheDocument()
+    // The day view passes neither: no "+" there.
+    render(<AIChat />)
+    expect(screen.queryByRole('button', { name: 'Add an activity or a race' })).not.toBeInTheDocument()
   })
 
   it('shows a welcome message when there is no chat history', () => {
@@ -1343,6 +1357,25 @@ describe('AIChat — activities in the feed (ai-trainer-ops#351)', () => {
     for (let i = 1; i < order.length; i++) {
       expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
+  })
+})
+
+describe('AIChat — what stands before the first message (ai-trainer-ops#353)', () => {
+  it('shows it above the oldest item, and not while older items are still to load', async () => {
+    setupStore()
+    const { unmount } = render(<AIChat feedStart={<p>Plan rests on answers</p>} />)
+    const start = screen.getByText('Plan rests on answers')
+    expect(start.compareDocumentPosition(screen.getByText(/Hey, good to see you/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    unmount()
+
+    setupStore({
+      chatHistory: Array.from({ length: 6 }).flatMap((_, index) => [
+        { role: 'user' as const, content: `Question ${index}`, timestamp: `2026-06-1${index}T08:00:00.000Z` },
+        { role: 'assistant' as const, content: `Answer ${index}`, timestamp: `2026-06-1${index}T08:00:05.000Z` },
+      ]),
+    })
+    render(<AIChat feedStart={<p>Plan rests on answers</p>} />)
+    expect(screen.queryByText('Plan rests on answers')).not.toBeInTheDocument()
   })
 })
 

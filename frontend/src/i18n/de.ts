@@ -65,6 +65,8 @@ export const DE: Record<string, string> = {
   Lifts: 'Übungen',
   'Your week': 'Deine Woche',
   Calendar: 'Kalender',
+  'Calendar & season': 'Kalender & Saison',
+  'Add an activity or a race': 'Aktivität oder Rennen eintragen',
   'Show fewer': 'Weniger anzeigen',
   'Show all {count}': 'Alle {count} anzeigen',
   'nothing planned': 'nichts geplant',

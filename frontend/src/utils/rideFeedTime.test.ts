@@ -17,8 +17,12 @@ describe('rideFeedTimestamp (ai-trainer-ops#351)', () => {
     expect(rideFeedTimestamp(ride({ activityStartDatetime: '2026-06-15T08:30:00garbage' }))).toBe(expected)
   })
 
-  it('falls back to midday of its day, local time', () => {
-    expect(rideFeedTimestamp(ride({ activityStartDatetime: null }))).toBe(new Date(2026, 5, 15, 12).toISOString())
-    expect(rideFeedTimestamp(ride({ activityStartDatetime: 'not a date' }))).toBe(new Date(2026, 5, 15, 12).toISOString())
+  it('without a start time, takes when it was matched, else the end of its day, local time', () => {
+    expect(rideFeedTimestamp(ride({ activityStartDatetime: null, matchedAt: '2026-06-15T17:30:00Z' }))).toBe(
+      '2026-06-15T17:30:00.000Z',
+    )
+    const endOfDay = new Date(2026, 5, 15, 23, 59, 59).toISOString()
+    expect(rideFeedTimestamp(ride({ activityStartDatetime: null }))).toBe(endOfDay)
+    expect(rideFeedTimestamp(ride({ activityStartDatetime: 'not a date' }))).toBe(endOfDay)
   })
 })

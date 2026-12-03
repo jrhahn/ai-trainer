@@ -78,7 +78,7 @@ async function waitForPopulatedDashboard(page: Page, athlete: ReturnType<typeof 
   await expect(
     page.getByRole('heading', { name: new RegExp(firstName, 'i') }).first()
   ).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByRole('heading', { name: /your week/i }).first()).toBeVisible()
+  await expect(page.getByTestId('today-bar')).toBeVisible()
 }
 
 test.describe('a stranger finishes onboarding', () => {
@@ -211,6 +211,8 @@ test.describe('a stranger finishes onboarding', () => {
     await onboard(page, athlete)
     await waitForPopulatedDashboard(page, athlete)
 
+    // Behind the "+" beside the chat input (ai-trainer-ops#353).
+    await page.getByRole('button', { name: 'Add an activity or a race' }).click()
     await page.getByRole('button', { name: /add activity/i }).click()
     await page.getByRole('button', { name: /^run$/i }).click()
     await page.getByLabel('Duration (minutes)').fill('45')

@@ -111,16 +111,28 @@ vi.mock('../components/AIChat', () => ({
   // awaiting an answer after them (ai-trainer-ops#351).
   default: ({
     className,
-    showToday,
+    onAddActivity,
+    onAddRace,
     activities = [],
     activitiesAwaitingAnswer = [],
   }: {
     className?: string
-    showToday?: boolean
+    onAddActivity?: () => void
+    onAddRace?: () => void
     activities?: { id: string; timestamp: string; node: ReactNode }[]
     activitiesAwaitingAnswer?: { id: string; node: ReactNode }[]
   }) => (
-    <div data-testid="ai-chat" data-class={className} data-show-today={showToday ? 'yes' : undefined}>
+    <div data-testid="ai-chat" data-class={className}>
+      {onAddActivity && (
+        <button type="button" onClick={onAddActivity}>
+          mock add activity
+        </button>
+      )}
+      {onAddRace && (
+        <button type="button" onClick={onAddRace}>
+          mock add race
+        </button>
+      )}
       {[...activities]
         .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
         .map((a) => (
@@ -243,6 +255,20 @@ function assessmentWithStatus(
     trainingStatusRationale: 'Every planned session is done.',
     ...overrides,
   }
+}
+
+/** Opens the Today bar: the week and the day's details (ai-trainer-ops#353). */
+async function openTodayBar() {
+  const bar = await screen.findByTestId('today-bar')
+  const toggle = within(bar).getAllByRole('button')[0]
+  if (toggle.getAttribute('aria-expanded') !== 'true') await userEvent.click(toggle)
+}
+
+/** Opens "Calendar & season", where everything that is not the day went. */
+async function openOverview() {
+  await openTodayBar()
+  await userEvent.click(screen.getByRole('button', { name: 'Calendar & season' }))
+  return screen.getByRole('dialog', { name: 'Calendar & season' })
 }
 
 function renderDashboard(
@@ -951,6 +977,7 @@ describe('DashboardPage — Activities section layout', () => {
       trainingPlan: [planDay],
     })
     renderDashboard()
+    await openTodayBar()
     expect(await screen.findByText('Your week')).toBeInTheDocument()
     expect(screen.queryByText('Upcoming')).not.toBeInTheDocument()
   })
@@ -971,6 +998,7 @@ describe('DashboardPage — Activities section layout', () => {
       trainingPlan: [planDay],
     })
     renderDashboard()
+    await openTodayBar()
     expect(await screen.findByText('Your week')).toBeInTheDocument()
     // Selecting tomorrow surfaces it in the hero, which is a stronger claim than
     // the old link check: the plan reached the dashboard *and* is readable there.
@@ -1075,30 +1103,23 @@ describe('DashboardPage — the coach first, the rest one tap away', () => {
   it('keeps scored predictions reachable without other rides', async () => {
     mockFetchPredictions.mockResolvedValue({ predictions: [], accuracy: { evaluated: 3, correct: 2 } })
     setupStore({ rideMetricsHistory: [] })
-    const { container } = renderDashboard()
-    await waitFor(() => expect(container.querySelector('details')).not.toBeNull())
+    renderDashboard()
+    const overview = await openOverview()
+    expect(within(overview).getByTestId('prediction-scoreboard-stub')).toBeInTheDocument()
   })
 
-  it('offers "Add activity" in the header, beside the greeting', () => {
+  it('offers "Add activity" and "Add race" from the "+" beside the chat (ai-trainer-ops#353)', async () => {
     setupStore({})
     renderDashboard()
-    const heading = screen.getByRole('heading', { level: 1 })
-    const header = heading.closest('div')!.parentElement!
-    expect(within(header).getByRole('button', { name: /add activity/i })).toBeInTheDocument()
-  })
-
-  it('offers "Add race" beside "Add activity", and it opens the race form (ai-trainer-ops#175)', async () => {
-    setupStore({})
-    renderDashboard()
-    const heading = screen.getByRole('heading', { level: 1 })
-    const header = heading.closest('div')!.parentElement!
-
-    await userEvent.click(within(header).getByRole('button', { name: 'Add race' }))
-
+    // The mocked chat hands its two callbacks to buttons of its own.
+    await userEvent.click(screen.getByRole('button', { name: 'mock add race' }))
     const dialog = screen.getByRole('dialog', { name: 'Add race' })
     expect(within(dialog).getByLabelText('Date')).toHaveValue('')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }))
     expect(screen.queryByRole('dialog', { name: 'Add race' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'mock add activity' }))
+    expect(screen.getByRole('heading', { name: 'Log a session' })).toBeInTheDocument()
   })
 })
 
@@ -1113,6 +1134,7 @@ describe('DashboardPage — ProgressionChart', () => {
   it('does not render ProgressionChart in normal mode', async () => {
     setupStore({ isExpertMode: false })
     renderDashboard()
+    await openOverview()
     await waitFor(() => {
       expect(screen.queryByTestId('progression-chart')).not.toBeInTheDocument()
     })
@@ -1121,7 +1143,8 @@ describe('DashboardPage — ProgressionChart', () => {
   it('renders ProgressionChart when expert mode is on', async () => {
     setupStore({ isExpertMode: true })
     renderDashboard()
-    expect(await screen.findByTestId('progression-chart')).toBeInTheDocument()
+    const overview = await openOverview()
+    expect(await within(overview).findByTestId('progression-chart')).toBeInTheDocument()
   })
 })
 
@@ -1129,6 +1152,7 @@ describe('DashboardPage — PlanChangesPanel', () => {
   it('does not render the plan-changes panel in normal mode', async () => {
     setupStore({ isExpertMode: false })
     renderDashboard()
+    await openOverview()
     await waitFor(() => {
       expect(screen.queryByTestId('plan-changes-panel')).not.toBeInTheDocument()
     })
@@ -1137,13 +1161,13 @@ describe('DashboardPage — PlanChangesPanel', () => {
   it('renders the plan-changes panel when expert mode is on', async () => {
     setupStore({ isExpertMode: true })
     renderDashboard()
-    expect(await screen.findByTestId('plan-changes-panel')).toBeInTheDocument()
+    const overview = await openOverview()
+    expect(await within(overview).findByTestId('plan-changes-panel')).toBeInTheDocument()
   })
 })
 
-// The calendar reaches the page through the week strip's "Calendar" and
-// nowhere else (#621) — it used to also sit inline further down, which showed
-// the same month twice.
+// The calendar reaches the page through "Calendar & season" in the Today bar
+// and nowhere else (#621, ai-trainer-ops#353).
 describe('DashboardPage — TrainingCalendar', () => {
   const planned: TrainingDay = {
     date: today,
@@ -1156,18 +1180,16 @@ describe('DashboardPage — TrainingCalendar', () => {
   it('keeps the calendar off the page until it is asked for', async () => {
     setupStore({ isExpertMode: true, trainingPlan: [planned] })
     renderDashboard()
+    await openTodayBar()
     expect(await screen.findByText('Your week')).toBeInTheDocument()
     expect(screen.queryByTestId('training-calendar')).not.toBeInTheDocument()
   })
 
-  it('opens the calendar as a dialog from the week strip', async () => {
+  it('opens the calendar in "Calendar & season" from the Today bar', async () => {
     setupStore({ trainingPlan: [planned] })
     renderDashboard()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Calendar' }))
-
-    const dialog = screen.getByRole('dialog', { name: 'Training calendar' })
-    expect(dialog).toBeInTheDocument()
+    const dialog = await openOverview()
     expect(within(dialog).getByTestId('training-calendar')).toBeInTheDocument()
   })
 
@@ -1175,10 +1197,10 @@ describe('DashboardPage — TrainingCalendar', () => {
     setupStore({ trainingPlan: [planned] })
     renderDashboard()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Calendar' }))
+    await openOverview()
     await userEvent.keyboard('{Escape}')
 
-    expect(screen.queryByRole('dialog', { name: 'Training calendar' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Calendar & season' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('training-calendar')).not.toBeInTheDocument()
   })
 })
@@ -1187,6 +1209,7 @@ describe('DashboardPage — athlete performance model', () => {
   it('does not render the performance model card in normal mode', async () => {
     setupStore({ isExpertMode: false })
     renderDashboard()
+    await openOverview()
     await waitFor(() => {
       expect(screen.queryByTestId('performance-model-card')).not.toBeInTheDocument()
     })
@@ -1195,7 +1218,8 @@ describe('DashboardPage — athlete performance model', () => {
   it('renders the performance model card when expert mode is on', async () => {
     setupStore({ isExpertMode: true })
     renderDashboard()
-    expect(await screen.findByTestId('performance-model-card')).toBeInTheDocument()
+    const overview = await openOverview()
+    expect(await within(overview).findByTestId('performance-model-card')).toBeInTheDocument()
   })
 })
 
@@ -1418,9 +1442,11 @@ describe('DashboardPage — plan comparison row', () => {
     renderDashboard()
 
     expect(await screen.findByText('Today Ride')).toBeInTheDocument()
-    // Today's plan appears on the matched ride card, as the hero heading and on
-    // its week-strip chip, which shows titles since ai-trainer-ops#90.
-    expect(screen.getAllByText(/Today Recovery Spin/)).toHaveLength(3)
+    // Today's plan appears on the matched ride card and in the closed Today
+    // bar; opened, the bar adds the hero heading and the week-strip chip.
+    expect(screen.getAllByText(/Today Recovery Spin/)).toHaveLength(2)
+    await openTodayBar()
+    expect(screen.getAllByText(/Today Recovery Spin/)).toHaveLength(4)
     // The upcoming preview is gone; the week strip carries those days instead,
     // so each future session is named once rather than in two competing lists.
     expect(screen.queryByText('Upcoming')).not.toBeInTheDocument()
@@ -1918,6 +1944,7 @@ describe("DashboardPage — Today's status strip", () => {
       trainingPlan: [planDay({ date: today, workoutType: 'tempo', title: 'Sweet Spot' })],
     })
     renderDashboard()
+    await openTodayBar()
     expect(await screen.findByRole('heading', { name: 'Sweet Spot' })).toBeInTheDocument()
   })
 
@@ -1926,6 +1953,7 @@ describe("DashboardPage — Today's status strip", () => {
       trainingPlan: [planDay({ date: today, workoutType: 'rest', title: 'Rest Day' })],
     })
     renderDashboard()
+    await openTodayBar()
     expect(await screen.findByRole('heading', { name: 'Rest Day' })).toBeInTheDocument()
   })
 
@@ -1935,6 +1963,7 @@ describe("DashboardPage — Today's status strip", () => {
       rideMetricsHistory: [makeRide({ activityDate: today, activityName: 'Morning Intervals' })],
     })
     renderDashboard()
+    await openTodayBar()
     expect(await screen.findByRole('heading', { name: 'VO2 Efforts' })).toBeInTheDocument()
     expect(screen.getByText('Done')).toBeInTheDocument()
   })
@@ -1944,6 +1973,7 @@ describe("DashboardPage — Today's status strip", () => {
       trainingPlan: [planDay({ date: tomorrow, workoutType: 'rest', title: 'Rest Day' })],
     })
     renderDashboard()
+    await openTodayBar()
     expect(await screen.findByText('Your week')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: weekdayOf(tomorrow, 'Rest') }))
@@ -1961,6 +1991,7 @@ describe("DashboardPage — Today's status strip", () => {
       ],
     })
     renderDashboard()
+    await openTodayBar()
 
     expect(await screen.findByRole('heading', { name: 'Morning intervals' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Evening spin' })).toBeInTheDocument()
@@ -1975,6 +2006,7 @@ describe("DashboardPage — Today's status strip", () => {
       ],
     })
     renderDashboard()
+    await openTodayBar()
     expect(await screen.findByRole('heading', { name: 'VO2 Efforts' })).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: weekdayOf(tomorrow, 'Rest') }))
@@ -1995,6 +2027,7 @@ describe("DashboardPage — Today's status strip", () => {
       }),
     })
     renderDashboard()
+    await openTodayBar()
     expect(await screen.findByText('Ahead of plan')).toBeInTheDocument()
   })
 
@@ -2011,6 +2044,7 @@ describe("DashboardPage — Today's status strip", () => {
       }),
     })
     renderDashboard()
+    await openTodayBar()
     await screen.findByText('Your recent training summary')
 
     expect(summaryCard()).toHaveClass('bg-white')
@@ -2025,6 +2059,7 @@ describe("DashboardPage — Today's status strip", () => {
       }),
     })
     renderDashboard()
+    await openTodayBar()
 
     expect(await screen.findByText('Missed two')).not.toHaveClass('sr-only')
   })
@@ -2039,6 +2074,7 @@ describe("DashboardPage — Today's status strip", () => {
       }),
     })
     renderDashboard()
+    await openTodayBar()
     await screen.findByText('Your recent training summary')
 
     expect(summaryCard()).toHaveAttribute(
@@ -2059,6 +2095,7 @@ describe("DashboardPage — Today's status strip", () => {
       riderAssessment: assessmentWithStatus({ trainingStatusLabel: undefined }),
     })
     renderDashboard()
+    await openTodayBar()
     expect(screen.queryByText('Slightly behind')).not.toBeInTheDocument()
     expect(screen.queryByText('On track')).not.toBeInTheDocument()
     expect(screen.queryByText('Behind plan')).not.toBeInTheDocument()
@@ -2075,6 +2112,7 @@ describe("DashboardPage — Today's status strip", () => {
       riderAssessment: assessmentWithStatus({ trainingStatusLabel: undefined }),
     })
     renderDashboard()
+    await openTodayBar()
     expect(await screen.findByText('On track')).toBeInTheDocument()
     expect(mockRefreshTrainingStatus).toHaveBeenCalledWith('test-token')
   })
@@ -2084,6 +2122,7 @@ describe("DashboardPage — Today's status strip", () => {
       riderAssessment: assessmentWithStatus({ trainingStatusLabel: 'On track' }),
     })
     renderDashboard()
+    await openTodayBar()
     expect(await screen.findByText('On track')).toBeInTheDocument()
     expect(mockRefreshTrainingStatus).not.toHaveBeenCalled()
   })
@@ -2096,6 +2135,7 @@ describe("DashboardPage — Today's status strip", () => {
       ],
     })
     renderDashboard()
+    await openTodayBar()
     expect(await screen.findByRole('heading', { name: 'Base Ride' })).toBeInTheDocument()
     expect(screen.queryByText('On track')).not.toBeInTheDocument()
     expect(screen.queryByText('Slightly behind')).not.toBeInTheDocument()
@@ -2105,6 +2145,7 @@ describe("DashboardPage — Today's status strip", () => {
   it('renders no status strip when there is no plan', async () => {
     setupStore({ trainingPlan: [] })
     renderDashboard()
+    await openTodayBar()
     // Dashboard still mounts…
     expect(await screen.findByTestId('ai-chat')).toBeInTheDocument()
     // …but none of the strip's segments appear.
@@ -2142,7 +2183,7 @@ describe('DashboardPage — entered activities', () => {
   it('offers "Add activity" even without a plan', async () => {
     setupStore({ trainingPlan: [] })
     renderDashboard()
-    await userEvent.click(screen.getByRole('button', { name: /Add activity/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'mock add activity' }))
     expect(screen.getByRole('heading', { name: 'Log a session' })).toBeInTheDocument()
   })
 
@@ -2325,6 +2366,7 @@ describe('DashboardPage — log from the session card', () => {
   it('logs today\'s session in one tap plus the form, and marks it done', async () => {
     setupStore({ trainingPlan: [session] })
     renderDashboard()
+    await openTodayBar()
 
     await userEvent.click(screen.getByRole('button', { name: 'Log it' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save session' }))
@@ -2342,6 +2384,7 @@ describe('DashboardPage — log from the session card', () => {
   it('closes the form without logging on cancel', async () => {
     setupStore({ trainingPlan: [session] })
     renderDashboard()
+    await openTodayBar()
 
     await userEvent.click(screen.getByRole('button', { name: 'Log it' }))
     await userEvent.click(screen.getByRole('button', { name: /cancel/i }))
@@ -2351,46 +2394,46 @@ describe('DashboardPage — log from the session card', () => {
   })
 })
 
-describe('DashboardPage — the coach on a phone (ai-trainer-ops#338)', () => {
-  it('puts the coach right after today and the week, without a fixed height on a phone', async () => {
+describe('DashboardPage — one column, the chat is the page (ai-trainer-ops#353)', () => {
+  it('shows the Today bar and the chat and nothing else on the first screen', async () => {
     const today = formatLocalDate(new Date())
     setupStore({
       trainingPlan: [{ date: today, workoutType: 'endurance', title: 'Easy', description: 'Easy.', durationMinutes: 60 }],
+      isExpertMode: true,
     })
-    renderDashboard()
+    const { container } = renderDashboard()
 
     const chat = await screen.findByTestId('ai-chat')
-    const week = await screen.findByText('Your week')
-    // The week strip comes before the coach, and the coach before the
-    // cards a new tester used to scroll past.
-    expect(week.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // A fixed height only from md up: on a phone a pinned question left the
-    // newest reply a 100 px window.
-    const classes = chat.dataset.class ?? ''
-    expect(classes.split(' ')).toContain('md:h-[60vh]')
-    expect(classes.split(' ').some((c) => c.startsWith('h-'))).toBe(false)
+    const bar = screen.getByTestId('today-bar')
+    expect(bar).toHaveTextContent('Easy')
+    expect(bar.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // The chat fills what the bar leaves; the page is one centred column of
+    // the screen's height.
+    expect((chat.dataset.class ?? '').split(' ')).toEqual(expect.arrayContaining(['flex-1', 'min-h-0']))
+    const page = chat.parentElement!
+    expect(page).toHaveClass('max-w-3xl', 'mx-auto', 'flex-col')
+    expect(page.className).not.toMatch(/grid/)
+    // The greeting is for a screen reader only; the day's card, the week
+    // strip and everything of the season wait behind the bar.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveClass('sr-only')
+    expect(screen.queryByTestId('session-hero')).not.toBeInTheDocument()
+    expect(screen.queryByText('Your week')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('progression-chart')).not.toBeInTheDocument()
+    expect(container.querySelector('details')).toBeNull()
   })
-})
 
-describe('DashboardPage — two columns from lg up (ai-trainer-ops#347)', () => {
-  it('puts the coach in its own sticky right column and the overview on the left', async () => {
+  it('opens the day and the week from the bar, and the season from there', async () => {
     const today = formatLocalDate(new Date())
     setupStore({
       trainingPlan: [{ date: today, workoutType: 'endurance', title: 'Easy', description: 'Easy.', durationMinutes: 60 }],
     })
     renderDashboard()
 
-    const chat = await screen.findByTestId('ai-chat')
-    const column = chat.parentElement!
-    expect(column).toHaveClass('lg:col-start-2', 'lg:row-span-2', 'lg:sticky', 'lg:h-[calc(100vh-4rem)]')
-    // The card fills the column from lg up instead of its 60vh.
-    expect((chat.dataset.class ?? '').split(' ')).toEqual(expect.arrayContaining(['lg:h-auto', 'lg:flex-1', 'lg:min-h-[18rem]']))
-    // The day and the week on the left, above; the season under them.
-    const week = screen.getByText('Your week')
-    expect(week.closest('.lg\\:col-start-1')).toHaveClass('lg:row-start-1')
-    expect(column.parentElement).toHaveClass('lg:grid')
-    // On a phone the card names today's session, which scrolls away above it.
-    expect(chat.dataset.showToday).toBe('yes')
+    await openTodayBar()
+    expect(screen.getByTestId('session-hero')).toBeInTheDocument()
+    expect(screen.getByText('Your week')).toBeInTheDocument()
+    const overview = await openOverview()
+    expect(within(overview).getByTestId('training-calendar')).toBeInTheDocument()
   })
 
   it('puts the recent-training summary into the coach feed, after the newest ride (ai-trainer-ops#352)', async () => {
