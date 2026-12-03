@@ -76,7 +76,8 @@ Der Schlüssel ist wie ein Passwort für deine Trainingsdaten. Gib ihn nur in de
 ## Jeden Tag
 
 - **Fahren.** Deine Fahrt kommt über dein Gerät zu intervals.icu. Die App schaut alle 30 Minuten nach. Die Fahrt steht dann im Chat mit deinem Coach, und dein Coach kennt sie. Tipp direkt darauf an, wie sich deine Beine angefühlt haben.
-- **Der Plan.** Er reicht 14 Tage voraus und rückt jede Nacht weiter. Was du gefahren bist und was du deinem Coach geantwortet hast, nimmt er über Nacht auf.
+- **Der Plan.** Die Einheit von heute steht in der Leiste oben. Tipp darauf für die Details und deine Woche, und von dort auf **Kalender & Saison** für den Rest. Der Plan reicht 14 Tage voraus und rückt jede Nacht weiter. Was du gefahren bist und was du deinem Coach geantwortet hast, nimmt er über Nacht auf.
+- **Etwas eintragen.** Das **+** neben dem Chatfeld trägt eine Aktivität ein, die der Abgleich nicht bringt, oder ein Rennen.
 - **Etwas ändern.** Ändere Trainingstage, Stunden oder dein Rennen in den Einstellungen oder sag es deinem Coach im Chat. Der Plan wird dann gleich neu gebaut. Solange das läuft, steht es oben auf der Startseite. Sind die Neubauten für heute aufgebraucht, übernimmt der Plan deine Änderung in der Nacht.
 - **Dem Coach antworten.** Hat dein Coach eine Frage, steht sie farbig hinterlegt am Ende des Chats. Tipp eine Antwort an oder schreib sie. Eine Fahrt, zu der er etwas wissen muss, ist genauso hinterlegt, mit der Frage darauf.
 - **Wie waren die Beine?** Unter jeder Fahrt kannst du bei **Beine** antippen, wie frisch oder schwer sie sich angefühlt haben. Das ist die schnellste Rückmeldung, die du geben kannst.

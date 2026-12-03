@@ -107,6 +107,7 @@ export default function SessionHero({
   date,
   doneKeys,
   onLog,
+  bare = false,
 }: {
   sessions: TrainingDay[]
   /** The selected day, needed even when the plan has nothing for it — an empty
@@ -119,9 +120,13 @@ export default function SessionHero({
    *  Offered only where logging makes sense: not done yet, not a rest day, and
    *  not in the future. */
   onLog?: (session: TrainingDay) => void
+  /** Without its own card, inside one that already frames it: the Today bar
+   *  (ai-trainer-ops#353). */
+  bare?: boolean
 }) {
   const t = useT()
   const language = useLanguage()
+  const frame = bare ? '' : card
   const forecast = useAppStore(useShallow((s) => s.weatherForecast[date]))
   const isToday = date === formatLocalDate(new Date())
   // "Today" while it is, the weekday otherwise.  A bare date would make the
@@ -132,7 +137,7 @@ export default function SessionHero({
 
   if (sessions.length === 0) {
     return (
-      <section className={`${card} text-center`} data-testid="session-hero">
+      <section className={`${frame} text-center`} data-testid="session-hero">
         <p className="text-sm font-semibold text-gray-900">
           {isToday
             ? t('No session planned for today')
@@ -144,7 +149,7 @@ export default function SessionHero({
   }
 
   return (
-    <section className={card} data-testid="session-hero">
+    <section className={frame || undefined} data-testid="session-hero">
       {/* The day is named once, however many sessions it holds. */}
       <p className="text-sm font-medium text-gray-500">{when}</p>
 

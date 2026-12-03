@@ -108,7 +108,14 @@ test('a German account goes from sign-up to a chat error without English', async
   await page.getByRole('button', { name: 'Meinen 14-Tage-Trainingsplan erstellen' }).click()
   await expect(page.getByRole('heading', { name: /Jürgen/ }).first()).toBeVisible({ timeout: 60_000 })
   // A day with a stub session, whatever today is: a day off is German already.
-  await page.getByRole('button', { name: /\[stub\] (Easy ride|Gym session)/ }).first().click()
+  // The week is in the Today bar, opened (ai-trainer-ops#353).
+  await page.getByTestId('today-bar').getByRole('button').first().click()
+  // A chip of the week, not the bar's own button, which names today too.
+  await page
+    .locator('button[aria-pressed]')
+    .and(page.getByRole('button', { name: /\[stub\] (Easy ride|Gym session)/ }))
+    .first()
+    .click()
   const hero = page.getByTestId('session-hero')
   await expect(hero).toContainText('Übersetzung folgt …')
   releaseWrite()

@@ -159,7 +159,7 @@ async function waitForPopulatedDashboard(page: Page, athlete: ReturnType<typeof 
   await expect(
     page.getByRole('heading', { name: new RegExp(firstName, 'i') }).first()
   ).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByRole('heading', { name: /your week/i }).first()).toBeVisible()
+  await expect(page.getByTestId('today-bar')).toBeVisible()
 }
 
 test.describe('onboarding with everything filled in', () => {
@@ -172,17 +172,22 @@ test.describe('onboarding with everything filled in', () => {
     await onboardThoroughly(page, athlete)
     await waitForPopulatedDashboard(page, athlete)
 
+    // Monday was tapped last, and the days still read in week order straight
+    // after onboarding, before any profile reload (ai-trainer-ops#233).
+    await expect(page.getByText('Mon, Tue, Thu, Sat, Sun', { exact: true })).toBeVisible()
+
     // The race answers, read back where the app actually shows them: the season
     // countdown renders the description up to a spaced dash, and a day count
     // derived from the date. Both only appear if the two fields survived the
     // trip, which is what makes this worth asserting rather than the goal chip.
+    // The countdown is in "Calendar & season" since ai-trainer-ops#353.
+    await page.getByTestId('today-bar').getByRole('button').first().click()
+    await page.getByRole('button', { name: 'Calendar & season' }).click()
     await expect(page.getByText(ANSWERS.raceDescription).first()).toBeVisible()
     // 89–91 rather than exactly 90: the fixture builds the date from
     // `toISOString()` (UTC) while the countdown counts calendar days locally.
     await expect(page.getByText(/\b(89|90|91) days\b/).first()).toBeVisible()
-    // Monday was tapped last, and the days still read in week order straight
-    // after onboarding, before any profile reload (ai-trainer-ops#233).
-    await expect(page.getByText('Mon, Tue, Thu, Sat, Sun', { exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
 
     await openSettings(page)
 

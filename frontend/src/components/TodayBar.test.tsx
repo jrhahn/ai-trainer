@@ -1,0 +1,60 @@
+import { describe, expect, it, vi } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import TodayBar from './TodayBar'
+import type { TrainingDay } from '../store/useAppStore'
+import { formatLocalDate } from '../utils/workout'
+
+const today = formatLocalDate(new Date())
+const session: TrainingDay = { date: today, workoutType: 'endurance', title: 'Base Ride', description: 'Steady.', durationMinutes: 60 }
+
+function renderBar(props: Partial<Parameters<typeof TodayBar>[0]> = {}) {
+  const onOpenOverview = vi.fn()
+  render(
+    <TodayBar
+      plan={[session]}
+      selectedDate={today}
+      onSelect={() => {}}
+      selectedSessions={[session]}
+      doneKeys={new Set()}
+      onLog={() => {}}
+      onOpenOverview={onOpenOverview}
+      {...props}
+    />,
+  )
+  return { onOpenOverview }
+}
+
+describe('TodayBar (ai-trainer-ops#353)', () => {
+  it("names today's session in one line, with the week as bars, closed", () => {
+    renderBar()
+    const toggle = screen.getByRole('button', { expanded: false })
+    expect(toggle).toHaveTextContent(/Today · .*Base Ride · 1h/)
+    expect(screen.getByTestId('week-bars').children).toHaveLength(7)
+    // The selected day is the amber one.
+    expect(screen.getByTestId('week-bars').children[0].lastElementChild).toHaveClass('bg-amber-500')
+    expect(screen.queryByTestId('session-hero')).not.toBeInTheDocument()
+  })
+
+  it('opens the week and the day, without a card in the card, and leads on to the season', async () => {
+    const { onOpenOverview } = renderBar()
+    await userEvent.click(screen.getByRole('button', { expanded: false }))
+
+    expect(screen.getByRole('button', { expanded: true })).toBeInTheDocument()
+    expect(screen.queryByTestId('week-bars')).not.toBeInTheDocument()
+    expect(screen.getByText('Your week')).toBeInTheDocument()
+    const hero = screen.getByTestId('session-hero')
+    expect(hero.className).not.toMatch(/rounded-2xl/)
+    expect(within(hero).getByRole('button', { name: 'Log it' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Calendar & season' }))
+    expect(onOpenOverview).toHaveBeenCalledOnce()
+  })
+
+  it('names another day by its weekday, and an empty one as nothing planned', () => {
+    const tomorrow = formatLocalDate(new Date(Date.now() + 86_400_000))
+    renderBar({ selectedDate: tomorrow, selectedSessions: [] })
+    const toggle = screen.getByRole('button', { expanded: false })
+    expect(toggle).not.toHaveTextContent('Today')
+    expect(toggle).toHaveTextContent('nothing planned')
+  })
+})

@@ -45,7 +45,7 @@ async function onboard(page: Page, athlete: ReturnType<typeof newAthlete>) {
     await page.getByRole('button', { name: /^continue$/i }).first().click()
   }
   await page.getByRole('button', { name: /generate my 14-day training plan/i }).click()
-  await expect(page.getByRole('heading', { name: /your week/i }).first()).toBeVisible({
+  await expect(page.getByTestId('today-bar')).toBeVisible({
     timeout: 60_000,
   })
 }

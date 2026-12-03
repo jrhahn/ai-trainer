@@ -53,12 +53,14 @@ async function onboard(page: Page, athlete: ReturnType<typeof newAthlete>) {
     await page.getByRole('button', { name: /^continue$/i }).first().click()
   }
   await page.getByRole('button', { name: /generate my 14-day training plan/i }).click()
-  await expect(page.getByRole('heading', { name: /your week/i }).first()).toBeVisible({
+  await expect(page.getByTestId('today-bar')).toBeVisible({
     timeout: 60_000,
   })
 }
 
 async function enterRun(page: Page, minutes: string) {
+  // Behind the "+" beside the chat input (ai-trainer-ops#353).
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
   await page.getByRole('button', { name: /add activity/i }).click()
   const dialog = page.getByRole('heading', { name: 'Log a session' })
   await expect(dialog).toBeVisible()
@@ -119,6 +121,8 @@ test('a GPX export comes in, saying what its load rests on, inside the same dial
   const errors = watchConsole(page)
   await onboard(page, newAthlete())
 
+  // Behind the "+" beside the chat input (ai-trainer-ops#353).
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
   await page.getByRole('button', { name: /add activity/i }).click()
   await page.getByRole('tab', { name: 'Upload a file' }).click()
   await page.locator('input[type="file"]').setInputFiles({

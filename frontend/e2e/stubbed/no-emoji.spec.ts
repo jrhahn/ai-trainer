@@ -97,11 +97,13 @@ test.describe('the interface draws icons, not emoji', () => {
     await expect(page.getByRole('heading', { name: /robin/i }).first()).toBeVisible({
       timeout: 60_000,
     })
-    await expect(page.getByRole('heading', { name: /your week/i }).first()).toBeVisible()
+    await expect(page.getByTestId('today-bar')).toBeVisible()
     await expectNoEmoji(page, 'the dashboard')
 
     // And the month calendar, which is where most of them were.
-    await page.getByRole('button', { name: /^calendar$/i }).click()
+    // The calendar is in "Calendar & season", from the Today bar (ai-trainer-ops#353).
+    await page.getByTestId('today-bar').getByRole('button').first().click()
+    await page.getByRole('button', { name: 'Calendar & season' }).click()
     await expect(page.getByRole('button', { name: /^Calendar day/ }).first()).toBeVisible()
     await expectNoEmoji(page, 'the month calendar')
   })
@@ -141,7 +143,9 @@ test.describe('the interface draws icons, not emoji', () => {
     await expect(page.getByRole('heading', { name: /robin/i }).first()).toBeVisible({
       timeout: 60_000,
     })
-    await page.getByRole('button', { name: /^calendar$/i }).click()
+    // The calendar is in "Calendar & season", from the Today bar (ai-trainer-ops#353).
+    await page.getByTestId('today-bar').getByRole('button').first().click()
+    await page.getByRole('button', { name: 'Calendar & season' }).click()
 
     // The 14-day plan crosses into next month near a month's end, and the phone
     // list shows one month only: count this month and the next.

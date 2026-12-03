@@ -121,7 +121,7 @@ async function onboard(page: Page) {
     await page.getByRole('button', { name: /^continue$/i }).first().click()
   }
   await page.getByRole('button', { name: /generate my 14-day training plan/i }).click()
-  await expect(page.getByRole('heading', { name: /your week/i }).first()).toBeVisible({
+  await expect(page.getByTestId('today-bar')).toBeVisible({
     timeout: 60_000,
   })
 }
@@ -231,15 +231,10 @@ for (const language of ['en', 'de'] as const) {
     // card loads after the plan and pushes the week down; measured before it, the
     // frame cut the strip off (ai-trainer-ops#294). So the frame ends below the
     // week strip's own section, once the page has settled.
-    await expect(page.getByText(language === 'de' ? /^Diese Woche:/ : /^This week:/).first()).toBeVisible({
-      timeout: 30_000,
-    })
+    // Since ai-trainer-ops#353 both sit in the Today bar, opened.
     await page.waitForLoadState('networkidle')
-    const strip = await page
-      .getByRole('heading', { name: language === 'de' ? /deine woche/i : /your week/i })
-      .first()
-      .locator('xpath=ancestor::section[1]')
-      .boundingBox()
+    await page.getByTestId('today-bar').getByRole('button').first().click()
+    const strip = await page.getByTestId('today-bar').boundingBox()
     expect(strip).not.toBeNull()
     const width = phone ? 390 : 1366
     const clip = { x: 0, y: 0, width, height: Math.round(strip!.y + strip!.height + 24) }

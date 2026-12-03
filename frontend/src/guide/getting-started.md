@@ -78,7 +78,8 @@ Open the chat with your coach and say what you are training for, how your typica
 ## Every day
 
 - **Ride.** Your ride reaches intervals.icu from your device. The app checks every 30 minutes. The ride then shows in the chat with your coach, and your coach knows about it. Tap how your legs felt right on it.
-- **The plan.** It covers the next 14 days and moves forward every night. What you rode and what you told your coach go into it overnight.
+- **The plan.** Today's session is in the bar at the top. Tap it for the details and your week, and from there **Calendar & season** for the rest. The plan covers the next 14 days and moves forward every night. What you rode and what you told your coach go into it overnight.
+- **Add something.** The **+** next to the chat box adds an activity the sync does not bring, or a race.
 - **Change something.** Change your training days, hours or race in Settings, or tell your coach in the chat. The plan is rebuilt right away, and the top of the home page says so while that runs. Once today's rebuilds are used up, the plan takes your change overnight.
 - **Answer your coach.** When your coach has a question, it sits at the end of the chat, tinted. Tap an answer or write one. A ride your coach needs to know more about is tinted the same way, with the question on it.
 - **How were your legs?** Under each ride, tap how fresh or heavy your legs felt next to **Legs**. It is the quickest feedback you can give.

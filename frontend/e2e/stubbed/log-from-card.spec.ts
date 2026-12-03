@@ -51,7 +51,7 @@ async function onboard(page: Page, athlete: ReturnType<typeof newAthlete>) {
     await page.getByRole('button', { name: /^continue$/i }).first().click()
   }
   await page.getByRole('button', { name: /generate my 14-day training plan/i }).click()
-  await expect(page.getByRole('heading', { name: /your week/i }).first()).toBeVisible({
+  await expect(page.getByTestId('today-bar')).toBeVisible({
     timeout: 60_000,
   })
 }
@@ -60,6 +60,8 @@ test("today's session is logged from the card and stays done", async ({ page }) 
   const errors = watchConsole(page)
   await onboard(page, newAthlete())
 
+  // The day's card is in the Today bar, opened (ai-trainer-ops#353).
+  await page.getByTestId('today-bar').getByRole('button').first().click()
   await page.getByRole('button', { name: 'Log it' }).first().click()
   await page.getByRole('button', { name: 'Save session' }).click()
 
@@ -72,6 +74,7 @@ test("today's session is logged from the card and stays done", async ({ page }) 
   await expect(page.getByRole('button', { name: 'Log it' })).toHaveCount(0)
 
   await page.reload()
+  await page.getByTestId('today-bar').getByRole('button').first().click()
   await expect(page.getByText('Done', { exact: true }).first()).toBeVisible()
 
   expect(errors, `console errors: ${errors.join(' | ')}`).toEqual([])
