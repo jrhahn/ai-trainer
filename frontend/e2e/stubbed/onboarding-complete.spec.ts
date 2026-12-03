@@ -150,8 +150,14 @@ async function onboardThoroughly(page: Page, athlete: ReturnType<typeof newAthle
  * proves it works.
  */
 async function openSettings(page: Page) {
-  await page.goto('/settings')
-  await expect(page.getByLabel('Display Name')).toBeVisible({ timeout: 30_000 })
+  // Again if the load is cut off: in CI a navigation still settling on the
+  // dashboard aborted it twice (net::ERR_ABORTED) since the race answers are
+  // read in "Calendar & season" (ai-trainer-ops#353). What is asserted is
+  // unchanged: Settings opens and shows the name.
+  await expect(async () => {
+    await page.goto('/settings')
+    await expect(page.getByLabel('Display Name')).toBeVisible({ timeout: 10_000 })
+  }).toPass({ timeout: 45_000 })
 }
 
 async function waitForPopulatedDashboard(page: Page, athlete: ReturnType<typeof newAthlete>) {
