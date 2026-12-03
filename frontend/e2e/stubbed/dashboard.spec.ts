@@ -164,6 +164,25 @@ test.describe('a stranger finishes onboarding', () => {
     expect(errors, `console errors: ${errors.join(' | ')}`).toEqual([])
   })
 
+  test('the dashboard fits the screen, the chat scrolls instead of the page', async ({ page }) => {
+    // The chat is the page (owner, 2026-12-03): its input stays at the bottom
+    // of the screen. An `sr-only` name placed against the page from inside the
+    // scrolled feed once made the page 134 px taller than a 900 px screen.
+    const athlete = newAthlete()
+    await onboard(page, athlete)
+    await waitForPopulatedDashboard(page, athlete)
+    await expect(page.getByText('Your coach:').first()).toBeAttached()
+
+    const { scrollHeight, clientHeight } = await page.evaluate(() => ({
+      scrollHeight: document.documentElement.scrollHeight,
+      clientHeight: document.documentElement.clientHeight,
+    }))
+    expect(scrollHeight, `the page is ${scrollHeight - clientHeight}px taller than the screen`).toBeLessThanOrEqual(
+      clientHeight,
+    )
+    await expect(page.getByLabel('Message to coach')).toBeInViewport()
+  })
+
   test('the dashboard does not scroll sideways', async ({ page }) => {
     // The defects in ai-trainer-ops#51 that nobody could measure, because they
     // are behind an onboarded account. The same assertion the public pages get,
@@ -229,9 +248,10 @@ test.describe('a stranger finishes onboarding', () => {
     expect(scrollWidth, `the page overflows by ${scrollWidth - clientWidth}px`).toBeLessThanOrEqual(clientWidth)
   })
 
-  test('says "Coach Timeline" once where a sighted reader can see it', async ({ page }) => {
-    // ai-trainer-ops#51.6. The section label and the card's own title carried
-    // the same words a hand's width apart.
+  test('shows no "Coach Timeline" title, and keeps it as a landmark', async ({ page }) => {
+    // ai-trainer-ops#51.6: the section label and the card's own title carried
+    // the same words a hand's width apart, so one was hidden. Since the owner's
+    // call of 2026-12-03 the chat has no card and no title on screen at all.
     //
     // Measured by area, not by Playwright's visibility: `sr-only` hides with
     // `clip`, leaving a 1x1 box, so `toBeVisible()` still says yes and
@@ -254,7 +274,7 @@ test.describe('a stranger finishes onboarding', () => {
       return count
     })
 
-    expect(visibleCount, 'the words should occupy space exactly once').toBe(1)
+    expect(visibleCount, 'the words should not occupy space').toBe(0)
 
     // And the landmark survived, which is why it was hidden rather than deleted.
     await expect(page.getByRole('heading', { name: /coach timeline/i })).toHaveCount(1)

@@ -1379,6 +1379,38 @@ describe('AIChat — what stands before the first message (ai-trainer-ops#353)',
   })
 })
 
+describe('AIChat — who is speaking, and the chat without its card (owner, 2026-12-03)', () => {
+  it("marks the coach's words with the coach's mark and gives the athlete's an amber bubble", () => {
+    setupStore({
+      chatHistory: [
+        { role: 'user', content: 'Can I ride long on Sunday?', timestamp: '2026-06-15T08:00:00.000Z' },
+        { role: 'assistant', content: 'Yes, keep it easy.', timestamp: '2026-06-15T08:00:05.000Z' },
+      ],
+    })
+    render(<AIChat />)
+    const reply = screen.getByText('Yes, keep it easy.').closest('div.rounded-2xl')!
+    expect(within(reply.parentElement as HTMLElement).getByText('Your coach:')).toHaveClass('sr-only')
+    const own = screen.getByText('Can I ride long on Sunday?').closest('div.rounded-2xl')!
+    expect(own).toHaveClass('bg-amber-100')
+    expect(within(own.parentElement as HTMLElement).queryByText('Your coach:')).not.toBeInTheDocument()
+  })
+
+  it('bare, shows no card and no title, and the input is a bar of its own', () => {
+    setupStore()
+    const { container, unmount } = render(<AIChat bare />)
+    expect(screen.queryByText('Coach Timeline')).not.toBeInTheDocument()
+    expect(container.firstElementChild).not.toHaveClass('rounded-2xl')
+    const box = screen.getByLabelText('Message to coach')
+    expect(box.parentElement).toHaveClass('rounded-2xl', 'bg-white')
+    expect(box).toHaveClass('border-0')
+    unmount()
+
+    // The day view keeps its card and its title.
+    render(<AIChat />)
+    expect(screen.getByText('Coach Timeline')).toBeInTheDocument()
+  })
+})
+
 describe('AIChat — Coach Timeline events', () => {
   it('shows an applied plan change as a run-labelled timeline entry', async () => {
     setupStore()

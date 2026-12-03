@@ -2448,8 +2448,13 @@ describe('DashboardPage — one column, the chat is the page (ai-trainer-ops#353
 
     const chat = await screen.findByTestId('ai-chat')
     const summary = await within(chat).findByTestId('summary-message')
-    // A coach message, not a card, and only in the feed.
-    expect(summary).toHaveClass('rounded-bl-sm')
+    // A coach message, not a card, and only in the feed: beside the coach's
+    // mark, in the coach's voice, its label for a screen reader only (owner,
+    // 2026-12-03).
+    expect(summary).toHaveClass('rounded-tl-sm')
+    expect(within(summary.parentElement!).getByText('Your coach:')).toBeInTheDocument()
+    expect(within(summary).getByText('A look at your training lately:')).toBeInTheDocument()
+    expect(within(summary).getByText('Your recent training summary')).toHaveClass('sr-only')
     expect(screen.getAllByText('Your recent training summary')).toHaveLength(1)
     const fresh = within(chat).getByText('Fresh Ride')
     expect(fresh.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
