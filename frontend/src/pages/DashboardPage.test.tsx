@@ -2393,18 +2393,29 @@ describe('DashboardPage — two columns from lg up (ai-trainer-ops#347)', () => 
     expect(chat.dataset.showToday).toBe('yes')
   })
 
-  it('keeps the recent-training summary out of the coach column, on the left under the day', async () => {
-    // Owner, 2026-12-02: the summary above the chat pushed the coach down.
+  it('puts the recent-training summary into the coach feed, after the newest ride (ai-trainer-ops#352)', async () => {
     setupStore({
+      rideMetricsHistory: [
+        makeRide({ activityDate: twoDaysAgo, activityName: 'Older Ride', stravaActivityId: 2 }),
+        makeRide({ activityDate: yesterday, activityName: 'Fresh Ride', stravaActivityId: 1 }),
+      ],
       riderAssessment: assessmentWithStatus({ trainingStatusLabel: 'On track' }),
     })
     renderDashboard()
 
-    const summary = (await screen.findByText('Your recent training summary')).closest('div.rounded-2xl')!
     const chat = await screen.findByTestId('ai-chat')
-    expect(chat.parentElement!.contains(summary)).toBe(false)
-    expect(summary.closest('.lg\\:col-start-1')).toHaveClass('lg:row-start-2')
-    // On a phone, one column: the coach first, the summary after it.
-    expect(chat.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const summary = await within(chat).findByTestId('summary-message')
+    // A coach message, not a card, and only in the feed.
+    expect(summary).toHaveClass('rounded-bl-sm')
+    expect(screen.getAllByText('Your recent training summary')).toHaveLength(1)
+    const fresh = within(chat).getByText('Fresh Ride')
+    expect(fresh.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('leaves the summary out of the feed when there is nothing to say', async () => {
+    setupStore({ riderAssessment: null })
+    renderDashboard()
+    const chat = await screen.findByTestId('ai-chat')
+    expect(within(chat).queryAllByTestId('feed-slot')).toHaveLength(0)
   })
 })

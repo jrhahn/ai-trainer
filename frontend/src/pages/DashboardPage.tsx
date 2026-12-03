@@ -16,7 +16,7 @@ import ActivityAnalysisProgress from '../components/ActivityAnalysisProgress'
 import ActivityFeedCard from '../components/chat/ActivityFeedCard'
 import SessionHero from '../components/SessionHero'
 import DayBoardWhy from '../components/DayBoardWhy'
-import TrainingSummaryCard from '../components/TrainingSummaryCard'
+import SummaryMessage from '../components/chat/SummaryMessage'
 import { sessionsForDate } from '../utils/planSessions'
 import { loggedSessionKeys, nextUnfinishedSession } from '../utils/sessionCompletion'
 import { dedupeRideMetricsByActivity, rideActivityKey } from '../utils/rideDedupe'
@@ -52,11 +52,12 @@ export default function DashboardPage() {
   const { hasScored: hasScoredPredictions } = useScoredPredictions()
   const trainingPlan = usePlan()
   const userProfile = useProfile()
-  const { authToken, isExpertMode, rideMetricsHistory } = useAppStore(
+  const { authToken, isExpertMode, rideMetricsHistory, riderAssessment } = useAppStore(
     useShallow((s) => ({
       authToken: s.authToken,
       isExpertMode: s.isExpertMode,
       rideMetricsHistory: s.rideMetricsHistory,
+      riderAssessment: s.riderAssessment,
     }))
   )
 
@@ -192,7 +193,22 @@ export default function DashboardPage() {
       />
     ),
   })
-  const feedActivities = recentRides.filter((ride) => !needsAnswer(ride)).map(feedActivity)
+  // The training summary is the coach's word on the newest ride, so it follows
+  // that ride in the feed; with no ride it is the oldest entry (owner,
+  // 2026-12-03, ai-trainer-ops#352).
+  const newestRideEnd = rideMetricsHistory.map(rideFeedTimestamp).sort().at(-1)
+  const summaryEntry: FeedActivity = {
+    id: 'training-summary',
+    timestamp: newestRideEnd ? new Date(Date.parse(newestRideEnd) + 1000).toISOString() : '',
+    node: <SummaryMessage summaryLoading={summaryLoading} />,
+  }
+  // Only when there is something to say: an empty entry would still take a gap.
+  const hasSummary =
+    summaryLoading || Boolean(riderAssessment?.loginSummary) || Boolean(riderAssessment?.trainingStatusLabel)
+  const feedActivities = [
+    ...recentRides.filter((ride) => !needsAnswer(ride)).map(feedActivity),
+    ...(hasSummary ? [summaryEntry] : []),
+  ]
   const feedActivitiesAwaitingAnswer = recentRides.filter(needsAnswer).map(feedActivity)
 
   // From `lg` up two columns: the day, the week and the season on the left, the
@@ -346,11 +362,6 @@ export default function DashboardPage() {
         />
       </div>
       <div className="space-y-5 lg:col-start-1 lg:row-start-2">
-        {/* The recent-training summary is a read, not part of the
-            conversation: above the chat it pushed the coach down and, in the
-            right column, squeezed it (owner, 2026-12-02). With the overview it
-            sits on the left from lg up, and under the coach on a phone. */}
-        <TrainingSummaryCard summaryLoading={summaryLoading} />
 
         {/* What a plan without rides rests on (ai-trainer-ops#89). */}
         <ColdStartNote />
