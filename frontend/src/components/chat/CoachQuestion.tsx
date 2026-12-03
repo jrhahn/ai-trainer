@@ -3,6 +3,7 @@ import type { AthleteInquiry } from '../../services/user'
 import { useT } from '../../i18n'
 import { enterSends } from '../../utils/enterSends'
 import { button, chip, input as inputClass, note, textButton } from '../ui'
+import CoachAvatar from './CoachAvatar'
 
 // A question the coach could never answer from data (#506), as the newest coach
 // message in the feed, tinted (owner, 2026-12-02, ai-trainer-ops#346). It used to
@@ -81,10 +82,11 @@ export default function CoachQuestion({
   // Amber is the app's one accent; the tint is the owner's one exception to "no
   // tinted boxes" (review of 2026-10-24).
   return (
-    <div className="flex justify-start">
+    <div className="flex justify-start gap-2">
+      <CoachAvatar />
       <div
         data-testid="coach-question"
-        className="max-w-[90%] rounded-2xl rounded-bl-sm border border-amber-200 border-l-4 border-l-amber-500 bg-amber-50 px-3 py-2 text-sm"
+        className="max-w-[85%] rounded-2xl rounded-tl-sm border border-amber-200 border-l-4 border-l-amber-500 bg-amber-50 px-3 py-2 text-sm"
       >
         <p className="text-xs font-semibold uppercase tracking-wide text-amber-900">
           {inquiry.askCount > 1 ? t('Still needs an answer') : t('Question for you')}

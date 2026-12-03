@@ -10,11 +10,12 @@ import DaySummaries from './DaySummaries'
 import ReplyNotes from './ReplyNotes'
 import WrongFlag from '../WrongFlag'
 import { button, textButton } from '../ui'
+import CoachAvatar from './CoachAvatar'
 
-// The athlete's words in a grey bubble on the right, the coach's in a white,
-// outlined one on the left: the side says who is speaking, without avatars or
-// an amber bubble (owner's review, 2026-10-24; both as bubbles, 2026-12-02,
-// ai-trainer-ops#345).
+// The athlete's words in a light amber bubble on the right, the coach's in a
+// white one on the left beside the coach's mark: side, colour and mark say who
+// is speaking (owner, 2026-12-03, replacing "no avatars, no amber bubble" of
+// 2026-10-24; both as bubbles since 2026-12-02, ai-trainer-ops#345).
 //
 // Out of `AIChat` (ai-trainer-ops#274). The retry shows on the failure notice of the last
 // message that failed.
@@ -36,12 +37,13 @@ export default function ChatMessageView({
 }) {
   const t = useT()
   return (
-    <div className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+    <div className={`flex gap-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+      {msg.role === 'assistant' && <CoachAvatar />}
       <div
         className={`text-sm ${
           msg.role === 'user'
-            ? 'max-w-[80%] rounded-2xl rounded-br-sm bg-gray-100 px-3 py-2 text-gray-900'
-            : `max-w-[90%] rounded-2xl rounded-bl-sm border border-gray-200 bg-white px-3 py-2 text-gray-800 ${
+            ? 'max-w-[80%] rounded-2xl rounded-br-sm bg-amber-100 px-3 py-2 text-gray-900'
+            : `max-w-[85%] rounded-2xl rounded-tl-sm border border-gray-200 bg-white px-3 py-2 text-gray-800 ${
                 awaitsAnswer ? 'border-l-4 border-l-amber-400' : ''
               }`
         }`}

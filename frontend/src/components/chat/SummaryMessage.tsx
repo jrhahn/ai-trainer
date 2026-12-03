@@ -1,6 +1,7 @@
 import { useAppStore } from '../../store/useAppStore'
 import { useT } from '../../i18n'
 import { splitTrainingSummary } from '../../utils/trainingSummary'
+import CoachAvatar from './CoachAvatar'
 
 /** The coach's summary of the recent training, under the status verdict
  *  (#418, #499, #623), as a coach message in the feed: it was a card beside the
@@ -34,17 +35,21 @@ export default function SummaryMessage({ summaryLoading }: { summaryLoading: boo
     : null
 
   if (!riderAssessment?.loginSummary && !summaryLoading && !trainingStatus) return null
-  // Drawn like the coach's other messages (`ChatMessageView`), with a small label.
+  // The coach says it, so it is one of the coach's messages, in the coach's
+  // voice: no label over it, an opening line instead (owner, 2026-12-03). The
+  // heading stays for a screen reader.
   return (
-    <div className="flex justify-start">
+    <div className="flex justify-start gap-2">
+      <CoachAvatar />
       <div
         data-testid="summary-message"
-        className="max-w-[90%] rounded-2xl rounded-bl-sm border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800"
+        className="max-w-[85%] rounded-2xl rounded-tl-sm border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800"
         title={trainingStatus?.title}
       >
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t('Your recent training summary')}</h3>
+        <h3 className="sr-only">{t('Your recent training summary')}</h3>
+        <p>{t('A look at your training lately:')}</p>
         {/* The verdict, once, in words (#623; owner's review, 2026-10-24). */}
-        {trainingStatus && <p className="mt-1 font-medium text-gray-900">{trainingStatus.label}</p>}
+        {trainingStatus && <p className="mt-1 font-semibold text-gray-900">{trainingStatus.label}</p>}
         <div className="mt-1 leading-relaxed">
           {summaryLoading ? (
             <p className="text-gray-500">{t('Preparing your training summary…')}</p>

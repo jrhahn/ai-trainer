@@ -32,6 +32,10 @@ interface Props {
   /** What stands before the first message, such as the note on what a new
    *  plan rests on (ai-trainer-ops#353). Shown once the oldest item is. */
   feedStart?: ReactNode
+  /** No card and no title: on the dashboard the chat is the page, set on its
+   *  background, with the input as a bar of its own (owner, 2026-12-03). The
+   *  memory and the clearing sit in a slim line above the feed. */
+  bare?: boolean
   /** Activities as feed items, placed by their time (ai-trainer-ops#351). */
   activities?: FeedActivity[]
   /** Activities waiting for the athlete's answer: after the feed, right above
@@ -42,11 +46,17 @@ interface Props {
 
 const NO_ACTIVITIES: FeedActivity[] = []
 
+const sendInBar =
+  'inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-gray-950 hover:bg-amber-400 disabled:opacity-40'
+const plusInBar =
+  'inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-xl text-gray-500 hover:bg-gray-100 hover:text-gray-900'
+
 export default function AIChat({
   contextWorkout,
   onAddActivity,
   onAddRace,
   feedStart,
+  bare = false,
   activities = NO_ACTIVITIES,
   activitiesAwaitingAnswer = NO_ACTIVITIES,
   className,
@@ -283,10 +293,16 @@ export default function AIChat({
   }
 
   return (
-    <div className={`${cardFrame} relative flex flex-col ${className ?? 'h-[28rem]'}`}>
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-gray-100 px-4 py-2">
-        <span className={cardTitle}>{t('Coach Timeline')}</span>
+    <div className={`${bare ? '' : cardFrame} relative flex flex-col ${className ?? 'h-[28rem]'}`}>
+      {/* Header: the card's title and its two tools; bare, the tools alone. */}
+      <div
+        className={
+          bare
+            ? 'flex items-center justify-end gap-3 px-1'
+            : 'flex items-center justify-between border-b border-gray-100 px-4 py-2'
+        }
+      >
+        {!bare && <span className={cardTitle}>{t('Coach Timeline')}</span>}
         <div className="flex items-center gap-3">
           {coachMemory && (
             <button
@@ -341,7 +357,9 @@ export default function AIChat({
         // No browser scroll anchoring: it moved the view when content grew below
         // and fired a scroll that read as the athlete scrolling up. Keeping the
         // place when older items load above is done here, by hand.
-        className="flex-1 overflow-y-auto max-h-[75vh] md:max-h-none p-4 [overflow-anchor:none]"
+        // `relative`: an `sr-only` name in the feed is placed in it, not against
+        // the page, where it made the page taller than the screen.
+        className={`relative flex-1 overflow-y-auto max-h-[75vh] md:max-h-none [overflow-anchor:none] ${bare ? 'px-1 py-3' : 'p-4'}`}
       >
         <div ref={feedContentRef} className="flex flex-col gap-4">
           {olderItemCount > 0 && (
@@ -391,9 +409,15 @@ export default function AIChat({
       )}
 
       {/* Input */}
-      <div className="flex gap-2 border-t border-gray-100 p-3">
+      <div
+        className={
+          bare
+            ? 'flex items-end gap-2 rounded-2xl border border-gray-200 bg-white p-2 shadow-xs focus-within:border-amber-500 focus-within:ring-2 focus-within:ring-amber-500/30'
+            : 'flex gap-2 border-t border-gray-100 p-3'
+        }
+      >
         {(onAddActivity || onAddRace) && (
-          <AddMenu onAddActivity={onAddActivity} onAddRace={onAddRace} />
+          <AddMenu onAddActivity={onAddActivity} onAddRace={onAddRace} quiet={bare} />
         )}
         <textarea
           ref={textareaRef}
@@ -408,13 +432,18 @@ export default function AIChat({
           placeholder={t('Ask your coach...')}
           aria-label={t('Message to coach')}
           rows={1}
-          className={`flex-1 resize-none ${inputClass}`}
+          className={
+            bare
+              ? 'min-h-10 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-base text-gray-900 sm:text-sm placeholder:text-gray-400 focus:outline-none'
+              : `flex-1 resize-none ${inputClass}`
+          }
         />
         <button
           onClick={() => void sendMessage()}
           disabled={loading || !input.trim()}
           aria-label={t('Send message')}
-          className={button}
+          // In the bar, the one filled button: amber, dark icon for contrast.
+          className={bare ? sendInBar : button}
         >
           <Send size={16} />
         </button>
@@ -426,7 +455,16 @@ export default function AIChat({
 
 /** "+": what the athlete adds besides words (ai-trainer-ops#353). A plain
  *  disclosure with two buttons; Escape or a choice closes it. */
-function AddMenu({ onAddActivity, onAddRace }: { onAddActivity?: () => void; onAddRace?: () => void }) {
+function AddMenu({
+  onAddActivity,
+  onAddRace,
+  quiet = false,
+}: {
+  onAddActivity?: () => void
+  onAddRace?: () => void
+  /** Inside the input bar: no outline of its own. */
+  quiet?: boolean
+}) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const choose = (action?: () => void) => {
@@ -447,7 +485,7 @@ function AddMenu({ onAddActivity, onAddRace }: { onAddActivity?: () => void; onA
         aria-controls="chat-add-menu"
         aria-label={t('Add an activity or a race')}
         title={t('Add an activity or a race')}
-        className={`${button} min-w-10 justify-center`}
+        className={quiet ? plusInBar : `${button} min-w-10 justify-center`}
       >
         <Plus size={16} aria-hidden="true" />
       </button>

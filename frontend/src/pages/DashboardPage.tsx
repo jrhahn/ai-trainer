@@ -242,7 +242,7 @@ export default function DashboardPage() {
         onOpenOverview={() => setCalendarOpen(true)}
       />
 
-      {/* The card's title is a `<span>`, so this `<h2>` is the region's one
+      {/* The chat has no title on screen, so this `<h2>` is the region's one
           landmark for a screen reader (ai-trainer-ops#51.6). */}
       <h2 className="sr-only">{t('Coach Timeline')}</h2>
       <AIChat
@@ -254,6 +254,7 @@ export default function DashboardPage() {
         // What a plan without rides rests on, and the way to give the coach the
         // history, at the start of the conversation (ai-trainer-ops#89, #353).
         feedStart={<ColdStartNote />}
+        bare
         className="min-h-0 flex-1"
       />
 
