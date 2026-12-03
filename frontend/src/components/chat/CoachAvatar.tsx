@@ -9,7 +9,7 @@ import { useT } from '../../i18n'
 export default function CoachAvatar() {
   const t = useT()
   return (
-    <span className="relative mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500" title={t('Your coach')}>
+    <span className="relative mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-500">
       <Bike size={15} className="text-white" aria-hidden="true" />
       <span className="sr-only">{t('Your coach')}:</span>
     </span>
