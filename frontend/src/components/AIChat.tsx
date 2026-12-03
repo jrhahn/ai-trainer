@@ -445,8 +445,8 @@ function AddMenu({ onAddActivity, onAddRace }: { onAddActivity?: () => void; onA
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         aria-controls="chat-add-menu"
-        aria-label={t('Add')}
-        title={t('Add')}
+        aria-label={t('Add an activity or a race')}
+        title={t('Add an activity or a race')}
         className={`${button} min-w-10 justify-center`}
       >
         <Plus size={16} aria-hidden="true" />

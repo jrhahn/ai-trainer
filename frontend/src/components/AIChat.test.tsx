@@ -150,7 +150,7 @@ describe('AIChat', () => {
     const onAddRace = vi.fn()
     const { unmount } = render(<AIChat onAddActivity={onAddActivity} onAddRace={onAddRace} />)
 
-    const plus = screen.getByRole('button', { name: 'Add' })
+    const plus = screen.getByRole('button', { name: 'Add an activity or a race' })
     expect(plus).toHaveAttribute('aria-expanded', 'false')
     await userEvent.click(plus)
     expect(plus).toHaveAttribute('aria-expanded', 'true')
@@ -169,7 +169,7 @@ describe('AIChat', () => {
 
     // The day view passes neither: no "+" there.
     render(<AIChat />)
-    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add an activity or a race' })).not.toBeInTheDocument()
   })
 
   it('shows a welcome message when there is no chat history', () => {

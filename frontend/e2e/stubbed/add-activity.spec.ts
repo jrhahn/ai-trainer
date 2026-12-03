@@ -60,7 +60,7 @@ async function onboard(page: Page, athlete: ReturnType<typeof newAthlete>) {
 
 async function enterRun(page: Page, minutes: string) {
   // Behind the "+" beside the chat input (ai-trainer-ops#353).
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByRole('button', { name: 'Add an activity or a race' }).click()
   await page.getByRole('button', { name: /add activity/i }).click()
   const dialog = page.getByRole('heading', { name: 'Log a session' })
   await expect(dialog).toBeVisible()
@@ -122,7 +122,7 @@ test('a GPX export comes in, saying what its load rests on, inside the same dial
   await onboard(page, newAthlete())
 
   // Behind the "+" beside the chat input (ai-trainer-ops#353).
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByRole('button', { name: 'Add an activity or a race' }).click()
   await page.getByRole('button', { name: /add activity/i }).click()
   await page.getByRole('tab', { name: 'Upload a file' }).click()
   await page.locator('input[type="file"]').setInputFiles({

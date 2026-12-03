@@ -63,7 +63,7 @@ test('a run entered before sign-up shows what was entered on its day, and change
   const day = daysAgo(30)
 
   // Behind the "+" beside the chat input (ai-trainer-ops#353).
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.getByRole('button', { name: 'Add an activity or a race' }).click()
   await page.getByRole('button', { name: /add activity/i }).click()
   const form = page.getByRole('heading', { name: 'Log a session' })
   await expect(form).toBeVisible()
