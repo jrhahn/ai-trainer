@@ -13,13 +13,15 @@ import PlanChangesPanel from '../components/PlanChangesPanel'
 import TrainingCalendar from '../components/TrainingCalendar'
 import AthletePerformanceModelCard from '../components/AthletePerformanceModelCard'
 import ActivityAnalysisProgress from '../components/ActivityAnalysisProgress'
-import ActivityRow from '../components/ActivityRow'
+import ActivityFeedCard from '../components/chat/ActivityFeedCard'
 import SessionHero from '../components/SessionHero'
 import DayBoardWhy from '../components/DayBoardWhy'
 import TrainingSummaryCard from '../components/TrainingSummaryCard'
 import { sessionsForDate } from '../utils/planSessions'
 import { loggedSessionKeys, nextUnfinishedSession } from '../utils/sessionCompletion'
 import { dedupeRideMetricsByActivity, rideActivityKey } from '../utils/rideDedupe'
+import { rideFeedTimestamp } from '../utils/rideFeedTime'
+import type { FeedActivity } from '../utils/coachTimeline'
 import SeasonCountdown from '../components/SeasonCountdown'
 import ColdStartNote from '../components/ColdStartNote'
 import PlanRebuildNotice from '../components/PlanRebuildNotice'
@@ -156,25 +158,17 @@ export default function DashboardPage() {
 
   const summaryLoading = useTrainingSummary(latestRecentRide)
 
-  const renderRide = (ride: RideMetricPoint) => (
-    <ActivityRow
-      key={rideActivityKey(ride)}
-      ride={ride}
-      isNew={isNew(ride)}
-      onEdit={editEnteredActivity}
-      onRemove={removeEnteredActivity}
-    />
-  )
-
-  // A ride the coach needs an answer about stays on the first screen; the rest
-  // of the history is one tap away (ai-trainer-ops#68).
-  // A ride stays here for the rest of the visit once it was here: answering it
+  // A ride the coach needs an answer about stays right above the input, with the
+  // coach's open question (ai-trainer-ops#68, #351).
+  // A ride stays there for the rest of the visit once it was there: answering it
   // must not move the row, or the question's own "thanks" would unmount with
   // it before the athlete sees it. Kept in state and grown while rendering, not
   // in a ref read during render (ai-trainer-ops#286).
   const [keysAwaitingAnswer, setKeysAwaitingAnswer] = useState<ReadonlySet<string>>(() => new Set())
+  const questionOpen = (ride: RideMetricPoint) =>
+    ride.planMatchStatus === 'ambiguous' || Boolean(ride.purposeQuestionOpen)
   const newlyAwaiting = recentRides
-    .filter((ride) => ride.planMatchStatus === 'ambiguous' || Boolean(ride.purposeQuestionOpen))
+    .filter(questionOpen)
     .map(rideActivityKey)
     .filter((key) => !keysAwaitingAnswer.has(key))
   if (newlyAwaiting.length > 0) setKeysAwaitingAnswer(new Set([...keysAwaitingAnswer, ...newlyAwaiting]))
@@ -182,17 +176,24 @@ export default function DashboardPage() {
     const key = rideActivityKey(ride)
     return keysAwaitingAnswer.has(key) || newlyAwaiting.includes(key)
   }
-  const ridesAwaitingAnswer = recentRides.filter(needsAnswer)
-  // The ride the athlete just did stays open on the first screen: day 3 is "I
-  // rode — did the coach notice?", and behind "More" the answer was hidden
-  // (review of 2026-11-01, ai-trainer-ops#338 F4). Only the newest, only from
-  // today or yesterday, and not when it already sits under "Needs your answer".
-  const yesterday = formatLocalDate(subDays(parseLocalDate(today), 1))
-  const latestRide =
-    latestRecentRide && latestRecentRide.activityDate >= yesterday && !needsAnswer(latestRecentRide)
-      ? latestRecentRide
-      : null
-  const otherRides = recentRides.filter((ride) => !needsAnswer(ride) && ride !== latestRide)
+  // Every recent activity is an item in the coach feed, its feedback on the
+  // card (owner, 2026-12-03, ai-trainer-ops#351); one waiting for an answer
+  // stands with the coach's open question above the input.
+  const feedActivity = (ride: RideMetricPoint): FeedActivity => ({
+    id: `activity-${rideActivityKey(ride)}`,
+    timestamp: rideFeedTimestamp(ride),
+    node: (
+      <ActivityFeedCard
+        ride={ride}
+        isNew={isNew(ride)}
+        awaitsAnswer={questionOpen(ride)}
+        onEdit={editEnteredActivity}
+        onRemove={removeEnteredActivity}
+      />
+    ),
+  })
+  const feedActivities = recentRides.filter((ride) => !needsAnswer(ride)).map(feedActivity)
+  const feedActivitiesAwaitingAnswer = recentRides.filter(needsAnswer).map(feedActivity)
 
   // From `lg` up two columns: the day, the week and the season on the left, the
   // coach on the right at full height, sticky, its input at the bottom. Below
@@ -314,29 +315,6 @@ export default function DashboardPage() {
           <TrainingCalendar showLoggedActivities />
         </Modal>
 
-        {/* A ride the coach needs an answer about is the one piece of history
-            that stays on the first screen (ai-trainer-ops#68), and above the
-            chat: below a 60vh chat box it sat two screens down on a phone
-            (review of 2026-11-01, ai-trainer-ops#338 F5). */}
-        {ridesAwaitingAnswer.length > 0 && (
-          <div className={card}>
-            <h2 className={cardTitle}>{t('Needs your answer')}</h2>
-            <div className="divide-y divide-gray-100">{ridesAwaitingAnswer.map(renderRide)}</div>
-          </div>
-        )}
-
-        {latestRide && (
-          <div className={card}>
-            <h2 className={cardTitle}>{t('Your latest activity')}</h2>
-            <ActivityRow
-              ride={latestRide}
-              isNew={isNew(latestRide)}
-              onEdit={editEnteredActivity}
-              onRemove={removeEnteredActivity}
-              stacked
-            />
-          </div>
-        )}
       </div>
       {/* The coach right after today and the week: on a phone it sat below the
           cold-start, season and countdown cards, almost two screens down, the
@@ -362,6 +340,8 @@ export default function DashboardPage() {
         <AIChat
           contextWorkout={coachContextWorkout}
           showToday
+          activities={feedActivities}
+          activitiesAwaitingAnswer={feedActivitiesAwaitingAnswer}
           className="md:h-[60vh] md:min-h-[24rem] lg:h-auto lg:min-h-[18rem] lg:flex-1"
         />
       </div>
@@ -388,19 +368,12 @@ export default function DashboardPage() {
         {/* Everything else is one tap away, not stacked under the coach
             (ai-trainer-ops#68; the owner: "the chat is the interface"). A native
             disclosure: no state, keyboard and screen reader work as they are. */}
-        {(otherRides.length > 0 || hasScoredPredictions || isExpertMode) && (
+        {(hasScoredPredictions || isExpertMode) && (
         <details className={`group ${card}`}>
           <summary className={`cursor-pointer select-none ${cardTitle}`}>
-            {t('More: recent activities and predictions')}
+            {t('More: predictions and details')}
           </summary>
           <div className="mt-3 space-y-5">
-            {otherRides.length > 0 && (
-              <div>
-                <h2 className="text-sm font-semibold text-gray-900">{t('Recent activities')}</h2>
-                <div className="divide-y divide-gray-100">{otherRides.map(renderRide)}</div>
-              </div>
-            )}
-
             {/* How often the coach's checkable predictions came true, misses
                 included (ai-trainer-ops#16). Renders nothing until one is scored. */}
             <PredictionScoreboard />

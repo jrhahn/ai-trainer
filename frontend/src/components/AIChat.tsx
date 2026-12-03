@@ -9,7 +9,7 @@ import { useAppStore } from '../store/useAppStore'
 import { useProfile } from '../queries/profile'
 import { clearChatHistoryRemote } from '../services/user'
 import { buildFeed, groupMessagesIntoExchanges } from '../utils/coachTimeline'
-import type { TimelineEvent } from '../utils/coachTimeline'
+import type { FeedActivity, TimelineEvent } from '../utils/coachTimeline'
 import { enterSends } from '../utils/enterSends'
 import { endsWithQuestion } from '../utils/endsWithQuestion'
 import type { TrainingDay, ChatMessage } from '../store/useAppStore'
@@ -29,10 +29,23 @@ interface Props {
    *  scrolls away while chatting (ai-trainer-ops#347). From `lg` up it stands
    *  beside the chat. */
   showToday?: boolean
+  /** Activities as feed items, placed by their time (ai-trainer-ops#351). */
+  activities?: FeedActivity[]
+  /** Activities waiting for the athlete's answer: after the feed, right above
+   *  the input with the coach's open question, until the visit ends. */
+  activitiesAwaitingAnswer?: FeedActivity[]
   className?: string
 }
 
-export default function AIChat({ contextWorkout, showToday = false, className }: Props) {
+const NO_ACTIVITIES: FeedActivity[] = []
+
+export default function AIChat({
+  contextWorkout,
+  showToday = false,
+  activities = NO_ACTIVITIES,
+  activitiesAwaitingAnswer = NO_ACTIVITIES,
+  className,
+}: Props) {
   const language = useLanguage()
   const t = useT()
   const planText = usePlanText()
@@ -104,7 +117,7 @@ export default function AIChat({ contextWorkout, showToday = false, className }:
       ? chatHistory
       : [{ role: 'assistant', content: welcomeContent, timestamp: '' }]
   const displayExchanges = groupMessagesIntoExchanges(displayMessages)
-  const feedItems = buildFeed(displayExchanges, timelineEvents)
+  const feedItems = buildFeed(displayExchanges, timelineEvents, activities)
   const visibleFeedItems = feedItems.slice(0, visibleItemCount)
   const olderItemCount = Math.max(feedItems.length - visibleItemCount, 0)
   // The feed is built newest-first and read like any chat: oldest at the top,
@@ -163,7 +176,7 @@ export default function AIChat({ contextWorkout, showToday = false, className }:
     const ownMessageArrived = chatHistory.length > seenChatLengthRef.current && lastRole === 'user'
     seenChatLengthRef.current = chatHistory.length
     if (atBottomRef.current || ownMessageArrived) scrollToBottom()
-  }, [chatHistory.length, lastRole, loading, timelineEvents.length, openInquiry?.id])
+  }, [chatHistory.length, lastRole, loading, timelineEvents.length, openInquiry?.id, activities.length, activitiesAwaitingAnswer.length])
 
   // The feed changes size without a new message: the phone's keyboard opens,
   // the phone turns, the dashboard's columns resize; or what is in it grows: the
@@ -343,6 +356,8 @@ export default function AIChat({ contextWorkout, showToday = false, className }:
           {shownFeedItems.map((item, itemIndex) =>
             item.type === 'event' ? (
               renderTimelineEvent(item.event)
+            ) : item.type === 'activity' ? (
+              <div key={item.id}>{item.activity.node}</div>
             ) : (
               <div key={item.id} className="flex flex-col gap-2">
                 {item.exchange.messages.map((msg, messageIndex) =>
@@ -352,6 +367,9 @@ export default function AIChat({ contextWorkout, showToday = false, className }:
               </div>
             ),
           )}
+          {activitiesAwaitingAnswer.map((activity) => (
+            <div key={activity.id}>{activity.node}</div>
+          ))}
           {openInquiry && (
             <CoachQuestion
               inquiry={openInquiry}

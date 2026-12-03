@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { ChatMessage } from '../types/domain'
 import type {
   AthleteExperiment,
@@ -204,8 +205,21 @@ export function groupMessagesIntoExchanges(messages: ChatMessage[]): ChatExchang
 export type FeedItem =
   | { type: 'exchange'; id: string; timestamp: string; exchange: ChatExchange }
   | { type: 'event'; id: string; timestamp: string; event: TimelineEvent }
+  | { type: 'activity'; id: string; timestamp: string; activity: FeedActivity }
 
-export function buildFeed(exchanges: ChatExchange[], events: TimelineEvent[]): FeedItem[] {
+/** An activity in the feed, with its feedback on the card (ai-trainer-ops#351).
+ *  The page that knows the rides renders the card; the feed only places it. */
+export interface FeedActivity {
+  id: string
+  timestamp: string
+  node: ReactNode
+}
+
+export function buildFeed(
+  exchanges: ChatExchange[],
+  events: TimelineEvent[],
+  activities: FeedActivity[] = [],
+): FeedItem[] {
   const exchangeItems: FeedItem[] = exchanges.map((exchange) => ({
     type: 'exchange',
     id: exchange.id,
@@ -220,7 +234,13 @@ export function buildFeed(exchanges: ChatExchange[], events: TimelineEvent[]): F
     timestamp: event.timestamp,
     event,
   }))
-  return [...exchangeItems, ...eventItems].sort((a, b) =>
+  const activityItems: FeedItem[] = activities.map((activity) => ({
+    type: 'activity',
+    id: activity.id,
+    timestamp: activity.timestamp,
+    activity,
+  }))
+  return [...exchangeItems, ...eventItems, ...activityItems].sort((a, b) =>
     a.timestamp < b.timestamp ? 1 : a.timestamp > b.timestamp ? -1 : 0,
   )
 }
