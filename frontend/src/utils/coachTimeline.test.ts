@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planUpdateEvents, recommendationEvents } from './coachTimeline'
+import { buildFeed, planUpdateEvents, recommendationEvents } from './coachTimeline'
 import type {
   AthleteExperiment,
   AthleteHypothesis,
@@ -245,5 +245,16 @@ describe('recommendationEvents', () => {
       [],
     )
     expect(events.map((e) => e.id)).toEqual(['hypothesis-h2'])
+  })
+})
+
+describe('buildFeed with activities (ai-trainer-ops#351)', () => {
+  it('sorts activities in with exchanges and events, newest first', () => {
+    const feed = buildFeed(
+      [{ id: 'x', messages: [{ role: 'user', content: 'hi', timestamp: '2026-06-15T09:00:00.000Z' }] }],
+      planUpdateEvents([entry({ recordedAt: '2026-06-15T11:00:00.000Z' })]),
+      [{ id: 'activity-1', timestamp: '2026-06-15T10:00:00.000Z', node: null }],
+    )
+    expect(feed.map((item) => item.type)).toEqual(['event', 'activity', 'exchange'])
   })
 })

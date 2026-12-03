@@ -1322,6 +1322,30 @@ function experiment(overrides: Record<string, unknown> = {}) {
   }
 }
 
+describe('AIChat — activities in the feed (ai-trainer-ops#351)', () => {
+  it('places an activity by its time between messages, and one awaiting an answer after the feed', async () => {
+    setupStore({
+      chatHistory: [
+        { role: 'user', content: 'Morning question', timestamp: '2026-06-15T08:00:00.000Z' },
+        { role: 'assistant', content: 'Morning answer', timestamp: '2026-06-15T08:00:05.000Z' },
+        { role: 'user', content: 'Evening question', timestamp: '2026-06-15T20:00:00.000Z' },
+        { role: 'assistant', content: 'Evening answer', timestamp: '2026-06-15T20:00:05.000Z' },
+      ],
+    })
+    render(
+      <AIChat
+        activities={[{ id: 'ride-1', timestamp: '2026-06-15T12:00:00.000Z', node: <p>Midday ride</p> }]}
+        activitiesAwaitingAnswer={[{ id: 'ride-2', timestamp: '2026-06-15T06:00:00.000Z', node: <p>Unclear ride</p> }]}
+      />,
+    )
+
+    const order = ['Morning answer', 'Midday ride', 'Evening question', 'Unclear ride'].map((text) => screen.getByText(text))
+    for (let i = 1; i < order.length; i++) {
+      expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+  })
+})
+
 describe('AIChat — Coach Timeline events', () => {
   it('shows an applied plan change as a run-labelled timeline entry', async () => {
     setupStore()

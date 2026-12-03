@@ -216,9 +216,8 @@ test.describe('a stranger finishes onboarding', () => {
     await page.getByLabel('Duration (minutes)').fill('45')
     await page.getByRole('button', { name: 'Save session' }).click()
     await expect(page.getByRole('heading', { name: 'Log a session' })).toHaveCount(0)
-    // Today's activity is the latest one, open on the first screen rather than
-    // behind "More" (ai-trainer-ops#338 F4).
-    await expect(page.getByRole('heading', { name: 'Your latest activity' })).toBeVisible()
+    // Today's activity is an item in the coach feed (ai-trainer-ops#351).
+    await expect(page.getByTestId('feed-activity').first()).toBeVisible()
     await expect(page.getByText('Entered by you').first()).toBeVisible()
 
     const { scrollWidth, clientWidth } = await page.evaluate(() => ({

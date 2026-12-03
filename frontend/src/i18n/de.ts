@@ -14,9 +14,7 @@ export const DE: Record<string, string> = {
   'Your first summary lands once a ride has been analysed.':
     'Dein erster Überblick erscheint, sobald eine Einheit ausgewertet ist.',
   'Needs your answer': 'Braucht deine Antwort',
-  'Your latest activity': 'Deine letzte Aktivität',
   Guide: 'Anleitung',
-  'Recent activities': 'Letzte Aktivitäten',
   'Training calendar': 'Trainingskalender',
   'Entered by you': 'Von dir eingetragen',
   Activity: 'Aktivität',
@@ -1330,7 +1328,7 @@ export const DE: Record<string, string> = {
   'No durable traits found in that conversation.': 'In diesem Gespräch wurden keine dauerhaften Eigenschaften gefunden.',
   'Review candidates ({count})': 'Vorschläge prüfen ({count})',
   // Behind "More" on the dashboard: predictions and the expert progression chart
-  'More: recent activities and predictions': 'Mehr: letzte Aktivitäten und Vorhersagen',
+  'More: predictions and details': 'Mehr: Vorhersagen und Details',
   'Consumed tokens': 'Verbrauchte Tokens',
   "Your coach's track record": 'Die Bilanz deines Coaches',
   'Your coach made {n} checkable prediction about you.': 'Dein Coach hat {n} überprüfbare Vorhersage über dich gemacht.',

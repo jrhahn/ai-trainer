@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -106,8 +107,33 @@ vi.mock('../components/TrainingCalendar', () => ({
 }))
 
 vi.mock('../components/AIChat', () => ({
-  default: ({ className, showToday }: { className?: string; showToday?: boolean }) => (
-    <div data-testid="ai-chat" data-class={className} data-show-today={showToday ? 'yes' : undefined} />
+  // The activities render as the feed would: by time, oldest first, the ones
+  // awaiting an answer after them (ai-trainer-ops#351).
+  default: ({
+    className,
+    showToday,
+    activities = [],
+    activitiesAwaitingAnswer = [],
+  }: {
+    className?: string
+    showToday?: boolean
+    activities?: { id: string; timestamp: string; node: ReactNode }[]
+    activitiesAwaitingAnswer?: { id: string; node: ReactNode }[]
+  }) => (
+    <div data-testid="ai-chat" data-class={className} data-show-today={showToday ? 'yes' : undefined}>
+      {[...activities]
+        .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
+        .map((a) => (
+          <div key={a.id} data-testid="feed-slot" data-timestamp={a.timestamp}>
+            {a.node}
+          </div>
+        ))}
+      {activitiesAwaitingAnswer.map((a) => (
+        <div key={a.id} data-testid="awaiting-slot">
+          {a.node}
+        </div>
+      ))}
+    </div>
   ),
 }))
 
@@ -962,17 +988,24 @@ describe('DashboardPage — Activities section layout', () => {
     })
   })
 
-  it('shows the recent-activities header when activities exist', async () => {
-    // The newest ride sits open under "Your latest activity" (ai-trainer-ops#338
-    // F4), so the history needs a second one.
+  it('puts every recent activity into the coach feed, in time order (ai-trainer-ops#351)', async () => {
     setupStore({
       rideMetricsHistory: [
-        makeRide({ activityDate: yesterday, stravaActivityId: 1 }),
-        makeRide({ activityDate: twoDaysAgo, stravaActivityId: 2 }),
+        makeRide({ activityDate: yesterday, activityName: 'Fresh Ride', stravaActivityId: 1 }),
+        makeRide({ activityDate: twoDaysAgo, activityName: 'Older Ride', stravaActivityId: 2 }),
       ],
     })
     renderDashboard()
-    expect(await screen.findByText('Recent activities')).toBeInTheDocument()
+
+    const chat = await screen.findByTestId('ai-chat')
+    const cards = await within(chat).findAllByTestId('feed-activity')
+    expect(cards.map((card) => within(card).getByTestId('activity-name').textContent)).toEqual([
+      expect.stringContaining('Older Ride'),
+      expect.stringContaining('Fresh Ride'),
+    ])
+    // Stacked: the feed is narrow, so the name is not cut to "Fr…".
+    expect(within(cards[1]).getByTestId('activity-name')).not.toHaveClass('truncate')
+    expect(screen.queryByText('Recent activities')).not.toBeInTheDocument()
   })
 })
 
@@ -981,7 +1014,7 @@ describe('DashboardPage — Activities section layout', () => {
 // ---------------------------------------------------------------------------
 
 describe('DashboardPage — the coach first, the rest one tap away', () => {
-  it('puts history behind a closed "More" and keeps rides that need an answer out front', async () => {
+  it('keeps a ride that needs an answer above the input, tinted, and the others in the feed', async () => {
     setupStore({
       rideMetricsHistory: [
         makeRide({ activityDate: yesterday, activityName: 'Settled Ride', stravaActivityId: 1 }),
@@ -995,78 +1028,27 @@ describe('DashboardPage — the coach first, the rest one tap away', () => {
     })
     const { container } = renderDashboard()
 
-    const more = container.querySelector('details')
-    expect(more).not.toBeNull()
-    expect(more!.open).toBe(false)
-    expect(within(more!).getByText('Settled Ride')).toBeInTheDocument()
-
-    const needsAnswer = await screen.findByText('Needs your answer')
-    const unclear = screen.getByText('Unclear Ride')
-    expect(more!.contains(unclear)).toBe(false)
-    expect(needsAnswer.parentElement!.contains(unclear)).toBe(true)
-    // Above the chat, not two screens down under it (ai-trainer-ops#338 F5).
-    const coach = screen.getByRole('heading', { name: 'Coach Timeline' })
-    expect(needsAnswer.compareDocumentPosition(coach) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
-  it('keeps the latest ride open on the first screen, not behind "More" (ai-trainer-ops#338 F4)', async () => {
-    setupStore({
-      rideMetricsHistory: [
-        makeRide({ activityDate: yesterday, activityName: 'Fresh Ride', stravaActivityId: 1 }),
-        makeRide({ activityDate: twoDaysAgo, activityName: 'Older Ride', stravaActivityId: 2 }),
-      ],
-    })
-    const { container } = renderDashboard()
-
-    const latest = await screen.findByRole('heading', { name: 'Your latest activity' })
-    const fresh = screen.getByText('Fresh Ride')
-    const more = container.querySelector('details')!
-    expect(latest.parentElement!.contains(fresh)).toBe(true)
-    // Stacked on a phone, so the name is not cut to "Fr…" there.
-    expect(within(latest.parentElement!).getByTestId('activity-name')).not.toHaveClass('truncate')
-    expect(within(more).getByTestId('activity-name')).toHaveClass('truncate')
-    expect(more.contains(fresh)).toBe(false)
-    // Shown once, and the older ride stays history.
-    expect(screen.getAllByText('Fresh Ride')).toHaveLength(1)
-    expect(more.contains(screen.getByText('Older Ride'))).toBe(true)
-    // Above the coach, like a ride that needs an answer.
-    const coach = screen.getByRole('heading', { name: 'Coach Timeline' })
-    expect(latest.compareDocumentPosition(coach) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
-  it('leaves a ride from two days ago behind "More"', async () => {
-    setupStore({
-      rideMetricsHistory: [makeRide({ activityDate: twoDaysAgo, activityName: 'Older Ride', stravaActivityId: 2 })],
-    })
-    const { container } = renderDashboard()
-
-    await waitFor(() => expect(container.querySelector('details')).not.toBeNull())
-    expect(container.querySelector('details')!.contains(screen.getByText('Older Ride'))).toBe(true)
+    const awaiting = await screen.findByTestId('awaiting-slot')
+    expect(within(awaiting).getByText('Unclear Ride')).toBeInTheDocument()
+    expect(within(awaiting).getByText('Needs your answer')).toBeInTheDocument()
+    expect(within(awaiting).getByTestId('feed-activity')).toHaveAttribute('data-awaits-answer', 'yes')
+    const settled = screen.getByTestId('feed-slot')
+    expect(within(settled).getByText('Settled Ride')).toBeInTheDocument()
+    expect(within(settled).getByTestId('feed-activity')).not.toHaveAttribute('data-awaits-answer')
+    // Each once, and none of them on the page outside the coach any more.
+    expect(screen.getAllByText('Unclear Ride')).toHaveLength(1)
     expect(screen.queryByRole('heading', { name: 'Your latest activity' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Needs your answer' })).not.toBeInTheDocument()
+    expect(container.querySelector('details')?.contains(screen.getByText('Settled Ride')) ?? false).toBe(false)
   })
 
-  it('does not show the newest ride twice when it needs an answer', async () => {
+  it('keeps an answered ride where it was for the rest of the visit, no longer tinted', async () => {
     setupStore({
       rideMetricsHistory: [
         makeRide({ activityDate: today, activityName: 'Unclear Ride', stravaActivityId: 2, purposeQuestionOpen: true }),
-        makeRide({ activityDate: yesterday, activityName: 'Settled Ride', stravaActivityId: 1 }),
       ],
     })
     renderDashboard()
-
-    await screen.findByText('Needs your answer')
-    expect(screen.getAllByText('Unclear Ride')).toHaveLength(1)
-    // The older ride is not the latest, so it is not promoted in its place.
-    expect(screen.queryByRole('heading', { name: 'Your latest activity' })).not.toBeInTheDocument()
-  })
-
-  it('keeps an answered ride where it was for the rest of the visit', async () => {
-    setupStore({
-      rideMetricsHistory: [
-        makeRide({ activityDate: today, activityName: 'Unclear Ride', stravaActivityId: 2, purposeQuestionOpen: true }),
-      ],
-    })
-    const { container } = renderDashboard()
     await screen.findByText('Needs your answer')
 
     act(() => {
@@ -1077,8 +1059,10 @@ describe('DashboardPage — the coach first, the rest one tap away', () => {
       })
     })
 
-    expect(screen.getByText('Needs your answer')).toBeInTheDocument()
-    expect(container.querySelector('details')?.contains(screen.getByText('Unclear Ride')) ?? false).toBe(false)
+    const awaiting = screen.getByTestId('awaiting-slot')
+    expect(within(awaiting).getByText('Unclear Ride')).toBeInTheDocument()
+    expect(within(awaiting).queryByText('Needs your answer')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('feed-slot')).not.toBeInTheDocument()
   })
 
   it('shows no empty "More" to an athlete without history', () => {
