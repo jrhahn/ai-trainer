@@ -8,6 +8,8 @@ interface WrongFlagEntry {
   createdAt: string
   email: string
   target: 'reply' | 'day'
+  /** Thumbs down (a flag) or up; older servers send none (2026-12-04). */
+  verdict?: 'wrong' | 'good'
   ref: string
   excerpt: string
   note: string | null
@@ -43,6 +45,7 @@ function FlagItem({
     <li className="rounded-xl border border-gray-200 bg-white p-4 text-sm shadow-xs">
       <p className="text-xs text-gray-500">
         {new Date(flag.createdAt).toLocaleString(localeTag(language))} · {flag.email} ·{' '}
+        {flag.verdict === 'good' && <span className="font-medium text-gray-900">{t('thumbs up')} · </span>}
         {flag.target === 'reply' ? t('coach reply') : t('planned day')} {flag.ref} · {flag.gitSha.slice(0, 7)}
       </p>
       {flag.note && <p className="mt-1 font-medium text-gray-900">{flag.note}</p>}
@@ -123,7 +126,7 @@ export default function AdminWrongFlags({ token }: { token: string }) {
   return (
     <section className="mt-8">
       <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-gray-900">
-        <Flag size={16} aria-hidden="true" /> {t('“This is wrong” flags')}
+        <Flag size={16} aria-hidden="true" /> {t('Thumbs down and up')}
       </h2>
       {error && <p className="text-sm text-red-600">{t(error)}</p>}
       {flags && flags.length === 0 && <p className="text-sm text-gray-500">{t('No flags yet.')}</p>}

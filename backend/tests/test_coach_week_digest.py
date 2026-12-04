@@ -589,3 +589,23 @@ def test_flags_that_would_be_ignored_are_refused(monkeypatch, capsys):
     assert "typo@example.com" not in capsys.readouterr().err
     with pytest.raises(SystemExit):
         cwd.main(["--user-email", "a@b.c", "--exclude-email", "o@b.c"])
+
+
+def test_a_thumbs_up_is_its_own_event_kind():
+    # Owner, 2026-12-04: the athlete rates a reply up or down; the judge sees both.
+    from scripts import coach_week_digest
+
+    def flag(verdict: str):
+        return models.WrongFlag(
+            id=f"f-{verdict}",
+            user_id="u",
+            target="day",
+            verdict=verdict,
+            ref="2026-10-16#0",
+            excerpt="x",
+            git_sha="abc",
+            created_at=_utc(2026, 10, 14, 9, 0),
+        )
+
+    assert coach_week_digest._flag(flag("good"), [])["kind"] == "good_flag"
+    assert coach_week_digest._flag(flag("wrong"), [])["kind"] == "wrong_flag"

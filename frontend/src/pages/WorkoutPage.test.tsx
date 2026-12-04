@@ -209,7 +209,7 @@ describe('WorkoutPage', () => {
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('January 15, 2025')
     expect(screen.getByRole('heading', { level: 2, name: 'VO2max Intervals' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /this is wrong/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Something is off' })).toBeInTheDocument()
   })
 
   it('marks a ridden session done, but not one of two from a single ride', () => {

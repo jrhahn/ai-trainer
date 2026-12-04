@@ -661,7 +661,7 @@ describe('AIChat', () => {
     expect(await screen.findByText('Sorry, I could not answer.')).toBeInTheDocument()
   })
 
-  it('offers "This is wrong" on a coach reply but not on a failure notice (ai-trainer-ops#94)', async () => {
+  it('offers the thumbs on a coach reply but not on a failure notice (ai-trainer-ops#94)', async () => {
     setupStore({
       chatHistory: [
         { role: 'user', content: 'Q1', timestamp: '2026-06-15T10:00:00.000Z' },
@@ -678,17 +678,17 @@ describe('AIChat', () => {
     render(<AIChat />)
 
     await screen.findByText('Ride four hours tomorrow.')
-    expect(screen.getAllByRole('button', { name: 'This is wrong' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Something is off' })).toHaveLength(1)
   })
 
-  it('offers no "This is wrong" on the welcome, which is the app talking (ai-trainer-ops#131)', async () => {
+  it('offers no thumbs on the welcome, which is the app talking (ai-trainer-ops#131)', async () => {
     // The welcome has no timestamp to refer to, and the server refused the
     // empty reference with "String should have at least 1 character".
     setupStore({ chatHistory: [] })
     render(<AIChat />)
 
     expect(await screen.findByText(/Hey, good to see you/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'This is wrong' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Something is off' })).not.toBeInTheDocument()
   })
 
   it('passes on what to do when the free allowance is spent (ai-trainer-ops#79)', async () => {

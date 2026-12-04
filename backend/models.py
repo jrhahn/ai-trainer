@@ -1584,6 +1584,12 @@ class WrongFlag(Base):
     )
     # ``reply`` or ``day``.
     target: Mapped[str] = mapped_column(String(10), nullable=False)
+    # ``wrong`` (thumbs down, the original flag) or ``good`` (thumbs up): the
+    # athlete rates a reply or a day either way since 2026-12-04. Only ``wrong``
+    # counts as a flag in the reports and the wave gates.
+    verdict: Mapped[str] = mapped_column(
+        String(8), nullable=False, default="wrong", server_default="wrong"
+    )
     # The reply's timestamp, or the day's date and slot ("2026-10-15#0").
     ref: Mapped[str] = mapped_column(String(64), nullable=False)
     excerpt: Mapped[str] = mapped_column(Text, nullable=False)

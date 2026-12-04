@@ -1402,10 +1402,10 @@ export async function fetchDayBoard(token: string): Promise<DayBoard> {
   return apiFetch<DayBoard>('/users/me/day-board', { token })
 }
 
-/** "This is wrong" on a coach reply or a planned day (ai-trainer-ops#94). */
+/** Thumbs down ("this is wrong", ai-trainer-ops#94) or up on a coach reply or a planned day. */
 export async function flagWrong(
   token: string,
-  flag: { target: 'reply' | 'day'; ref: string; excerpt: string; note?: string }
+  flag: { target: 'reply' | 'day'; verdict?: 'wrong' | 'good'; ref: string; excerpt: string; note?: string }
 ): Promise<void> {
   await apiFetch('/users/me/wrong-flags', { method: 'POST', token, body: flag })
 }

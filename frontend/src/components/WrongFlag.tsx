@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { ThumbsDown, ThumbsUp } from 'lucide-react'
 import { useAppStore } from '../store/useAppStore'
 import { flagWrong } from '../services/user'
 import { useT } from '../i18n'
-import { button, input, note, textButton } from './ui'
+import { button, iconButton, input, note, textButton } from './ui'
 
 /** How much of a flagged reply the message to the coach quotes. */
 const QUOTE_MAX = 80
@@ -11,12 +12,16 @@ const QUOTE_MAX = 80
 const EXCERPT_MAX = 4000
 const NOTE_MAX = 1000
 
-/** "This is wrong", one tap on a coach reply or a planned day (ai-trainer-ops#94).
+/** Thumbs up or down on a coach reply or a planned day.
  *
- * A tester with little patience does not write an email. The tap is the whole
- * report; the note is optional. What was flagged goes along as the athlete saw
- * it, because a reply's live timestamp and a day the next plan run rewrites
- * cannot find it again later.
+ * Down is "this is wrong" (ai-trainer-ops#94): a tester with little patience
+ * does not write an email, so the tap is the whole report and the note is
+ * optional. Up is kept beside it as a "good". What was rated goes along as the
+ * athlete saw it, because a reply's live timestamp and a day the next plan run
+ * rewrites cannot find it again later.
+ *
+ * Two quiet thumbs since the owner's call of 2026-12-04: the words "This is
+ * wrong" under every reply implied that something was.
  */
 export default function WrongFlag({
   target,
@@ -31,7 +36,7 @@ export default function WrongFlag({
   const t = useT()
   const authToken = useAppStore((s) => s.authToken)
   const setPendingCoachMessage = useAppStore((s) => s.setPendingCoachMessage)
-  const [state, setState] = useState<'idle' | 'open' | 'sending' | 'sent' | 'told'>('idle')
+  const [state, setState] = useState<'idle' | 'open' | 'sending' | 'sent' | 'told' | 'liked'>('idle')
   const [noteText, setNoteText] = useState('')
   const [error, setError] = useState('')
   const [sentWithNote, setSentWithNote] = useState(false)
@@ -76,11 +81,53 @@ export default function WrongFlag({
     )
   }
 
-  if (state === 'idle') {
+  if (state === 'idle' || state === 'liked') {
+    const liked = state === 'liked'
+    const like = async () => {
+      setState('liked')
+      setError('')
+      try {
+        await flagWrong(authToken, { target, verdict: 'good', ref: flagRef, excerpt: excerpt.slice(0, EXCERPT_MAX) })
+      } catch (e) {
+        setState('idle')
+        setError(e instanceof Error ? e.message : t('It could not be sent.'))
+      }
+    }
     return (
-      <button type="button" onClick={() => setState('open')} className={`mt-2 block ${textButton}`}>
-        {t('This is wrong')}
-      </button>
+      <div className="mt-1 flex items-center gap-0.5" role="group" aria-label={t('How was this?')}>
+        <button
+          type="button"
+          onClick={() => void like()}
+          disabled={liked}
+          aria-pressed={liked}
+          aria-label={target === 'day' ? t('This session fits') : t('Good answer')}
+          title={target === 'day' ? t('This session fits') : t('Good answer')}
+          className={liked ? 'inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-amber-600' : iconButton}
+        >
+          <ThumbsUp size={14} aria-hidden="true" fill={liked ? 'currentColor' : 'none'} />
+        </button>
+        {!liked && (
+          <button
+            type="button"
+            onClick={() => setState('open')}
+            aria-label={t('Something is off')}
+            title={t('Something is off')}
+            className={iconButton}
+          >
+            <ThumbsDown size={14} aria-hidden="true" />
+          </button>
+        )}
+        {liked && (
+          <span role="status" className="text-xs text-gray-500">
+            {t('Thanks')}
+          </span>
+        )}
+        {error && (
+          <p role="alert" className={note(false)}>
+            {t(error)}
+          </p>
+        )}
+      </div>
     )
   }
 

@@ -166,7 +166,10 @@ async def gather(
     flags = (
         await session.scalars(
             select(models.WrongFlag).where(
-                models.WrongFlag.user_id.in_(ids), models.WrongFlag.created_at >= start
+                models.WrongFlag.user_id.in_(ids),
+                models.WrongFlag.created_at >= start,
+                # A thumbs up is not a flag to answer.
+                models.WrongFlag.verdict == "wrong",
             )
         )
     ).all()

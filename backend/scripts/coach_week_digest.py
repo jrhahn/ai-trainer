@@ -278,10 +278,11 @@ def flagged_reply(flag, messages) -> str | None:
 def _flag(flag, messages) -> dict:
     # What was flagged, not what the flag says: the excerpt and the note never
     # leave the server (models.WrongFlag, ai-trainer-ops#94).
+    # A thumbs up is an event too: the judge sees what the athlete liked.
     return _event(
         flag.id,
         _utc(flag.created_at),
-        "wrong_flag",
+        "good_flag" if flag.verdict == "good" else "wrong_flag",
         target=flag.target,
         ref=flag.ref,
         message_id=flagged_reply(flag, messages) if flag.target == "reply" else None,
