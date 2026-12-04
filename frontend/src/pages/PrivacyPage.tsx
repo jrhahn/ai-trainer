@@ -230,7 +230,7 @@ function German({ name, address, email, review }: Who) {
           </li>
         </ul>
         <p>
-          Was du mit „Das stimmt nicht“ markierst und dazu schreibst, liest der Betreiber, um Fehler zu beheben.
+          Was du mit dem Daumen nach unten oder oben bewertest und dazu schreibst, liest der Betreiber, um Fehler zu beheben und den Coach zu verbessern.
         </p>
         <p>Es gibt keine Werbung, kein Tracking und keine Analyse-Cookies. Deine Daten werden nicht verkauft.</p>
       </Section>
@@ -364,7 +364,7 @@ function English({ name, address, email, review }: Who) {
             from there.
           </li>
         </ul>
-        <p>What you mark with "This is wrong", and what you write with it, is read by the operator to fix mistakes.</p>
+        <p>What you rate with a thumbs down or up, and what you write with it, is read by the operator to fix mistakes and improve the coach.</p>
         <p>There is no advertising, no tracking and no analytics cookie. Your data is not sold.</p>
       </Section>
 

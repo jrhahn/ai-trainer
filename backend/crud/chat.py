@@ -182,10 +182,12 @@ async def create_wrong_flag(
     excerpt: str,
     note: str | None,
     git_sha: str,
+    verdict: str = "wrong",
 ) -> models.WrongFlag:
     flag = models.WrongFlag(
         user_id=user_id,
         target=target,
+        verdict=verdict,
         ref=ref,
         excerpt=excerpt,
         note=note,
@@ -225,13 +227,16 @@ async def set_wrong_flag_handled(
 async def wrong_flag_weekly_counts(
     db: AsyncSession, weeks: int, now: datetime | None = None
 ) -> list[tuple[date, int]]:
-    """Flags per rolling week, oldest first: (the week's first day, count)."""
+    """Flags per rolling week, oldest first: (the week's first day, count).
+
+    Thumbs down only: a thumbs up is not a flag."""
     end = now or datetime.now(timezone.utc)
     start = end - timedelta(weeks=weeks)
     created = (
         await db.scalars(
             select(models.WrongFlag.created_at).where(
-                models.WrongFlag.created_at >= start
+                models.WrongFlag.created_at >= start,
+                models.WrongFlag.verdict == "wrong",
             )
         )
     ).all()

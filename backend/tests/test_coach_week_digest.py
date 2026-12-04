@@ -163,6 +163,19 @@ async def _seed(db) -> dict[str, str]:
                 created_at=_utc(2026, 10, 14, hour, 0),
             )
         )
+    # A thumbs up (2026-12-04) is no flag, and the review keeps flags from the
+    # judge by their one kind: it stays out of the digest.
+    db.add(
+        models.WrongFlag(
+            user_id=owner.id,
+            target="reply",
+            verdict="good",
+            ref="2026-10-14T08:00:05.123Z",
+            excerpt="Thursday is now a rest day.",
+            git_sha="abc",
+            created_at=_utc(2026, 10, 14, 12, 0),
+        )
+    )
     # 00:30 on the Monday after, in Berlin: outside.
     message("user", "Monday after the window", _utc(2026, 10, 18, 22, 30))
 

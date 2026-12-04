@@ -539,6 +539,9 @@ async def _digest(
         models.WrongFlag,
         models.WrongFlag.created_at >= begin,
         models.WrongFlag.created_at < end,
+        # Thumbs down only. The review keeps the athlete's flags from the judge
+        # by this one kind, so a thumbs up must not reach the digest as another.
+        models.WrongFlag.verdict == "wrong",
         order_by=(models.WrongFlag.created_at,),
     )
     races = await rows(

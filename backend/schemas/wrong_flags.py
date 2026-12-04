@@ -23,6 +23,8 @@ WRONG_FLAG_NOTE_MAX = 1000
 
 class WrongFlagCreate(CamelModel):
     target: Literal["reply", "day"]
+    # Thumbs down or thumbs up (2026-12-04); a client that sends none flags.
+    verdict: Literal["wrong", "good"] = "wrong"
     ref: str = Field(min_length=1, max_length=64)
     excerpt: str = Field(min_length=1, max_length=WRONG_FLAG_EXCERPT_MAX)
     note: Optional[str] = Field(default=None, max_length=WRONG_FLAG_NOTE_MAX)
@@ -39,6 +41,7 @@ class WrongFlagOut(CamelModel):
     created_at: datetime
     email: str
     target: str
+    verdict: str = "wrong"
     ref: str
     excerpt: str
     note: Optional[str] = None

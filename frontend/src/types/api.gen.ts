@@ -1545,6 +1545,7 @@ export type WrongFlagCreate = {
   note?: string | null
   ref: string
   target: "reply" | "day"
+  verdict?: "wrong" | "good"
 }
 
 export type WrongFlagHandledRequest = {
@@ -1563,6 +1564,7 @@ export type WrongFlagOut = {
   note?: string | null
   ref: string
   target: string
+  verdict?: string
 }
 
 export type WrongFlagsResponse = {

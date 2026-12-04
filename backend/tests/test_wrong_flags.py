@@ -188,3 +188,87 @@ async def test_the_report_counts_per_week_and_says_nothing_else(client, auth_hea
     report = wrong_flags_report.render(counts)
     assert "| 2 |" in report
     assert "secret" not in report and "coach text" not in report
+
+
+# Thumbs up and down (owner, 2026-12-04): "this is wrong" under every reply
+# implied that something was. A thumbs up is kept beside the flags and counted
+# as none.
+
+
+@pytest.mark.asyncio
+async def test_a_thumbs_up_is_kept_as_good_and_a_flag_without_verdict_as_wrong(
+    client, auth_headers, admin_enabled
+):
+    await client.post("/api/v1/users/me/wrong-flags", headers=auth_headers, json=FLAG)
+    resp = await client.post(
+        "/api/v1/users/me/wrong-flags",
+        headers=auth_headers,
+        json={**FLAG, "verdict": "good"},
+    )
+
+    assert resp.status_code == 201
+    async with TestSessionLocal() as session:
+        verdicts = sorted(
+            flag.verdict for flag in (await session.scalars(select(models.WrongFlag)))
+        )
+    assert verdicts == ["good", "wrong"]
+    listed = (
+        await client.get(
+            "/api/v1/admin/wrong-flags", headers=await _admin_headers(client)
+        )
+    ).json()["flags"]
+    assert sorted(f["verdict"] for f in listed) == ["good", "wrong"]
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_verdict_is_refused(client, auth_headers):
+    resp = await client.post(
+        "/api/v1/users/me/wrong-flags",
+        headers=auth_headers,
+        json={**FLAG, "verdict": "meh"},
+    )
+    assert resp.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_the_weekly_report_counts_no_thumbs_up(client, auth_headers):
+    me = (await client.get("/api/v1/users/me", headers=auth_headers)).json()
+    now = datetime(2026, 10, 14, 12, tzinfo=timezone.utc)
+    async with TestSessionLocal() as session:
+        for verdict in ("wrong", "good", "good"):
+            session.add(
+                models.WrongFlag(
+                    user_id=me["id"],
+                    target="reply",
+                    verdict=verdict,
+                    ref="r",
+                    excerpt="coach text",
+                    git_sha="abc",
+                    created_at=now - timedelta(days=1),
+                )
+            )
+        await session.commit()
+        counts = await crud.wrong_flag_weekly_counts(session, 1, now=now)
+
+    assert [count for _, count in counts] == [1]
+
+
+@pytest.mark.asyncio
+async def test_thumbs_up_count_toward_the_day_s_ceiling(
+    client, auth_headers, monkeypatch
+):
+    # Both verdicts share the limit: it guards against a flood, whatever it says.
+    monkeypatch.setattr(chat, "WRONG_FLAGS_PER_DAY", 2)
+    for _ in range(2):
+        ok = await client.post(
+            "/api/v1/users/me/wrong-flags",
+            headers=auth_headers,
+            json={**FLAG, "verdict": "good"},
+        )
+        assert ok.status_code == 201
+
+    resp = await client.post(
+        "/api/v1/users/me/wrong-flags", headers=auth_headers, json=FLAG
+    )
+
+    assert resp.status_code == 429

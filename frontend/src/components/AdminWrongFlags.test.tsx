@@ -139,3 +139,20 @@ describe('AdminWrongFlags — handled (ai-trainer-ops#96)', () => {
     expect(await screen.findByText('Could not save that.')).toBeInTheDocument()
   })
 })
+
+describe('AdminWrongFlags — thumbs up (owner, 2026-12-04)', () => {
+  it('marks a thumbs up, and leaves a thumbs down as the plain flag it was', async () => {
+    const row = { createdAt: '2026-10-14T10:00:00Z', email: 'tester@example.com', target: 'reply', note: null, gitSha: 'abc1234def' }
+    mockApiFetch.mockResolvedValue({
+      flags: [
+        { ...row, id: 'up', verdict: 'good', ref: 'msg-1', excerpt: 'Liked reply' },
+        { ...row, id: 'down', verdict: 'wrong', ref: 'msg-2', excerpt: 'Flagged reply' },
+      ],
+    })
+    render(<AdminWrongFlags token="admin" />)
+
+    const liked = (await screen.findByText('Liked reply')).closest('li')!
+    expect(liked).toHaveTextContent('thumbs up')
+    expect(screen.getByText('Flagged reply').closest('li')).not.toHaveTextContent('thumbs up')
+  })
+})

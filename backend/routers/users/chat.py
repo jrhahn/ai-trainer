@@ -81,7 +81,8 @@ async def flag_wrong(
     db: AsyncSession = Depends(get_db, scope="function"),
     current_user: models.User = Depends(auth.get_current_user),
 ) -> dict:
-    """ "This is wrong" on a coach reply or a planned day (ai-trainer-ops#94)."""
+    """Thumbs down ("this is wrong", ai-trainer-ops#94) or up on a coach reply or a
+    planned day. Both count toward the day's limit."""
     since = datetime.now(timezone.utc) - timedelta(days=1)
     if (
         await crud.count_wrong_flags_since(db, current_user.id, since)
@@ -95,6 +96,7 @@ async def flag_wrong(
         db,
         current_user.id,
         target=body.target,
+        verdict=body.verdict,
         ref=body.ref,
         excerpt=body.excerpt,
         note=body.note,

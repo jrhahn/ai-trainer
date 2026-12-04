@@ -81,7 +81,7 @@ Der Schlüssel ist wie ein Passwort für deine Trainingsdaten. Gib ihn nur in de
 - **Etwas ändern.** Ändere Trainingstage, Stunden oder dein Rennen in den Einstellungen oder sag es deinem Coach im Chat. Der Plan wird dann gleich neu gebaut. Solange das läuft, steht es oben auf der Startseite. Sind die Neubauten für heute aufgebraucht, übernimmt der Plan deine Änderung in der Nacht.
 - **Dem Coach antworten.** Hat dein Coach eine Frage, steht sie farbig hinterlegt am Ende des Chats. Tipp eine Antwort an oder schreib sie. Eine Fahrt, zu der er etwas wissen muss, ist genauso hinterlegt, mit der Frage darauf.
 - **Wie waren die Beine?** Unter jeder Fahrt kannst du bei **Beine** antippen, wie frisch oder schwer sie sich angefühlt haben. Das ist die schnellste Rückmeldung, die du geben kannst.
-- **Etwas stimmt nicht.** Unter einer Antwort des Coaches oder bei einer Einheit kannst du **Das stimmt nicht** antippen und kurz schreiben, was falsch ist. Das liest der Betreiber. Damit dein Coach es ändert, tipp danach auf **Auch deinem Coach sagen**: Deine Notiz geht dann auch an ihn.
+- **Bewerten.** Unter einer Antwort des Coaches oder bei einer Einheit tippst du den Daumen hoch, wenn es passt. Stimmt etwas nicht, tipp den Daumen runter und schreib kurz, was. Das liest der Betreiber. Damit dein Coach es ändert, tipp danach auf **Auch deinem Coach sagen**: Deine Notiz geht dann auch an ihn.
 
 ---
 

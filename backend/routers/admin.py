@@ -390,6 +390,7 @@ async def admin_wrong_flags(
                 created_at=flag.created_at,
                 email=email,
                 target=flag.target,
+                verdict=flag.verdict,
                 ref=flag.ref,
                 excerpt=flag.excerpt,
                 note=flag.note,

@@ -17,7 +17,7 @@ describe('WrongFlag (ai-trainer-ops#94)', () => {
     mockFlagWrong.mockResolvedValue(undefined)
     render(<WrongFlag target="reply" flagRef="2026-10-14T10:00:00Z" excerpt={'x'.repeat(5000)} />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'This is wrong' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Something is off' }))
     await userEvent.type(screen.getByRole('textbox', { name: 'What is wrong? (optional)' }), '  The race is Sunday.  ')
     await userEvent.click(screen.getByRole('button', { name: 'Send' }))
 
@@ -35,7 +35,7 @@ describe('WrongFlag (ai-trainer-ops#94)', () => {
     mockFlagWrong.mockResolvedValue(undefined)
     render(<WrongFlag target="day" flagRef="2026-10-15#0" excerpt="Long ride" />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'This is wrong' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Something is off' }))
     await userEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     expect(mockFlagWrong).toHaveBeenCalledWith('tok', expect.objectContaining({ note: undefined }))
@@ -48,7 +48,7 @@ describe('WrongFlag (ai-trainer-ops#94)', () => {
     mockFlagWrong.mockRejectedValue(new Error('Could not reach the server. Check your connection and try again.'))
     render(<WrongFlag target="day" flagRef="2026-10-15#0" excerpt="Long ride" />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'This is wrong' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Something is off' }))
     await userEvent.type(screen.getByRole('textbox'), 'Too long')
     await userEvent.click(screen.getByRole('button', { name: 'Send' }))
 
@@ -56,13 +56,14 @@ describe('WrongFlag (ai-trainer-ops#94)', () => {
     expect(screen.getByRole('textbox')).toHaveValue('Too long')
   })
 
-  it('goes back to one quiet link on cancel', async () => {
+  it('goes back to the two quiet thumbs on cancel', async () => {
     render(<WrongFlag target="day" flagRef="2026-10-15#0" excerpt="Long ride" />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'This is wrong' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Something is off' }))
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'This session fits' })).toBeInTheDocument()
     expect(mockFlagWrong).not.toHaveBeenCalled()
   })
 
@@ -83,7 +84,7 @@ describe('WrongFlag: telling the coach too (ai-trainer-ops#338 F10)', () => {
   it('gives a flagged day with a note to the coach, who can change the plan', async () => {
     render(<WrongFlag target="day" flagRef="2026-10-15#0" excerpt={'Long ride\n3 h\nSteady.'} />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'This is wrong' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Something is off' }))
     await userEvent.type(screen.getByRole('textbox'), 'I am away that day.')
     await userEvent.click(screen.getByRole('button', { name: 'Send' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Tell your coach too' }))
@@ -95,7 +96,7 @@ describe('WrongFlag: telling the coach too (ai-trainer-ops#338 F10)', () => {
   it('quotes the start of a flagged reply', async () => {
     render(<WrongFlag target="reply" flagRef="2026-10-14T10:00:00Z" excerpt={`Ride long on Sunday ${'and more '.repeat(20)}`} />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'This is wrong' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Something is off' }))
     await userEvent.type(screen.getByRole('textbox'), 'The race is Saturday.')
     await userEvent.click(screen.getByRole('button', { name: 'Send' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Tell your coach too' }))
@@ -108,11 +109,43 @@ describe('WrongFlag: telling the coach too (ai-trainer-ops#338 F10)', () => {
   it('offers nothing to tell without a note', async () => {
     render(<WrongFlag target="day" flagRef="2026-10-15#0" excerpt="Long ride" />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'This is wrong' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Something is off' }))
     await userEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     await screen.findByRole('status')
     expect(screen.queryByRole('button', { name: 'Tell your coach too' })).not.toBeInTheDocument()
     expect(useAppStore.getState().pendingCoachMessage).toBeNull()
+  })
+
+  // Owner, 2026-12-04: "This is wrong" under every reply implied that something
+  // was. Two quiet thumbs instead, and the up is kept too.
+  it('keeps a thumbs up as good with one tap, and shows it taken', async () => {
+    mockFlagWrong.mockResolvedValue(undefined)
+    render(<WrongFlag target="reply" flagRef="2026-10-14T10:00:00Z" excerpt="Ride easy." />)
+
+    expect(screen.queryByText('This is wrong')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Good answer' }))
+
+    expect(mockFlagWrong).toHaveBeenCalledWith('tok', {
+      target: 'reply',
+      verdict: 'good',
+      ref: '2026-10-14T10:00:00Z',
+      excerpt: 'Ride easy.',
+    })
+    const up = screen.getByRole('button', { name: 'Good answer' })
+    expect(up).toHaveAttribute('aria-pressed', 'true')
+    expect(up).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Something is off' })).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Thanks')
+  })
+
+  it('takes the thumbs up back and says why when it could not be sent', async () => {
+    mockFlagWrong.mockRejectedValue(new Error('Could not reach the server. Check your connection and try again.'))
+    render(<WrongFlag target="day" flagRef="2026-10-15#0" excerpt="Long ride" />)
+
+    await userEvent.click(screen.getByRole('button', { name: 'This session fits' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server.')
+    expect(screen.getByRole('button', { name: 'This session fits' })).toHaveAttribute('aria-pressed', 'false')
   })
 })

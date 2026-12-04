@@ -187,10 +187,17 @@ def _reply(user_id: str, content: str, created: datetime, role: str = "assistant
     )
 
 
-def _flag(user_id: str, target: str, created: datetime, handled: bool = False):
+def _flag(
+    user_id: str,
+    target: str,
+    created: datetime,
+    handled: bool = False,
+    verdict: str = "wrong",
+):
     return models.WrongFlag(
         user_id=user_id,
         target=target,
+        verdict=verdict,
         ref="r",
         excerpt="secret excerpt",
         note="secret note",
@@ -253,6 +260,9 @@ async def _seed_wave() -> None:
                 _flag(fast.id, "day", later, handled=True),
                 _flag(slow.id, "reply", later),
                 _flag(early.id, "day", later),
+                # A thumbs up is no flag: not counted, and nothing to answer.
+                _flag(slow.id, "reply", later, verdict="good"),
+                _flag(early.id, "day", later, verdict="good"),
             ]
         )
         await session.commit()
