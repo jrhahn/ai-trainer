@@ -278,11 +278,10 @@ def flagged_reply(flag, messages) -> str | None:
 def _flag(flag, messages) -> dict:
     # What was flagged, not what the flag says: the excerpt and the note never
     # leave the server (models.WrongFlag, ai-trainer-ops#94).
-    # A thumbs up is an event too: the judge sees what the athlete liked.
     return _event(
         flag.id,
         _utc(flag.created_at),
-        "good_flag" if flag.verdict == "good" else "wrong_flag",
+        "wrong_flag",
         target=flag.target,
         ref=flag.ref,
         message_id=flagged_reply(flag, messages) if flag.target == "reply" else None,
@@ -540,6 +539,9 @@ async def _digest(
         models.WrongFlag,
         models.WrongFlag.created_at >= begin,
         models.WrongFlag.created_at < end,
+        # Thumbs down only. The review keeps the athlete's flags from the judge
+        # by this one kind, so a thumbs up must not reach the digest as another.
+        models.WrongFlag.verdict == "wrong",
         order_by=(models.WrongFlag.created_at,),
     )
     races = await rows(

@@ -163,6 +163,19 @@ async def _seed(db) -> dict[str, str]:
                 created_at=_utc(2026, 10, 14, hour, 0),
             )
         )
+    # A thumbs up (2026-12-04) is no flag, and the review keeps flags from the
+    # judge by their one kind: it stays out of the digest.
+    db.add(
+        models.WrongFlag(
+            user_id=owner.id,
+            target="reply",
+            verdict="good",
+            ref="2026-10-14T08:00:05.123Z",
+            excerpt="Thursday is now a rest day.",
+            git_sha="abc",
+            created_at=_utc(2026, 10, 14, 12, 0),
+        )
+    )
     # 00:30 on the Monday after, in Berlin: outside.
     message("user", "Monday after the window", _utc(2026, 10, 18, 22, 30))
 
@@ -589,23 +602,3 @@ def test_flags_that_would_be_ignored_are_refused(monkeypatch, capsys):
     assert "typo@example.com" not in capsys.readouterr().err
     with pytest.raises(SystemExit):
         cwd.main(["--user-email", "a@b.c", "--exclude-email", "o@b.c"])
-
-
-def test_a_thumbs_up_is_its_own_event_kind():
-    # Owner, 2026-12-04: the athlete rates a reply up or down; the judge sees both.
-    from scripts import coach_week_digest
-
-    def flag(verdict: str):
-        return models.WrongFlag(
-            id=f"f-{verdict}",
-            user_id="u",
-            target="day",
-            verdict=verdict,
-            ref="2026-10-16#0",
-            excerpt="x",
-            git_sha="abc",
-            created_at=_utc(2026, 10, 14, 9, 0),
-        )
-
-    assert coach_week_digest._flag(flag("good"), [])["kind"] == "good_flag"
-    assert coach_week_digest._flag(flag("wrong"), [])["kind"] == "wrong_flag"

@@ -251,3 +251,24 @@ async def test_the_weekly_report_counts_no_thumbs_up(client, auth_headers):
         counts = await crud.wrong_flag_weekly_counts(session, 1, now=now)
 
     assert [count for _, count in counts] == [1]
+
+
+@pytest.mark.asyncio
+async def test_thumbs_up_count_toward_the_day_s_ceiling(
+    client, auth_headers, monkeypatch
+):
+    # Both verdicts share the limit: it guards against a flood, whatever it says.
+    monkeypatch.setattr(chat, "WRONG_FLAGS_PER_DAY", 2)
+    for _ in range(2):
+        ok = await client.post(
+            "/api/v1/users/me/wrong-flags",
+            headers=auth_headers,
+            json={**FLAG, "verdict": "good"},
+        )
+        assert ok.status_code == 201
+
+    resp = await client.post(
+        "/api/v1/users/me/wrong-flags", headers=auth_headers, json=FLAG
+    )
+
+    assert resp.status_code == 429
