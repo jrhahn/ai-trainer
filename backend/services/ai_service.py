@@ -25,7 +25,7 @@ from . import metrics, output_audit, plan_priors, token_accounting
 from domain import untrusted_text
 from . import coach_memory as coach_memory_notes
 from .athlete_language import athlete_language, in_other_language
-from . import heart_rate_caution, reply_notes
+from . import heart_rate_caution, reply_notes, rest_days
 from .reply_notes import ReplyNote
 from domain.activity_identity import activity_sport_type, power_model_applies
 from .plan_priors import PriorDeparture
@@ -1155,6 +1155,30 @@ async def _generate_plan_days(
     )
 
 
+# How far back the plan writer looks for a session that was not done. Every past
+# day used to go in, with the note to reschedule them: on 2026-11-26, the night
+# before the athlete came home from a trip, the writer had October's days off for
+# a sore throat before a Tuesday flight, and turned the next four days into rest
+# days "for the cold symptoms and the flight on Tuesday" (the weekly coach review
+# of 2026-11-30). A missed session is worth moving for about a week.
+WRITER_PAST_DAYS = 7
+
+
+def _writer_reads(day: dict, today: datetime.date) -> bool:
+    """Whether the plan writer is shown ``day``: from today on, or a session of
+    the last :data:`WRITER_PAST_DAYS` days. A past day off is nothing to make up,
+    and a day without a readable date is shown as before."""
+    try:
+        day_date = datetime.date.fromisoformat(str(day.get("date") or ""))
+    except ValueError:
+        return True
+    if day_date >= today:
+        return True
+    if (today - day_date).days > WRITER_PAST_DAYS:
+        return False
+    return not rest_days.is_rest(day)
+
+
 async def adapt_training_plan(
     plan: list[dict],
     recent_feedback: list[dict],
@@ -1188,7 +1212,7 @@ async def adapt_training_plan(
     incomplete_days = [
         _slim_plan_entry(day, today_date=today_date)
         for day in plan
-        if not day.get("completed")
+        if not day.get("completed") and _writer_reads(day, today_date)
     ]
     # Always use the user-entered FTP for training load computation.
     ftp = float(profile.get("currentFTP") or 0)
