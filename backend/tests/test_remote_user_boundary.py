@@ -217,17 +217,21 @@ def test_leading_whitespace_in_a_value_is_eaten_before_the_app_sees_it(wire) -> 
     assert ("remote-email", ATHLETE) in arrived
 
 
-def test_trailing_whitespace_in_a_value_survives_to_the_app(wire) -> None:
-    """Measured, and the asymmetry with leading whitespace is the point.
+def test_trailing_whitespace_in_a_value_is_stripped_before_the_app_sees_it(
+    wire,
+) -> None:
+    """Measured: since uvicorn 0.55 both ends are stripped.
 
-    httptools strips the optional whitespace after the colon and keeps what
-    follows the value, so the app is handed ``"athlete@example.com   "``. Which
-    makes it the app's problem whether that is a different athlete — see
-    :func:`test_whitespace_around_an_address_is_not_a_second_athlete`.
+    llhttp keeps the whitespace after a value; uvicorn 0.54 and earlier passed
+    ``"athlete@example.com   "`` through, uvicorn 0.55 strips it as RFC 9110
+    section 5.5 says. The app does not rely on this: another server, or a
+    proxy that rewrites the header, could still hand it a padded value, and
+    :func:`test_whitespace_around_an_address_is_not_a_second_athlete` keeps
+    that harmless.
     """
     status, arrived = wire.send(b"Remote-Email: " + ATHLETE.encode() + b"   \r\n")
     assert status == "HTTP/1.1 200 OK"
-    assert ("remote-email", ATHLETE + "   ") in arrived
+    assert ("remote-email", ATHLETE) in arrived
 
 
 @pytest.mark.parametrize(
@@ -540,9 +544,10 @@ async def test_remote_user_alone_does_not_authenticate(
 async def test_whitespace_around_an_address_is_not_a_second_athlete(
     client, athlete, authelia_mode
 ) -> None:
-    """The follow-through from layer 1's asymmetry.
+    """The app's own guard against a padded address.
 
-    Trailing whitespace reaches the app intact, and the raw lookup used to miss
+    uvicorn before 0.55 handed trailing whitespace to the app intact (and
+    another server may still), and the raw lookup used to miss
     the existing row and create ``"athlete@example.com   "`` as a new account —
     a second athlete with the same address and none of their data. ``EmailStr``
     normalises it away, so both spellings resolve to the one account.
