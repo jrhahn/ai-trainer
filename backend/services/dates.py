@@ -104,6 +104,26 @@ def app_today_stamp(
     return f"[{_date_label(today)} · {today.isoformat()} · {tz_label}]"
 
 
+def local_date(moment: datetime, timezone_name: str | None = None) -> date:
+    """The athlete's calendar day at ``moment``; a naive time is UTC."""
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone(app_timezone(timezone_name)).date()
+
+
+def written_on_stamp(day: date) -> str:
+    """The day an earlier chat message was written, for the history the coach
+    reads. Without it an athlete's "heute Krafttraining, morgen frei" from the
+    day before read as today's (the owner's chat, 2026-12-03).
+
+    Example: ``[Written on Wednesday, December 2, 2026 (2026-12-02); its
+    "today" is that day]``
+    """
+    return (
+        f'[Written on {_date_label(day)} ({day.isoformat()}); its "today" is that day]'
+    )
+
+
 def plan_day_date_labels(raw_date: object, today: date | None = None) -> dict:
     """Return weekday/dateLabel/relativeDay annotations for a plan day's ISO date.
 

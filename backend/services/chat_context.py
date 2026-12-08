@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,7 +28,7 @@ from services import rider_identity
 from services import workout_curiosity
 from services.ai_service import MAX_CONVERSATION_HISTORY
 from services.athlete_language import athlete_language
-from services.dates import app_today, app_today_iso
+from services.dates import app_today, app_today_iso, local_date, written_on_stamp
 from services.prompts import ride_metrics_context_section
 from services.ride_matching import done_minutes_by_session
 from services.weather_service import training_weather_context_for_user
@@ -260,10 +261,14 @@ async def build_coach_context(
 
 @dataclass
 class Conversation:
-    """The turn's history, and the language the reply is written in."""
+    """The turn's history, and the language the reply is written in.
+
+    ``model_history`` is the history as the model reads it: the athlete's
+    messages from an earlier day carry the day they were written."""
 
     history: list[dict]
     reply_language: str
+    model_history: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -296,7 +301,13 @@ class PromptSections:
 
 
 async def load_conversation(
-    db: AsyncSession, user_id: str, message: str, *, fallback_language: str
+    db: AsyncSession,
+    user_id: str,
+    message: str,
+    *,
+    fallback_language: str,
+    timezone_name: str | None = None,
+    now: datetime | None = None,
 ) -> Conversation:
     """The newest messages and the reply's language, as ask_trainer read them
     (ai-trainer-ops#247). ``fallback_language`` is the app's interface language,
@@ -305,10 +316,24 @@ async def load_conversation(
     chat_messages = await crud.get_chat_messages(
         db, user_id, limit=CHAT_CONTEXT_MESSAGES
     )
+    recent = chat_messages[-MAX_CONVERSATION_HISTORY:]
     conversation_history = [
-        {"role": msg.role, "content": msg.content}
-        for msg in chat_messages[-MAX_CONVERSATION_HISTORY:]
+        {"role": msg.role, "content": msg.content} for msg in recent
     ]
+    # Only the current message carried a date. On 2026-12-03 the coach read the
+    # athlete's "heute Krafttraining, morgen frei" of 12-02 as that day's and
+    # asked about a strength session done the day before (the coach review of
+    # 2026-12-07). The athlete's own words only: a stamp in the coach's past
+    # replies invites it to write one in the next.
+    today = app_today(now, timezone_name)
+    model_history = []
+    for msg in recent:
+        content = msg.content
+        if msg.role == "user" and msg.created_at is not None:
+            written = local_date(msg.created_at, timezone_name)
+            if written < today:
+                content = f"{written_on_stamp(written)}\n{content}"
+        model_history.append({"role": msg.role, "content": content})
     # The reply's language, decided once: the coach is told it and the app's
     # own notes are written in it. Until #262 the router read the last five of
     # the athlete's messages and the service the last ten.
@@ -319,7 +344,11 @@ async def load_conversation(
         )
         or fallback_language
     )
-    return Conversation(history=conversation_history, reply_language=reply_language)
+    return Conversation(
+        history=conversation_history,
+        reply_language=reply_language,
+        model_history=model_history,
+    )
 
 
 async def build_prompt_sections(
