@@ -1148,6 +1148,7 @@ async def ask_trainer(
         current_user.id,
         body.question,
         fallback_language=interface_language(request),
+        timezone_name=timezone_name,
     )
     notes_in_german = conversation.reply_language == "German"
 
@@ -1173,7 +1174,7 @@ async def ask_trainer(
                 plan,
                 profile,
                 provider=resolve_user_provider(current_user),
-                conversation_history=conversation.history,
+                conversation_history=conversation.model_history,
                 context_workout=body.context_workout,
                 science_context=science_context,
                 training_status_badge=_training_status_badge(current_user),
