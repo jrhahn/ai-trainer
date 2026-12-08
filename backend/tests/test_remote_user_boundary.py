@@ -85,8 +85,8 @@ INTRUDER = "intruder@example.com"
 # being measured is header parsing, and booting the real app would add a database
 # and a scheduler to a question neither one takes part in.
 #
-# The parser is httptools: ``uvicorn[standard]==0.54.0`` is a pinned dependency
-# and uvicorn's ``auto`` http setting prefers it whenever it imports. Worth
+# The parser is httptools: ``uvicorn[standard]`` is a pinned dependency and
+# uvicorn's ``auto`` http setting prefers it whenever it imports. Worth
 # knowing because the measurements below are of that parser — h11 is stricter in
 # places, so dropping the extra would change answers here rather than silently
 # agree with them.
@@ -222,9 +222,9 @@ def test_trailing_whitespace_in_a_value_is_stripped_before_the_app_sees_it(
 ) -> None:
     """Measured: since uvicorn 0.55 both ends are stripped.
 
-    llhttp keeps the whitespace after a value; uvicorn 0.54 and earlier passed
-    ``"athlete@example.com   "`` through, uvicorn 0.55 strips it as RFC 9110
-    section 5.5 says. The app does not rely on this: another server, or a
+    httptools (llhttp) keeps the whitespace after a value, and uvicorn 0.54 and
+    earlier passed ``"athlete@example.com   "`` through. uvicorn 0.55 strips it
+    itself, as RFC 9110 section 5.5 says; the parser did not change. The app does not rely on this: another server, or a
     proxy that rewrites the header, could still hand it a padded value, and
     :func:`test_whitespace_around_an_address_is_not_a_second_athlete` keeps
     that harmless.
@@ -546,8 +546,8 @@ async def test_whitespace_around_an_address_is_not_a_second_athlete(
 ) -> None:
     """The app's own guard against a padded address.
 
-    uvicorn before 0.55 handed trailing whitespace to the app intact (and
-    another server may still), and the raw lookup used to miss
+    uvicorn before 0.55 handed trailing whitespace to the app intact, and
+    another server or proxy still may. The raw lookup used to miss
     the existing row and create ``"athlete@example.com   "`` as a new account —
     a second athlete with the same address and none of their data. ``EmailStr``
     normalises it away, so both spellings resolve to the one account.
