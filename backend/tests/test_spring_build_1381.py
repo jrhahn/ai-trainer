@@ -57,3 +57,20 @@ def test_the_season_plan_runs_from_winter_base_into_spring_build():
     build = [week for week in weeks if week.phase == tp.BUILD]
     assert build[0].focus == "threshold and sweet spot"
     assert all(week.hard_sessions == (2, 2) or week.recovery for week in build)
+
+
+def test_a_race_beyond_the_window_keeps_the_spring_focus():
+    far_race = date(2028, 3, 1)  # 294 days: beyond RACE_HORIZON_DAYS
+    phase = tp.training_phase(date(2027, 5, 12), [far_race], [])
+    assert (phase.phase, phase.next_race) == (tp.BUILD, far_race)
+    weeks = season_plan.season_weeks(date(2027, 5, 10), [far_race], [], weekly_hours=8)
+    assert weeks[0].focus == "VO2max and short, hard efforts, with threshold held"
+
+
+def test_the_season_plan_adds_vo2max_in_may():
+    weeks = season_plan.season_weeks(date(2027, 3, 1), [], [], weekly_hours=8)
+    may = [week for week in weeks if week.start.month == 5 and week.phase == tp.BUILD]
+    assert may and all(
+        week.focus == "VO2max and short, hard efforts, with threshold held"
+        for week in may
+    )
