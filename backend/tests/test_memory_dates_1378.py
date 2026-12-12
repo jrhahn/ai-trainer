@@ -22,5 +22,5 @@ def test_the_writer_defaults_to_the_real_today():
 def test_the_writer_dates_lines_and_never_writes_recent():
     system = update_memory_system()
     assert "(as of YYYY-MM)" in system
-    assert "never 'recent'." in system
+    assert "never 'recent'; kept lines keep theirs." in system
     assert "5 latest FTP estimates, each dated" in system

@@ -3713,11 +3713,12 @@ def update_memory_system() -> str:
         "the athlete confirms the pattern, it repeats across exchanges, or it creates an actionable risk for recovery, intensity, or rest decisions. "
         "When storing psychological tendencies, phrase them cautiously with evidence strength, e.g. 'may need reassurance after rest days' rather than overconfident diagnoses. "
         "End each new or changed line on FTP, events, goals or injuries with (as of YYYY-MM), "
-        "never 'recent'. "
+        "never 'recent'; kept lines keep theirs. "
         "Write each category name exactly as listed above, in English, as the heading of its section, "
         "whatever language the notes are in. Keep every category the existing notes have. "
         "Never record a training break, a return or a comeback the athlete did not mention: few or no "
-        "rides on record is no break, only a new account (ai-trainer-ops#186). "
+        # ai-trainer-ops#186; the tracker number is no use to the model.
+        "rides on record is no break, only a new account. "
         "Return ONLY the updated notes as plain text. If nothing new and important was mentioned, return only the single word UNCHANGED."
     )
 
