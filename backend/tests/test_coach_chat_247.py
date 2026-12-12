@@ -410,7 +410,9 @@ async def test_the_coachs_reasons_are_stored_with_the_reply(db, user):
     )
     await _apply(db, user, {"response": "Fine."}, _captured([]))
 
-    replies = [m for m in await crud.get_chat_messages(db, user.id) if m.role == "assistant"]
+    replies = [
+        m for m in await crud.get_chat_messages(db, user.id) if m.role == "assistant"
+    ]
     assert [m.rationale_json for m in replies] == [
         {
             "physiology_rationale": "fatigue is high",
