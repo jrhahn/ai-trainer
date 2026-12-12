@@ -3688,6 +3688,30 @@ def ask_trainer_system(*args, **kwargs) -> str:
 # ---------------------------------------------------------------------------
 
 
+def coach_notes_section(marked_notes: str, today: str, *, can_ask: bool = True) -> str:
+    """The coach's notes, framed as earlier hypotheses rather than facts (#1379).
+
+    Read as "remember these", a six-month-old "recent" FTP and a race already
+    ridden steered the coach as if they were current. ``today`` is the
+    athlete's date, so the age of a dated line can be read off.
+    """
+    if not marked_notes:
+        return ""
+    check = (
+        "do not build advice on it silently: say briefly that it may be out of date and ask the "
+        "athlete once whether it still holds."
+        if can_ask
+        else "do not build on it."
+    )
+    return (
+        f"Coach notes from earlier conversations (today is {today}). They can be out of date: "
+        "read each line as a hypothesis, not a fact. The athlete profile, the race calendar and the "
+        "recorded rides win over a note. A line dated more than about 8 weeks ago, an undated line "
+        "about FTP, events or goals, or a line that contradicts current data (an event whose date "
+        f"has passed, an FTP the rides no longer support): {check}\n{marked_notes}"
+    )
+
+
 def update_memory_system() -> str:
     return (
         f"{TASK_PERSONA} Maintain concise, structured notes about an athlete.\n"
@@ -6000,7 +6024,7 @@ def next_ride_recommendation_user(
     )
     if marked_memory:
         athlete_context_parts.append(
-            f"Coach notes about this athlete:\n{marked_memory}"
+            coach_notes_section(marked_memory, today, can_ask=False)
         )
 
     # Current training load
