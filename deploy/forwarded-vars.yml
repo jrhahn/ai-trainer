@@ -627,8 +627,9 @@ workflow_only:
     from: variable
     mode: required
     why: >-
-      The Ansible inventory host and the ssh-keyscan target. Was also forwarded
-      as a `server_ip` extra-var until this manifest made it obvious that
+      The Ansible inventory host, and the address the pinned host key is
+      trusted for (ai-trainer-ops#356). Was also forwarded as a `server_ip`
+      extra-var until this manifest made it obvious that
       nothing in deploy/ has read it since #682 removed the bare-IP CORS origin.
 
 # Variables app.env.j2 reads that are deliberately NOT tunable per deployment.
