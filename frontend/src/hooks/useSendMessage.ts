@@ -137,9 +137,6 @@ export function useSendMessage(contextWorkout: TrainingDay | undefined) {
         timestamp: new Date().toISOString(),
         planUpdateCount: planUpdateCount > 0 ? planUpdateCount : undefined,
         sources: result.sources?.length ? result.sources : undefined,
-        physiologyRationale: result.physiologyRationale || undefined,
-        contextRationale: result.contextRationale || undefined,
-        objectiveRationale: result.objectiveRationale || undefined,
         capturedGoals: result.capturedGoals?.length ? result.capturedGoals : undefined,
         capturedStates: result.capturedStates?.length ? result.capturedStates : undefined,
         capturedConstraints: result.capturedConstraints?.length

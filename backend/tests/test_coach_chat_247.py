@@ -392,3 +392,29 @@ async def test_the_false_lift_note_is_in_english_for_an_english_reader(db, user)
 
     [note] = [n for n in outcome.notes if n["kind"] == reply_notes.AVAILABILITY_CLAIM]
     assert "still blocked" in note["text"]
+
+
+@pytest.mark.asyncio
+async def test_the_coachs_reasons_are_stored_with_the_reply(db, user):
+    """Kept for evaluation, not shown (ai-trainer-ops#354)."""
+    await _apply(
+        db,
+        user,
+        {
+            "response": "Ride easy today.",
+            "physiology_rationale": "fatigue is high",
+            "context_rationale": None,
+            "objective_rationale": "fresh legs for Saturday",
+        },
+        _captured([]),
+    )
+    await _apply(db, user, {"response": "Fine."}, _captured([]))
+
+    replies = [m for m in await crud.get_chat_messages(db, user.id) if m.role == "assistant"]
+    assert [m.rationale_json for m in replies] == [
+        {
+            "physiology_rationale": "fatigue is high",
+            "objective_rationale": "fresh legs for Saturday",
+        },
+        None,
+    ]

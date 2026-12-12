@@ -418,11 +418,6 @@ export async function rateCompletedWorkout(
   }
 }
 
-export type ReasoningSource =
-  | 'personal_observation'
-  | 'scientific_evidence'
-  | 'coach_inference'
-
 export async function refreshLoginSummary(authToken: string): Promise<string> {
   const raw = await apiFetch<{ loginSummary: string }>('/ai/refresh-login-summary', {
     token: authToken,
