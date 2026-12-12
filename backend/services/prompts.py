@@ -3702,7 +3702,7 @@ def update_memory_system() -> str:
         "Capture overtraining vs undertraining bias, nervousness or anxiety after multiple rest days, FOMO around missed rides or group sessions, "
         "overanalysis, reassurance seeking, needing permission to rest, tendency to do too much when feeling fresh, or psychological benefit from "
         "specific activities such as MTB or easy/social rides.\n"
-        "- FTP & target context: record up to the 5 most recent FTP estimates with approximate dates; drop the oldest when adding a new one. Note current power/HR targets.\n"
+        "- FTP & target context: record up to the 5 most recent FTP estimates, each with the month it was stated; drop the oldest when adding a new one. Note current power/HR targets.\n"
         "- Race & event priorities: upcoming events, goal races, priority A/B/C designations, target dates.\n"
         "- Goals & motivations: overall training goals, personal motivations, rider strengths and weaknesses.\n"
         "Only update a category when new, durable information is present. "
@@ -3712,6 +3712,8 @@ def update_memory_system() -> str:
         "Do not store one-off transient moods, nerves, worries, low motivation, or excitement as permanent psychological traits unless "
         "the athlete confirms the pattern, it repeats across exchanges, or it creates an actionable risk for recovery, intensity, or rest decisions. "
         "When storing psychological tendencies, phrase them cautiously with evidence strength, e.g. 'may need reassurance after rest days' rather than overconfident diagnoses. "
+        "End each new or changed line that can go stale (FTP, targets, events, goals, injuries) with (as of YYYY-MM), "
+        "today's month. Never write 'recent' or 'current' instead of a date. Keep the date of a line you do not change. "
         "Write each category name exactly as listed above, in English, as the heading of its section, "
         "whatever language the notes are in. Keep every category the existing notes have. "
         "Never record a training break, a return or a comeback the athlete did not mention: few or no "
@@ -3725,14 +3727,21 @@ def update_memory_user(
     user_message: str,
     coach_response: str,
     reply_language: str | None = None,
+    today: date | None = None,
 ) -> str:
-    """The exchange to note, and the athlete's language when it is known.
+    """The exchange to note, today's date, and the athlete's language when it
+    is known.
+
+    Without the date the writer filed an FTP as "recent estimate" and it still
+    read as recent half a year later (#1378).
 
     The athlete reads the notes in the app. Told nothing about the language, the
     writer filed a German exchange in English 14 times out of 16, and kept
     English notes English when the athlete wrote German (ai-trainer-ops#258).
     """
+    today = today or date.today()
     return (
+        f"Today is {today.isoformat()}.\n\n"
         f"Existing notes:\n{current_memory or '(none)'}\n\n"
         f"Latest exchange:\nAthlete: {user_message}\nCoach: {coach_response}\n\n"
         "Update the notes with any new important information. If the coach asked a targeted follow-up or recommendation clarification question and the athlete answered it, treat the answer as potentially important coaching context."
