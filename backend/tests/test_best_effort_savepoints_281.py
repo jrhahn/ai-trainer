@@ -11,6 +11,7 @@ those steps now runs in a savepoint of its own.
 from __future__ import annotations
 
 import pytest
+import sqlalchemy.exc
 
 import crud
 import models
@@ -161,7 +162,7 @@ async def test_a_failing_reclassify_backfill_leaves_the_sync_session_usable(
 
     async with TestSessionLocal() as db:
         user = await crud.get_user_by_id(db, user_id)
-        with pytest.raises(Exception):
+        with pytest.raises(sqlalchemy.exc.IntegrityError):
             await activity_sync._reclassify_unknown_intervals_rides(db, user)
         # The rest of the tick goes on in the same session.
         await crud.upsert_rider_assessment(db, user_id, estimated_ftp=251)

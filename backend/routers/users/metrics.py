@@ -230,7 +230,9 @@ async def recalculate_metrics(
             request_id,
             exc,
         )
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
     return schemas.RecalculateMetricsResponse(updated=updated, ftp_used=ftp_used)
 
 

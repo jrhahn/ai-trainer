@@ -1,6 +1,6 @@
 [project]
 name = "ai-trainer-backend"
-version = "0.177.0"
+version = "0.177.2"
 description = "AI Trainer backend – auth, user data, AI proxy, Strava OAuth"
 requires-python = ">=3.12"
 dependencies = [
@@ -67,7 +67,25 @@ lint = [
 # function defined twice, which for a test means the first copy never runs)
 # and pycodestyle's error classes E4, E7 and E9. Formatting is ruff format
 # at its defaults, checked by CI's Lint job (ai-trainer-ops#286).
-select = ["E4", "E7", "E9", "F"]
+select = ["E4", "E7", "E9", "F", "S", "B"]
+# And bandit's security checks (S) and bugbear's likely bugs (B), with
+# today's findings fixed or annotated with a reason (ai-trainer-ops#363).
+# Not B905: `zip(strict=True)` turns a silent truncation into an exception
+# in production, call by call; that is a change of behaviour of its own.
+ignore = ["B905"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency markers are meant to sit in defaults (B008).
+extend-immutable-calls = [
+    "fastapi.Depends", "fastapi.Query", "fastapi.Body", "fastapi.Path",
+    "fastapi.File", "fastapi.Form", "fastapi.Header", "fastapi.Security",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert, use made-up passwords and run the tools they test.
+"tests/**" = [
+    "S101", "S105", "S106", "S107", "S108", "S110", "S311", "S603", "S606", "S607", "S608",
+]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
