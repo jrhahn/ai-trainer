@@ -1,6 +1,5 @@
 import type { ChatMessage } from '../../store/useAppStore'
 import { useT } from '../../i18n'
-import { REASONING_SOURCE_META, REASONING_BADGE_CLASS } from '../../utils/reasoningSource'
 import CoachMarkdown from './CoachMarkdown'
 import ReplyConfirmations from '../ReplyConfirmations'
 import ReportedSessionOffer from '../ReportedSessionOffer'
@@ -9,7 +8,7 @@ import CoachSaw from '../CoachSaw'
 import DaySummaries from './DaySummaries'
 import ReplyNotes from './ReplyNotes'
 import WrongFlag from '../WrongFlag'
-import { button, textButton } from '../ui'
+import { button } from '../ui'
 import CoachAvatar from './CoachAvatar'
 
 // The athlete's words in a light amber bubble on the right, the coach's in a
@@ -109,45 +108,6 @@ export default function ChatMessageView({
               ))}
             </ul>
           </div>
-        )}
-        {msg.role === 'assistant' &&
-          (msg.physiologyRationale || msg.contextRationale || msg.objectiveRationale) && (
-          <details className="mt-2 border-t border-gray-100 pt-2">
-            <summary className={`cursor-pointer ${textButton}`}>{t('Why this answer?')}</summary>
-            <dl className="mt-1 space-y-1">
-              {/* Rationale layers map onto the shared knowledge sources (#377):
-                  the physiology read is a coach inference, the personal-context
-                  read is a personal observation. Cited science, when any, shows
-                  in the Sources block above as the scientific-evidence source.
-
-                  The objective link (#565) is deliberately NOT a fourth source
-                  badge: the three above say where a claim came from, this says
-                  what it is for. It leads the list because it is the part the
-                  athlete came for — the rest explains how it was arrived at. */}
-              {msg.objectiveRationale && (
-                <div className="text-gray-600">
-                  <dt className={`mr-1.5 inline ${REASONING_BADGE_CLASS}`}>{t('What this buys you')}</dt>
-                  <dd className="inline">{msg.objectiveRationale}</dd>
-                </div>
-              )}
-              {msg.physiologyRationale && (
-                <div className="text-gray-600">
-                  <dt className={`mr-1.5 inline ${REASONING_BADGE_CLASS}`}>
-                    {t(REASONING_SOURCE_META.coach_inference.label)}
-                  </dt>
-                  <dd className="inline">{msg.physiologyRationale}</dd>
-                </div>
-              )}
-              {msg.contextRationale && (
-                <div className="text-gray-600">
-                  <dt className={`mr-1.5 inline ${REASONING_BADGE_CLASS}`}>
-                    {t(REASONING_SOURCE_META.personal_observation.label)}
-                  </dt>
-                  <dd className="inline">{msg.contextRationale}</dd>
-                </div>
-              )}
-            </dl>
-          </details>
         )}
         {msg.role === 'assistant' && msg.coachSaw && <CoachSaw items={msg.coachSaw} />}
         {/* Not on a failure notice: that is the app talking, not the coach. Not on

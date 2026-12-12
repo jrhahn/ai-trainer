@@ -169,9 +169,6 @@ export interface ChatMessage {
   planUpdateCount?: number
   sources?: Array<{ title: string; doi?: string; url?: string; sourceType?: string }>
   failedUserMessage?: string
-  physiologyRationale?: string
-  contextRationale?: string
-  objectiveRationale?: string
   // Live only, never stored with the chat: the confirm step for what this
   // reply's turn captured (ai-trainer-ops#65, #71). The three offers below
   // (raceProposal, raceOffer, profileProposal) are stored with the reply and

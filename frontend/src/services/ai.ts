@@ -128,9 +128,6 @@ export interface AskTrainerResult {
   updatedPlan?: TrainingDay[]
   sources?: Array<{ title: string; doi?: string; url?: string; sourceType?: string }>
   rideLabelUpdates?: RideLabelUpdate[]
-  physiologyRationale?: string
-  contextRationale?: string
-  objectiveRationale?: string
 }
 
 interface BackendAskTrainerResult {
@@ -150,9 +147,6 @@ interface BackendAskTrainerResult {
   updatedPlan?: TrainingDay[]
   sources?: Array<{ title: string; doi?: string; url?: string; sourceType?: string }>
   rideLabelUpdates?: RideLabelUpdate[]
-  physiologyRationale?: string
-  contextRationale?: string
-  objectiveRationale?: string
 }
 
 export async function analyseStravaActivities(
@@ -238,9 +232,6 @@ export async function askTrainer(
     updatedPlan: result.updatedPlan,
     sources: result.sources,
     rideLabelUpdates: result.rideLabelUpdates,
-    physiologyRationale: result.physiologyRationale,
-    contextRationale: result.contextRationale,
-    objectiveRationale: result.objectiveRationale,
     capturedGoals: result.capturedGoals ?? [],
     capturedStates: result.capturedStates ?? [],
     capturedConstraints: result.capturedConstraints ?? [],
@@ -417,11 +408,6 @@ export async function rateCompletedWorkout(
     suggestedFeedbackTags: result.suggested_feedback_tags ?? [],
   }
 }
-
-export type ReasoningSource =
-  | 'personal_observation'
-  | 'scientific_evidence'
-  | 'coach_inference'
 
 export async function refreshLoginSummary(authToken: string): Promise<string> {
   const raw = await apiFetch<{ loginSummary: string }>('/ai/refresh-login-summary', {
