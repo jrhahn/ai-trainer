@@ -2853,7 +2853,8 @@ async def ask_trainer(
     # The whole notes, cut at the end only past ``coach_memory.PROMPT_CHARS``
     # (ai-trainer-ops#119).
     marked_memory = untrusted_text.mark(
-        coach_memory, limit=coach_memory_notes.PROMPT_CHARS
+        coach_memory_notes.mark_past_races(coach_memory, today),
+        limit=coach_memory_notes.PROMPT_CHARS,
     )
     memory_section = (
         # Marked: the coach's own notes are written by an earlier model turn out

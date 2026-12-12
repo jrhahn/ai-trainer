@@ -5996,7 +5996,8 @@ def next_ride_recommendation_user(
     # The whole notes, marked like the chat's (ai-trainer-ops#119, #33): they
     # kept only the last 800 characters, unmarked.
     marked_memory = untrusted_text.mark(
-        coach_memory, limit=coach_memory_notes.PROMPT_CHARS
+        coach_memory_notes.mark_past_races(coach_memory or "", today),
+        limit=coach_memory_notes.PROMPT_CHARS,
     )
     if marked_memory:
         athlete_context_parts.append(
