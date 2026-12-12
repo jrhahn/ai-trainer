@@ -53,9 +53,12 @@ async def test_the_chat_frames_its_notes_as_hypotheses():
             coach_memory=NOTES,
         )
 
-    assert "remember these" not in captured[-1]
-    assert "hypothesis, not a fact" in captured[-1]
-    assert "FTP 300 W" in captured[-1]
+    prompt = captured[-1]
+    assert "remember these" not in prompt
+    # The framing comes first and the marked notes right after it.
+    framing = prompt.index("hypothesis, not a fact")
+    assert framing < prompt.index("FTP 300 W (recent estimate)")
+    assert "ask the athlete once" in prompt[framing : prompt.index("FTP 300 W")]
 
 
 def test_the_next_ride_frames_its_notes_as_hypotheses():
