@@ -69,3 +69,39 @@ async def test_the_phase_block_carries_the_indoor_line():
         "- Indoor: 1 of the 2 rides in the last 8 weeks were on a trainer "
         "(VirtualRide/IndoorRide)."
     )
+
+
+def test_the_chat_coach_gets_the_indoor_rule_beside_the_indoor_line():
+    """The chat coach saw "6 of 8 rides on a trainer" but not what to do with it,
+    and kept a two-hour zone-2 ride on the trainer (ai-trainer-ops#382)."""
+    rows = [_ride(days, "VirtualRide") for days in (2, 4, 9)] + [_ride(6, "Ride")]
+    indoor = tp.indoor_rides_line(rows, TODAY)
+    system = prompts.ask_trainer_system(
+        profile={"name": "Alice"},
+        today=TODAY.isoformat(),
+        last_7_days=[],
+        next_n_days=[
+            {
+                "date": TODAY.isoformat(),
+                "workoutType": "endurance",
+                "title": "Long Z2 ride",
+                "durationMinutes": 150,
+            }
+        ],
+        assessment_section="",
+        memory_section="",
+        workout_section="",
+        plan_updates_rule=prompts.ask_trainer_plan_updates_rule(None),
+        plan_coherence_warnings=f"Training phase: base\n{indoor}",
+    )
+
+    assert indoor in system
+    assert prompts.INDOOR_SESSION_RULE in system
+    assert "about 45-90 minutes" in system
+    # Unconditional, so it sits in the cached prefix (#514).
+    assert prompts.INDOOR_SESSION_RULE in prompts.coach_static_prefix()
+
+
+def test_the_writer_and_the_chat_share_one_indoor_rule():
+    assert f"- {prompts.INDOOR_SESSION_RULE}\n" in prompts.TRAINING_PLAN_PRINCIPLES
+    assert "{indoor_rule}" not in prompts.TRAINING_PLAN_PRINCIPLES

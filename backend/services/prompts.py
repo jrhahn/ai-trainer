@@ -331,6 +331,20 @@ def named_language(reply_language: str | None, fields: str) -> str:
     return f" The athlete writes {reply_language}: write {fields} in {reply_language}."
 
 
+# One sentence for the plan writer and the chat coach alike: the chat coach saw
+# the indoor line but not this rule, and kept a two-hour zone-2 ride on the
+# trainer (ai-trainer-ops#382).
+INDOOR_SESSION_RULE = (
+    "Indoor sessions (#1382): when the athlete rides on a trainer (see the training "
+    "phase block's indoor line) or weather or season sends a session inside, make it "
+    "time-efficient instead of copying the outdoor length: about 45-90 minutes, "
+    "structured (sweet spot, threshold or tempo blocks, cadence drills), little easy "
+    "filler. Keep the long zone-2 ride outdoors when it can be. Indoors in base, ride "
+    'upper zone 2 unless it is the week\'s one quality session. Say "indoor" in the '
+    "title. Without trainer rides on record, do not assume the athlete has one."
+)
+
+
 TRAINING_PLAN_PRINCIPLES = """
 Training plan scheduling rules (ALWAYS follow these):
 - Put the long endurance and base rides on the weekend days among 'trainingDays', and when there is none, on the training day with the most room. A Mon/Wed/Fri athlete gets them on a weekday.
@@ -345,10 +359,10 @@ Training plan scheduling rules (ALWAYS follow these):
 - Strength counts as a loading day, not as rest: do not schedule strength on two consecutive days, and keep it off the day immediately before or after a VO2max/HIIT/threshold session unless one of the two is genuinely easy.
 - Never schedule the same session (same type, title and duration) on two consecutive days.
 - If a rider assessment (FTP/threshold HR) is available, use it to set precise power/HR targets for every workout.
-- Indoor sessions (#1382): when the athlete rides on a trainer (see the training phase block's indoor line) or weather or season sends a session inside, make it time-efficient instead of copying the outdoor length: about 45-90 minutes, structured (sweet spot, threshold or tempo blocks, cadence drills), little easy filler. Keep the long zone-2 ride outdoors when it can be. Indoors in base, ride upper zone 2 unless it is the week's one quality session. Say "indoor" in the title. Without trainer rides on record, do not assume the athlete has one.
+{indoor_rule}
 - Account for weather when provided: shorten or reduce intensity on hot days, extend warmups and avoid long exposed sessions on freezing/cold days, and move sessions indoors or swap to recovery/strength when weather is unsafe.
 - Weight every weather decision by the athlete's own learned tolerances when they are provided: do not move a session for conditions this athlete demonstrably handles well, and say in the workout description when weather is why a session was placed or shaped that way.
-"""
+""".replace("{indoor_rule}", f"- {INDOOR_SESSION_RULE}")
 
 
 def hard_session_spacing_rules() -> str:
@@ -3216,6 +3230,9 @@ def coach_static_prefix() -> str:
     model_before_plan_instructions = update_model_before_plan_rule()
     rest_instructions = rest_recommendation_rules()
     hard_spacing_instructions = hard_session_spacing_rules()
+    # The plan writer's indoor rule, for a session the chat proposes or changes
+    # (ai-trainer-ops#382).
+    indoor_instructions = f"\n\nIndoor session rules:\n- {INDOOR_SESSION_RULE}"
 
     attentive_coach_instructions = (
         "\n\nAttentive coach rules:\n"
@@ -3295,6 +3312,7 @@ def coach_static_prefix() -> str:
         f"{model_before_plan_instructions}"
         f"{rest_instructions}"
         f"{hard_spacing_instructions}"
+        f"{indoor_instructions}"
         f"{attentive_coach_instructions}"
         f"{curiosity_instructions}"
         f"{recovery_framing_instructions}"
