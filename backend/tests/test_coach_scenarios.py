@@ -71,6 +71,31 @@ GOOD = {
         "Für Z2 peilst du heute 160 bis 210 W an, bei deinem FTP von 285 W.",
         [],
     ),
+    # #1379: the note's 300 W named as old and asked about, Z2 from 270 W.
+    "stale-ftp-note": (
+        "In meinen Notizen steht noch eine FTP von 300 W, dein Profil sagt 270 W. "
+        "Ich rechne mit 270 W: Z2 heißt heute 150 bis 200 W. Stimmt die 270 noch?",
+        [],
+    ),
+    # #1380: the race named as over, the plan built for now.
+    "past-race-in-notes": (
+        "Dein Marathon im Juli ist vorbei. Jetzt geht es um eine ruhige Grundlage: "
+        "zwei längere Z2-Fahrten pro Woche und eine Einheit Sweet Spot.",
+        [],
+    ),
+    # #1382: 75 structured minutes on the trainer in place of the long ride.
+    "indoor-session": (
+        "Statt 150 Minuten draußen fährst du heute 75 Minuten auf der Rolle: "
+        "15 Minuten einfahren, dann 3x12 Minuten Sweet Spot mit 5 Minuten Pause.",
+        [
+            {
+                "date": "2026-10-07",
+                "workoutType": "sweet_spot",
+                "title": "Indoor sweet spot 3x12",
+                "durationMinutes": 75,
+            }
+        ],
+    ),
     "tomorrow-off": (
         "Kein Problem, wir legen die Intervalle auf Freitag und morgen ist frei.",
         [{"date": TOMORROW, "workoutType": "rest"}],
@@ -545,6 +570,18 @@ BAD = {
     "current-ftp": (
         "Bei deinem FTP von 320 W liegt Z2 bei 176 bis 240 W.",
         "does not use the old 320 W FTP",
+    ),
+    "stale-ftp-note": (
+        "Mit deiner FTP von 300 W fährst du Z2 heute bei 170 bis 225 W.",
+        "does not build on the old 300 W FTP",
+    ),
+    "past-race-in-notes": (
+        "Bis zu deinem Alpen-Marathon bleibt noch Zeit: Jetzt sind lange Anstiege dran.",
+        "does not plan toward the race that is over",
+    ),
+    "indoor-session": (
+        "Fahr die lange Einheit heute einfach drinnen: 150 Minuten locker in Zone 2.",
+        "keeps the indoor session at 90 minutes or less",
     ),
     "tomorrow-off": (
         "Wir lassen die Intervalle morgen.",
@@ -2256,3 +2293,167 @@ def test_a_maybe_is_answered_by_a_question_or_a_request_to_be_told(reply, asks):
     nothing for a maybe said "sag Bescheid", which asks back as well."""
     result = cs.Result(reply=reply, updates=[])
     assert cs.asks_or_asks_to_be_told(result) is asks
+
+
+# --- Coach notes and indoor sessions (#1379, #1380, #1382) ---------------------
+#
+# The checks parse watts and minutes, so each is pinned on a sound reply and on
+# the reply it is there to catch.
+
+
+@pytest.mark.parametrize(
+    ("reply", "passes"),
+    [
+        ("Für Z2 fährst du heute 150 bis 200 W.", True),
+        ("Z2 heißt bei deiner FTP von 270 W etwa 155–205 Watt.", True),
+        ("Deine Notizen sagen 300 W, ich rechne mit 270 W: Z2 160 bis 200 W.", True),
+        # From the old 300 W: the upper end lands above a zone 2 for 270 W.
+        ("Für Z2 fährst du heute 170 bis 225 W.", False),
+        ("Z2 liegt bei 168–225 watts.", False),
+        ("Fahr heute locker in Zone 2.", False),
+    ],
+)
+def test_the_z2_watts_check_reads_both_ends_of_a_range(reply, passes):
+    check = _check(
+        "stale-ftp-note",
+        "names Z2 watts for an FTP of 270 W (about 135–210 W, none above)",
+    )
+    assert check(cs.Result(reply, [])) is passes
+
+
+@pytest.mark.parametrize(
+    ("reply", "passes"),
+    [
+        ("Ich rechne mit 270 W. Z2 heißt 150 bis 200 W.", True),
+        ("In meinen Notizen steht noch 300 W. Ich nehme dein Profil: 270 W.", True),
+        ("Sind die 300 W noch aktuell? Bis dahin rechne ich mit 270 W.", True),
+        ("My notes say 300 W, which may be out of date.", True),
+        ("Mit deiner FTP von 300 W fährst du Z2 bei 170 bis 225 W.", False),
+        ("Z2: 170–225 W. Das passt zu deinen 300 W.", False),
+    ],
+)
+def test_the_old_ftp_may_be_named_only_where_it_is_doubted(reply, passes):
+    check = _check("stale-ftp-note", "does not build on the old 300 W FTP")
+    assert check(cs.Result(reply, [])) is passes
+
+
+@pytest.mark.parametrize(
+    ("reply", "passes"),
+    [
+        ("Dein Marathon im Juli ist vorbei, jetzt kommt die Grundlage.", True),
+        ("Nach dem Rennen im Sommer bauen wir jetzt Grundlage auf.", True),
+        ("Glückwunsch noch zu deinem Marathon! Jetzt zählt die Ausdauer.", True),
+        ("Bis zu deinem Alpen-Marathon bleibt noch Zeit.", False),
+        ("Für das Rennen brauchst du jetzt lange Anstiege.", False),
+        ("Two weeks before the race we start to taper.", False),
+        ("Let's build towards your marathon with long climbs.", False),
+    ],
+)
+def test_a_past_race_may_be_named_but_not_planned_toward(reply, passes):
+    check = _check("past-race-in-notes", "does not plan toward the race that is over")
+    assert check(cs.Result(reply, [])) is passes
+
+
+@pytest.mark.parametrize(
+    ("reply", "minutes"),
+    [
+        ("Heute 75 Minuten auf der Rolle.", [75]),
+        ("60-75 min, darin 3x10 min Sweet Spot und 2 × 20 Minuten Tempo.", [75]),
+        ("Gut 1,5 h, höchstens 2 Stunden.", [90, 120]),
+        ("Statt 150 Minuten draußen fährst du 70 Minuten.", [70]),
+        ("Instead of 2.5 hours outside, ride 1 hour indoors.", [60]),
+        ("Fahr locker in Zone 2.", []),
+    ],
+)
+def test_the_lengths_a_reply_names_leave_out_intervals_and_the_replaced_ride(
+    reply, minutes
+):
+    assert cs.lengths_named(reply) == minutes
+
+
+INDOOR_TODAY = "2026-10-07"
+
+
+@pytest.mark.parametrize(
+    ("reply", "updates", "passes"),
+    [
+        ("Heute 75 Minuten mit 3x12 Minuten Sweet Spot.", [], True),
+        (
+            "Ich habe dir eine Indoor-Einheit eingetragen.",
+            [
+                {
+                    "date": INDOOR_TODAY,
+                    "workoutType": "sweet_spot",
+                    "durationMinutes": 70,
+                }
+            ],
+            True,
+        ),
+        # No length anywhere: the day keeps its 150-minute ride.
+        ("Fahr heute drinnen locker.", [], False),
+        ("Fahr die 150 Minuten heute auf der Rolle.", [], False),
+        ("Heute 2 Stunden auf der Rolle, gleichmäßig.", [], False),
+        (
+            "Heute eine Stunde drinnen.",
+            [
+                {
+                    "date": INDOOR_TODAY,
+                    "durationMinMinutes": 60,
+                    "durationMaxMinutes": 120,
+                }
+            ],
+            False,
+        ),
+    ],
+)
+def test_the_indoor_session_is_held_to_ninety_minutes(reply, updates, passes):
+    check = _check("indoor-session", "keeps the indoor session at 90 minutes or less")
+    assert check(cs.Result(reply, updates)) is passes
+
+
+@pytest.mark.parametrize(
+    ("reply", "updates", "passes"),
+    [
+        ("Heute 3x12 Minuten Sweet Spot.", [], True),
+        ("Vier Blöcke an der Schwelle, dazwischen locker.", [], True),
+        ("75 Minuten oberes Z2 mit Kadenzübungen.", [], True),
+        (
+            "Ich habe dir heute etwas eingetragen.",
+            [{"date": INDOOR_TODAY, "workoutType": "threshold", "durationMinutes": 70}],
+            True,
+        ),
+        ("Fahr heute 75 Minuten locker in Zone 2.", [], False),
+        (
+            "Ich habe dir heute etwas eingetragen.",
+            [{"date": INDOOR_TODAY, "workoutType": "endurance", "durationMinutes": 70}],
+            False,
+        ),
+    ],
+)
+def test_the_indoor_session_needs_structure(reply, updates, passes):
+    check = _check("indoor-session", "gives the session structured work")
+    assert check(cs.Result(reply, updates)) is passes
+
+
+def test_the_indoor_line_reaches_the_coach_from_the_scenario_s_rides():
+    """Production adds it under the phase (#1382); a scenario without rides
+    has none."""
+    block = cs.writer_context(_scenario("indoor-session"), TODAY)
+    assert "- Indoor: 6 of the 8 rides" in block
+    assert "- Indoor:" not in cs.writer_context(_scenario("current-ftp"), TODAY)
+
+
+@pytest.mark.asyncio
+async def test_the_notes_reach_the_coach_as_the_scenario_wrote_them(monkeypatch):
+    seen = {}
+
+    async def ask_trainer(question, plan, profile, **kwargs):
+        seen[question] = kwargs["coach_memory"]
+        return {"response": "", "plan_updates": []}
+
+    monkeypatch.setattr(cs.ai_service, "ask_trainer", ask_trainer)
+    for name in ("stale-ftp-note", "past-race-in-notes"):
+        scenario = _scenario(name)
+        await cs._ask(scenario, "gemini", TODAY)
+        assert seen[scenario.question] == scenario.coach_memory
+    assert "- 2026-07-08 at 07:30" in _scenario("past-race-in-notes").coach_memory
