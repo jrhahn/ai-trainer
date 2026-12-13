@@ -76,7 +76,7 @@ def _run(guard: PolicyGuard) -> tuple[Outcome, str]:
         "--perturb",
         guard.spec,
     ]
-    completed = subprocess.run(
+    completed = subprocess.run(  # noqa: S603 - our own interpreter and test module
         command,
         cwd=BACKEND,
         capture_output=True,
@@ -141,7 +141,7 @@ def main() -> int:
         f"{len(broken)} could not run, "
         f"{len(recorded)} recorded as unguarded."
     )
-    for guard, detail in unguarded:
+    for guard, _detail in unguarded:
         print(
             f"\n{RED}{guard.target}{RESET} decides {guard.decides}, and moving it to "
             f"{guard.moved_to} broke nothing in {', '.join(guard.tests)}.\n"

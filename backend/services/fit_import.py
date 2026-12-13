@@ -542,10 +542,10 @@ def fit_file_parser() -> Any:
     the library is an optional extra, and the app boots without it."""
     try:
         from fitparse import FitFile  # noqa: PLC0415
-    except ImportError:
+    except ImportError as exc:
         raise FitParserUnavailable(
             "fitparse library not installed; .fit upload is unavailable"
-        )
+        ) from exc
     return FitFile
 
 
