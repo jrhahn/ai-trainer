@@ -44,3 +44,36 @@ updates:
     groups:
       actions:
         patterns: ['*']
+
+  # Base images, pinned by tag and digest (ai-trainer-ops#360). Dependabot
+  # moves both: a new digest for the same tag (a rebuilt image with security
+  # fixes) as well as a new tag.
+  - package-ecosystem: docker
+    directories: [/backend, /frontend]
+    schedule:
+      interval: weekly
+    groups:
+      images:
+        update-types: [minor, patch]
+    ignore:
+      # Python and Node are raised on purpose, together with CI's versions
+      # (setup-uv python-version, setup-node node-version) and
+      # requires-python, never by the weekly group.
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+      # nginx: odd minors are mainline, even ones stable. The next stable
+      # branch is a decision of its own, like 1.29 to 1.30 (ai-trainer-ops#32).
+      - dependency-name: nginx
+        update-types: [version-update:semver-major, version-update:semver-minor]
+
+  # The images compose.yml runs in production. By tag only: a digest pin
+  # here would restart Postgres and Authelia on the deploy that lands it.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      compose:
+        update-types: [minor, patch]
