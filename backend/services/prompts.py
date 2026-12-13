@@ -18,7 +18,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 
 from . import coach_memory as coach_memory_notes
-from . import run_durability, training_monotony
+from . import run_durability, training_monotony, training_phase
 from domain import plan_compliance, run_model, untrusted_text
 from domain.activity_identity import (
     CYCLING_FAMILY,
@@ -331,6 +331,20 @@ def named_language(reply_language: str | None, fields: str) -> str:
     return f" The athlete writes {reply_language}: write {fields} in {reply_language}."
 
 
+# One sentence for the plan writer and the chat coach alike: the chat coach saw
+# the indoor line but not this rule, and kept a two-hour zone-2 ride on the
+# trainer (ai-trainer-ops#382).
+INDOOR_SESSION_RULE = (
+    "Indoor sessions (#1382): when the athlete rides on a trainer (see the training "
+    "phase block's indoor line) or weather or season sends a session inside, make it "
+    "time-efficient instead of copying the outdoor length: about 45-90 minutes, "
+    "structured (sweet spot, threshold or tempo blocks, cadence drills), little easy "
+    "filler. Keep the long zone-2 ride outdoors when it can be. Indoors in base, ride "
+    'upper zone 2 unless it is the week\'s one quality session. Say "indoor" in the '
+    "title. Without trainer rides on record, do not assume the athlete has one."
+)
+
+
 TRAINING_PLAN_PRINCIPLES = """
 Training plan scheduling rules (ALWAYS follow these):
 - Put the long endurance and base rides on the weekend days among 'trainingDays', and when there is none, on the training day with the most room. A Mon/Wed/Fri athlete gets them on a weekday.
@@ -345,10 +359,23 @@ Training plan scheduling rules (ALWAYS follow these):
 - Strength counts as a loading day, not as rest: do not schedule strength on two consecutive days, and keep it off the day immediately before or after a VO2max/HIIT/threshold session unless one of the two is genuinely easy.
 - Never schedule the same session (same type, title and duration) on two consecutive days.
 - If a rider assessment (FTP/threshold HR) is available, use it to set precise power/HR targets for every workout.
-- Indoor sessions (#1382): when the athlete rides on a trainer (see the training phase block's indoor line) or weather or season sends a session inside, make it time-efficient instead of copying the outdoor length: about 45-90 minutes, structured (sweet spot, threshold or tempo blocks, cadence drills), little easy filler. Keep the long zone-2 ride outdoors when it can be. Indoors in base, ride upper zone 2 unless it is the week's one quality session. Say "indoor" in the title. Without trainer rides on record, do not assume the athlete has one.
+{indoor_rule}
 - Account for weather when provided: shorten or reduce intensity on hot days, extend warmups and avoid long exposed sessions on freezing/cold days, and move sessions indoors or swap to recovery/strength when weather is unsafe.
 - Weight every weather decision by the athlete's own learned tolerances when they are provided: do not move a session for conditions this athlete demonstrably handles well, and say in the workout description when weather is why a session was placed or shaped that way.
-"""
+""".replace("{indoor_rule}", f"- {INDOOR_SESSION_RULE}")
+
+
+def indoor_rule_section(plan_coherence_warnings: str) -> str:
+    """The plan writer's indoor rule, for the chat, when the indoor line is there.
+
+    Not in the coach's static prefix, which is held to its size
+    (``test_chat_prompt_once_257``): only an athlete with rides on record has the
+    line, and only for them does the rule have something to read
+    (ai-trainer-ops#382).
+    """
+    if f"\n{training_phase.INDOOR_LINE_PREFIX}" not in f"\n{plan_coherence_warnings}":
+        return ""
+    return f"\n\nIndoor session rules:\n- {INDOOR_SESSION_RULE}"
 
 
 def hard_session_spacing_rules() -> str:
@@ -3487,6 +3514,10 @@ def ask_trainer_system_sections(
         "plan-coherence": (
             f"\n\n{plan_coherence_warnings}" if plan_coherence_warnings else ""
         ),
+        # Beside the indoor line it explains: the chat coach saw "6 of 8 rides on
+        # a trainer" without the writer's rule and kept a two-hour zone-2 ride
+        # on the trainer (ai-trainer-ops#382).
+        "indoor-rule": indoor_rule_section(plan_coherence_warnings),
         # Next to the plan they constrain. What the athlete already decided has
         # to be visible before the coach reasons about changing any of it (#667).
         "plan-commitments": (
