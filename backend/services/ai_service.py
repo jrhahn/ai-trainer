@@ -89,6 +89,7 @@ from .prompts import (
     race_event_feedback_system,
     race_event_feedback_user,
     ask_trainer_system_sections,
+    coach_notes_section,
     update_memory_system,
     update_memory_user,
     derive_athlete_model_system,
@@ -2853,16 +2854,16 @@ async def ask_trainer(
     # The whole notes, cut at the end only past ``coach_memory.PROMPT_CHARS``
     # (ai-trainer-ops#119).
     marked_memory = untrusted_text.mark(
-        coach_memory, limit=coach_memory_notes.PROMPT_CHARS
+        coach_memory_notes.mark_past_races(coach_memory, today),
+        limit=coach_memory_notes.PROMPT_CHARS,
     )
+    # Marked: the coach's own notes are written by an earlier model turn out
+    # of whatever the athlete and Strava supplied, and they are *durable* —
+    # an instruction that lands here is re-read on every future turn rather
+    # than once (ai-trainer-ops#33). Framed as hypotheses that can be out of
+    # date (#1379).
     memory_section = (
-        # Marked: the coach's own notes are written by an earlier model turn out
-        # of whatever the athlete and Strava supplied, and they are *durable* —
-        # an instruction that lands here is re-read on every future turn rather
-        # than once (ai-trainer-ops#33).
-        f"\n\nCoach notes about this athlete (remember these):\n{marked_memory}"
-        if marked_memory
-        else ""
+        f"\n\n{coach_notes_section(marked_memory, today)}" if marked_memory else ""
     )
 
     assessment_section = ask_trainer_assessment_section(

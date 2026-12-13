@@ -53,7 +53,9 @@ def test_october_after_a_break_starts_base():
 def test_october_in_the_southern_hemisphere_is_spring():
     phase = tp.training_phase(OCTOBER, [], _rides(OCTOBER, [8] * 9), latitude=-33.9)
 
-    assert phase.phase == tp.MAINTENANCE
+    # October there is April here: spring build (#1381).
+    assert phase.phase == tp.BUILD
+    assert phase.focus == "threshold and sweet spot"
 
 
 def test_no_history_never_proposes_a_break():

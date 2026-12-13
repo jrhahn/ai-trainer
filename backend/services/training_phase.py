@@ -63,6 +63,14 @@ POST_RACE_NEXT_RACE_GAP_DAYS = 6 * 7
 # Months counted for the northern hemisphere and shifted by six for the southern.
 AUTUMN_TRANSITION_MONTHS = frozenset({10, 11})
 WINTER_BASE_MONTHS = frozenset({12, 1, 2})
+# After winter base, with no race ahead: build in spring, threshold and sweet
+# spot first, VO2max on top in its last month (#1381). Without this, March jumped
+# from base straight into the maintenance rotation.
+SPRING_BUILD_FOCUS = {
+    3: "threshold and sweet spot",
+    4: "threshold and sweet spot",
+    5: "VO2max and short, hard efforts, with threshold held",
+}
 # How far back an autumn break is looked for. A run of empty days inside this
 # window counts as the break already taken. Relative rather than a calendar date
 # so the southern hemisphere needs no second table.
@@ -322,6 +330,14 @@ def training_phase(
             next_race,
             rhythm,
         )
+    if month in SPRING_BUILD_FOCUS:
+        return TrainingPhase(
+            BUILD,
+            "no race ahead and winter base is done, so spring build raises the intensity",
+            next_race,
+            rhythm,
+            focus=SPRING_BUILD_FOCUS[month],
+        )
     return TrainingPhase(
         MAINTENANCE, "no race in the calendar", next_race, rhythm, focus=_focus(today)
     )
@@ -335,11 +351,13 @@ def training_phase_section(phase: TrainingPhase) -> str:
         f"- Phase: {phase.phase}, because {phase.reason}.",
         f"- What this phase asks for: {_PHASE_GUIDANCE[phase.phase]}",
     ]
-    if phase.focus:
+    if phase.focus and phase.phase == MAINTENANCE:
         lines.append(
             f"- Focus of the current 4-week block: {phase.focus}. The next block "
             "rotates to a different emphasis."
         )
+    elif phase.focus:
+        lines.append(f"- Focus this month: {phase.focus}.")
     rhythm = phase.rhythm
     if not any(rhythm.weekly_hours):
         # A new account: the plan rests on four onboarding answers, and the
