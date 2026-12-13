@@ -14,7 +14,7 @@ The traditional view that strength training competes with endurance adaptation �
 - **Endurance performance IMPROVES** — this is the key finding for cyclists
 - Effect is most pronounced with heavy strength training (>80% 1RM) targeting large leg muscles
 
-**Meta-analysis finding (Wilson et al., 2012)**: Concurrent training produces +7.3% VO2max improvement, +4.9% cycling economy improvement vs. endurance training alone in well-trained athletes, while slightly blunting pure strength/hypertrophy gains.
+**Meta-analysis findings**: Adding endurance training to strength training blunts gains in hypertrophy, strength and power compared with strength training alone; the interference grows with the frequency and duration of the endurance work, and was significant when the endurance mode was running but not cycling (Wilson et al., 2012, 21 studies). From the endurance side, adding a strength-training block improved middle- and long-distance performance moderately (standardised mean difference 0.52), mainly through a lower energy cost of locomotion and higher maximal strength and power; maximal-strength training worked best (Berryman et al., 2018, 28 studies).
 
 ## Mechanisms of Improvement
 
@@ -34,7 +34,7 @@ The traditional view that strength training competes with endurance adaptation �
 - Translates directly to time trial performance (less O2 needed for same power)
 
 ### 4. Lactate Threshold Power Shift
-- Strength training delays blood lactate accumulation at given absolute power output
+- Strength training may delay blood lactate accumulation at a given absolute power output, but the findings on power or speed at the lactate threshold are equivocal (Rønnestad & Mujika, 2014)
 - Mechanism: Greater cross-sectional area in slow-twitch fibers, improved capillary density, reduced activation of less oxidative fibers
 
 ## Optimal Strength Training Protocols for Cyclists
@@ -148,8 +148,8 @@ Sunday:    Rest or active recovery
 - **Plyometrics** (drop jumps, bounding) provide additional running economy benefits
 - Focus more on **single-leg exercises** to address asymmetries
 - Add **calf raises** (seated + standing) — critical for running propulsion
-- Running economy improvements of 3–8% are consistently found in meta-analyses
+- Strength training improves running economy with either heavy or explosive (plyometric) loading (Rønnestad & Mujika, 2014)
 
 ---
 
-**Evidence Base**: Wilson JM et al. (2012) Concurrent training: a meta-analysis examining interference of aerobic and strength exercises. J Strength Cond Res 26(8):2293-307; Rønnestad BR & Mujika I (2014) Optimizing strength training for running and cycling endurance performance. Scand J Med Sci Sports 24(4):603-612; Berryman N et al. (2018) Strength training for middle- and long-distance performance. Int J Sports Physiol Perform.
+**Evidence Base**: Wilson JM et al. (2012) Concurrent training: a meta-analysis examining interference of aerobic and resistance exercises. J Strength Cond Res 26(8):2293-2307; Rønnestad BR & Mujika I (2014) Optimizing strength training for running and cycling endurance performance: a review. Scand J Med Sci Sports 24(4):603-612; Berryman N et al. (2018) Strength training for middle- and long-distance performance: a meta-analysis. Int J Sports Physiol Perform 13(1):57-63.

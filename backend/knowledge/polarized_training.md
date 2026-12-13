@@ -28,13 +28,14 @@ stimulus.
 A seminal study by Stöggl & Sperlich (2014) comparing four training distribution
 approaches (POL, HIT-only, threshold-focused, and high-volume) in 48 well-trained
 athletes found that the polarized group achieved the greatest improvements in
-VO2max (+11.7%), time to exhaustion (+17.4%), and power at LT (+8.1%) over nine
-weeks. The threshold group improved FTP most in the short term but with higher
-perceived exertion and slower VO2max development.
+VO2peak (+11.7%), time to exhaustion (+17.4%), and velocity/power at 4 mmol/L
+lactate (+8.1%) over nine weeks. The threshold-focused and high-volume groups
+did not improve further on the measured endurance variables (the threshold
+group only slightly improved work economy).
 
-Seiler (2010) reviewed training data from world-class cross-country skiers,
-rowers, cyclists, and runners and consistently observed an ~80/20 split between
-low and high intensity in successful elite endurance athletes.
+Seiler (2010) reviewed descriptive studies of nationally and internationally
+competitive endurance athletes and found they converge on about 80% of training
+sessions at low intensity and about 20% dominated by high-intensity work.
 
 ## Why Polarized Training Works
 

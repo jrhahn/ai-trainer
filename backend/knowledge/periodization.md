@@ -44,9 +44,12 @@ endurance sport:
 - **Intensification block**: Reduced volume, maximal threshold and VO2max work
 - **Realisation/Taper block**: Low volume, race-pace specificity
 
-Research (Issurin, 2010) suggests block periodization may be superior to
-traditional periodization for well-trained athletes because concentrated loads
-drive stronger adaptive responses before fatigue reverses gains.
+A review (Issurin, 2010) argues that block periodization suits well-trained
+athletes better than traditional periodization, whose "mixed" training targets
+many abilities at once: that produces conflicting physiological responses,
+excessive fatigue over long multi-targeted periods, and too little stimulus from
+loads of low concentration. This is a reasoned argument rather than a
+controlled-trial result.
 
 ## Annual Training Plan Structure for Amateur Road Cyclists
 
