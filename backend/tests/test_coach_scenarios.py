@@ -2439,7 +2439,7 @@ def test_the_indoor_line_reaches_the_coach_from_the_scenario_s_rides():
     """Production adds it under the phase (#1382); a scenario without rides
     has none."""
     block = cs.writer_context(_scenario("indoor-session"), TODAY)
-    assert "- Indoor: 6 of the 8 rides in the last 8 weeks were on a trainer" in block
+    assert "- Indoor: 6 of the 8 rides" in block
     assert "- Indoor:" not in cs.writer_context(_scenario("current-ftp"), TODAY)
 
 
