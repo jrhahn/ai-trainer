@@ -25,7 +25,12 @@ tls:
         - TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305
       # The cert is RSA, so the ECDSA suites never get selected; they are kept
       # so the policy still holds if an ECDSA cert is ever added.
+      # Post-quantum hybrid first (ML-KEM-768 + X25519, Go's default since
+      # 1.24): a recorded session cannot be decrypted later by a quantum
+      # computer. Clients without it fall back to the classic curves below.
+      # Traefik warns about a curvePreferences list without a PQ entry.
       curvePreferences:
+        - X25519MLKEM768
         - X25519
         - CurveP256
         - CurveP384
