@@ -240,7 +240,7 @@ def _refresh_pool_gauges(engine: Any) -> None:
     ):
         try:
             DB_POOL.labels(state=state).set(float(getattr(pool, method)()))
-        except Exception:  # noqa: BLE001 — a gauge is not worth an exception
+        except Exception:  # noqa: BLE001, S112 — a gauge is not worth an exception
             continue
 
 

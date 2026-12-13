@@ -116,7 +116,7 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------
     # JWT / Auth
     # ------------------------------------------------------------------
-    jwt_secret: str = "change-me-in-production"
+    jwt_secret: str = "change-me-in-production"  # noqa: S105 - placeholder, refused outside tests
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 10080  # 7 days
 
@@ -129,7 +129,7 @@ class Settings(BaseSettings):
     authelia_remote_name_header: str = "Remote-Name"
     authelia_internal_url: str = ""
     authelia_users_db_path: str = ""
-    authelia_proxy_secret_header: str = "X-Authelia-Proxy-Secret"
+    authelia_proxy_secret_header: str = "X-Authelia-Proxy-Secret"  # noqa: S105 - a header name
     """Header carrying the shared secret that the trusted reverse proxy injects."""
     authelia_proxy_shared_secret: str = ""
     """Secret the reverse proxy injects (and overwrites on inbound requests) to

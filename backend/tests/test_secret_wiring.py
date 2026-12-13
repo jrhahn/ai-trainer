@@ -379,7 +379,7 @@ class TestDeprecatedKeyName:
         )
 
         with caplog.at_level("WARNING"):
-            settings.encryption_key
+            _ = settings.encryption_key
 
         assert "STRAVA_ENCRYPTION_KEY is deprecated" in caplog.text
 
