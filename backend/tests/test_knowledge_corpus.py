@@ -8,6 +8,7 @@ so #627's ranking promoted it for every limiter.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -157,11 +158,28 @@ def test_every_in_text_citation_is_in_the_bibliography():
     assert not missing, f"cited but not in sources.md: {missing}"
 
 
+def _prior_dois() -> set[str]:
+    """The DOIs a planning prior rests on (prior_sources.json, ai-trainer-ops#384)."""
+    priors = json.loads(
+        (KNOWLEDGE_DIR / "prior_sources.json").read_text(encoding="utf-8")
+    )["priors"]
+    return {doi.lower() for entry in priors.values() for doi in entry["sources"]}
+
+
 def test_every_bibliography_entry_is_cited_somewhere():
-    """sources.md lists what the corpus cites, not a reading list."""
+    """sources.md lists what the corpus or a planning prior cites, not a reading list."""
     corpus = "\n".join(p.read_text(encoding="utf-8") for p in _corpus_files())
+    text = (KNOWLEDGE_DIR / "sources.md").read_text(encoding="utf-8")
+    prior_dois = _prior_dois()
     uncited = []
-    for authors, year in _bibliography():
+    for entry in re.split(r"\n(?=- )", text):
+        match = _SOURCE_ENTRY.match(entry.strip())
+        if not match:
+            continue
+        authors, year = " ".join(match.group(1).split()), match.group(2)
+        doi = re.search(r"doi: ?(10\.\S+?)\.?(?:\s|$)", entry)
+        if doi and doi.group(1).lower() in prior_dois:
+            continue
         surname = authors.split(",")[0].rsplit(" ", 1)[0].split()[-1]
         if not re.search(rf"\b{surname}\b[\s\S]{{0,60}}?\b{year}\b", corpus):
             uncited.append(f"{surname} {year}")

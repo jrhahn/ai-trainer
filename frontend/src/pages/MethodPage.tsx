@@ -49,7 +49,7 @@ function sourceGroups(): [string, typeof SOURCES][] {
 function Sources({ t }: { t: Translate }) {
   return (
     <Card>
-      <p>{t('Every work the knowledge base cites, by topic.')}</p>
+      <p>{t('Every work the knowledge base and the planning rules cite, by topic.')}</p>
       {sourceGroups().map(([group, sources]) => (
         <div key={group}>
           <h4 className="mt-5 font-semibold text-gray-900">{t(group)}</h4>

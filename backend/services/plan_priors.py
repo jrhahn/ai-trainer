@@ -61,6 +61,12 @@ The priors and their evidence:
 Illness, a day with less to give and lasting tiredness come from states the
 athlete said in chat (``domain/athlete_states``, #18, #39 Q1).
 
+The same sources, machine-readable: ``knowledge/prior_sources.json`` lists each
+prior's DOIs (all in ``knowledge/sources.md``) and the Europe PMC search a
+scheduled check runs for newer reviews and consensus statements
+(ai-trainer-ops#384). ``tests/test_prior_sources.py`` keeps it in step with the
+priors and labels here.
+
 Pure: no database, no clock. ``plan_context`` reads the inputs.
 """
 
