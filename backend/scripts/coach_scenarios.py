@@ -1030,8 +1030,9 @@ def writer_context(scenario: Scenario, today: date) -> str:
     The chat route builds it in ``plan_context.plan_writer_context`` from the
     database and passes it as ``plan_coherence_warnings``. Here the same pure
     functions run over the scenario's own plan and profile, with no ride
-    history; only the indoor line reads the scenario's rides (#1382). Without it no planning prior ever reached a scenario's coach, so a
-    run could not show whether one works (ai-trainer-ops#84).
+    history; only the indoor line reads the scenario's rides (#1382). Without
+    it no planning prior ever reached a scenario's coach, so a run could not
+    show whether one works (ai-trainer-ops#84).
     """
     races = [scenario.profile["raceDate"]] if scenario.profile.get("raceDate") else []
     phase = training_phase.training_phase(today, races, [])
