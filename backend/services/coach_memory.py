@@ -133,3 +133,31 @@ def only_thanks(message: str) -> bool:
         return False
     words = _WORD.findall(text)
     return bool(words) and set(words) <= _ALONGSIDE and bool(set(words) & _THANKS)
+
+
+# A line of the race calendar block: "- 2026-08-30 at 07:00: 120 km, …"
+# (``routers.users.races._format_race_event_for_memory``).
+_RACE_LINE = re.compile(r"^- (\d{4}-\d{2}-\d{2})(?!.*\(past\))(.*)$")
+_RACE_BLOCK = re.compile(r"(^Race calendar:\n)((?:- .*(?:\n|$))*)", re.MULTILINE)
+
+
+def mark_past_races(notes: str, today: str) -> str:
+    """The notes with each race-calendar line dated before ``today`` marked past.
+
+    The block is merged in when a race changes and kept as text, so a race that
+    has been ridden since read to the coach as upcoming (#1380). Marked when the
+    prompt is built, not stored, so a race that passes after the last edit is
+    marked too.
+    """
+
+    def block(match: re.Match[str]) -> str:
+        lines = match.group(2).split("\n")
+        marked = [
+            _RACE_LINE.sub(r"- \1\2 (past)", line)
+            if (m := _RACE_LINE.match(line)) and m.group(1) < today
+            else line
+            for line in lines
+        ]
+        return match.group(1) + "\n".join(marked)
+
+    return _RACE_BLOCK.sub(block, notes or "")
