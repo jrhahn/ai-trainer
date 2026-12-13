@@ -128,13 +128,30 @@ _IN_TEXT_CITATION = re.compile(
 _SOURCE_ENTRY = re.compile(r"^- (.+?)\((\d{4})\)", re.MULTILINE | re.DOTALL)
 
 
+_DOI = re.compile(r"doi: ?(10\.\S+?)\.?(?:\s|$)")
+
+
+def _bibliography_entries() -> list[tuple[str, str, str | None]]:
+    """(author list, year, lower-cased DOI or None) for every entry in sources.md."""
+    text = (KNOWLEDGE_DIR / "sources.md").read_text(encoding="utf-8")
+    entries = []
+    for chunk in re.split(r"\n(?=- )", text):
+        match = _SOURCE_ENTRY.match(chunk.strip())
+        if match:
+            doi = _DOI.search(chunk)
+            entries.append(
+                (
+                    " ".join(match.group(1).split()),
+                    match.group(2),
+                    doi.group(1).lower() if doi else None,
+                )
+            )
+    return entries
+
+
 def _bibliography() -> list[tuple[str, str]]:
     """(author list, year) for every entry in sources.md."""
-    text = (KNOWLEDGE_DIR / "sources.md").read_text(encoding="utf-8")
-    return [
-        (" ".join(authors.split()), year)
-        for authors, year in _SOURCE_ENTRY.findall(text)
-    ]
+    return [(authors, year) for authors, year, _doi in _bibliography_entries()]
 
 
 def _corpus_files() -> list[Path]:
@@ -169,16 +186,10 @@ def _prior_dois() -> set[str]:
 def test_every_bibliography_entry_is_cited_somewhere():
     """sources.md lists what the corpus or a planning prior cites, not a reading list."""
     corpus = "\n".join(p.read_text(encoding="utf-8") for p in _corpus_files())
-    text = (KNOWLEDGE_DIR / "sources.md").read_text(encoding="utf-8")
     prior_dois = _prior_dois()
     uncited = []
-    for entry in re.split(r"\n(?=- )", text):
-        match = _SOURCE_ENTRY.match(entry.strip())
-        if not match:
-            continue
-        authors, year = " ".join(match.group(1).split()), match.group(2)
-        doi = re.search(r"doi: ?(10\.\S+?)\.?(?:\s|$)", entry)
-        if doi and doi.group(1).lower() in prior_dois:
+    for authors, year, doi in _bibliography_entries():
+        if doi in prior_dois:
             continue
         surname = authors.split(",")[0].rsplit(" ", 1)[0].split()[-1]
         if not re.search(rf"\b{surname}\b[\s\S]{{0,60}}?\b{year}\b", corpus):
