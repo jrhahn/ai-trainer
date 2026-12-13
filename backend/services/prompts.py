@@ -18,7 +18,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 
 from . import coach_memory as coach_memory_notes
-from . import run_durability, training_monotony
+from . import run_durability, training_monotony, training_phase
 from domain import plan_compliance, run_model, untrusted_text
 from domain.activity_identity import (
     CYCLING_FAMILY,
@@ -363,6 +363,19 @@ Training plan scheduling rules (ALWAYS follow these):
 - Account for weather when provided: shorten or reduce intensity on hot days, extend warmups and avoid long exposed sessions on freezing/cold days, and move sessions indoors or swap to recovery/strength when weather is unsafe.
 - Weight every weather decision by the athlete's own learned tolerances when they are provided: do not move a session for conditions this athlete demonstrably handles well, and say in the workout description when weather is why a session was placed or shaped that way.
 """.replace("{indoor_rule}", f"- {INDOOR_SESSION_RULE}")
+
+
+def indoor_rule_section(plan_coherence_warnings: str) -> str:
+    """The plan writer's indoor rule, for the chat, when the indoor line is there.
+
+    Not in the coach's static prefix, which is held to its size
+    (``test_chat_prompt_once_257``): only an athlete with rides on record has the
+    line, and only for them does the rule have something to read
+    (ai-trainer-ops#382).
+    """
+    if f"\n{training_phase.INDOOR_LINE_PREFIX}" not in f"\n{plan_coherence_warnings}":
+        return ""
+    return f"\n\nIndoor session rules:\n- {INDOOR_SESSION_RULE}"
 
 
 def hard_session_spacing_rules() -> str:
@@ -3230,9 +3243,6 @@ def coach_static_prefix() -> str:
     model_before_plan_instructions = update_model_before_plan_rule()
     rest_instructions = rest_recommendation_rules()
     hard_spacing_instructions = hard_session_spacing_rules()
-    # The plan writer's indoor rule, for a session the chat proposes or changes
-    # (ai-trainer-ops#382).
-    indoor_instructions = f"\n\nIndoor session rules:\n- {INDOOR_SESSION_RULE}"
 
     attentive_coach_instructions = (
         "\n\nAttentive coach rules:\n"
@@ -3312,7 +3322,6 @@ def coach_static_prefix() -> str:
         f"{model_before_plan_instructions}"
         f"{rest_instructions}"
         f"{hard_spacing_instructions}"
-        f"{indoor_instructions}"
         f"{attentive_coach_instructions}"
         f"{curiosity_instructions}"
         f"{recovery_framing_instructions}"
@@ -3505,6 +3514,10 @@ def ask_trainer_system_sections(
         "plan-coherence": (
             f"\n\n{plan_coherence_warnings}" if plan_coherence_warnings else ""
         ),
+        # Beside the indoor line it explains: the chat coach saw "6 of 8 rides on
+        # a trainer" without the writer's rule and kept a two-hour zone-2 ride
+        # on the trainer (ai-trainer-ops#382).
+        "indoor-rule": indoor_rule_section(plan_coherence_warnings),
         # Next to the plan they constrain. What the athlete already decided has
         # to be visible before the coach reasons about changing any of it (#667).
         "plan-commitments": (

@@ -98,8 +98,20 @@ def test_the_chat_coach_gets_the_indoor_rule_beside_the_indoor_line():
     assert indoor in system
     assert prompts.INDOOR_SESSION_RULE in system
     assert "about 45-90 minutes" in system
-    # Unconditional, so it sits in the cached prefix (#514).
-    assert prompts.INDOOR_SESSION_RULE in prompts.coach_static_prefix()
+    # After the indoor line it explains.
+    assert system.index(indoor) < system.index(prompts.INDOOR_SESSION_RULE)
+
+
+def test_no_indoor_line_no_indoor_rule_in_the_chat():
+    """Without rides on record there is no line, and the static prefix stays
+    within its size (ai-trainer-ops#382)."""
+    assert prompts.indoor_rule_section("") == ""
+    assert prompts.indoor_rule_section("Training phase: base") == ""
+    assert prompts.INDOOR_SESSION_RULE not in prompts.coach_static_prefix()
+    assert prompts.indoor_rule_section(
+        "Training phase: base\n- Indoor: 0 of the 3 rides in the last 8 weeks were "
+        "on a trainer (VirtualRide/IndoorRide)."
+    ).endswith(prompts.INDOOR_SESSION_RULE)
 
 
 def test_the_writer_and_the_chat_share_one_indoor_rule():
