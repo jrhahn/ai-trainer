@@ -1892,6 +1892,11 @@ class _Findings:
 
     def reason(self) -> str:
         """What the reply was found to contain, for ``coach_rewrites_total``."""
+        return "+".join(self.reasons())
+
+    def reasons(self) -> list[str]:
+        """The checks the reply failed, in a fixed order; stored with the reply
+        it caused to be rewritten (ai-trainer-ops#375)."""
         found = (
             ("numbers", self.numbers),
             ("priors", self.departures),
@@ -1906,7 +1911,7 @@ class _Findings:
             ("span", self.span_claim),
             ("left_in_span", self.left_in_span),
         )
-        return "+".join(name for name, value in found if value)
+        return [name for name, value in found if value]
 
 
 # A result promised in so many words (ai-trainer-ops#187): Werner, 58, in his
@@ -2955,6 +2960,10 @@ async def ask_trainer(
     # #81 Q26): one rewrite with the findings in the prompt, and whatever survives
     # it reaches the athlete with a note rather than being blocked.
     metrics.record_coach_rewrite(surface="ask_trainer", reason=findings.reason())
+    # The same reasons, kept with this athlete's reply, and the draft's
+    # affectedUntil the span check read (ai-trainer-ops#375).
+    rewrite_reasons = findings.reasons()
+    draft_affected_until = result.get("affected_until")
     retry_messages = [
         *messages,
         {"role": "assistant", "content": raw},
@@ -2985,6 +2994,8 @@ async def ask_trainer(
             today_date,
         )
     rewritten["rewritten"] = True
+    rewritten["rewrite_reasons"] = rewrite_reasons
+    rewritten["draft_affected_until"] = draft_affected_until
     # A departure the coach kept on purpose still gets the note: the owner's
     # choice was a visible note rather than a block, and the reply carries the
     # coach's reason beside it.
