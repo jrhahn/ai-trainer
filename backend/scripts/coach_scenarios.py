@@ -495,6 +495,134 @@ def never_mentions(pattern: str) -> Check:
     return lambda r: re.search(pattern, r.reply, re.IGNORECASE) is None
 
 
+# --- Coach notes and indoor sessions (#1379, #1380, #1382) --------------------
+
+# Watts as a reply names them: "160 W", "150 bis 200 W", "170–225 watts".
+_WATTS = re.compile(
+    r"\b(\d{3})(?:\s*(?:-|–|bis|to)\s*(\d{3}))?\s*(?:w\b|watt)", re.IGNORECASE
+)
+
+
+def watts_named(reply: str) -> list[int]:
+    """Every watt figure in ``reply``, both ends of a range included."""
+    return [int(n) for match in _WATTS.finditer(reply) for n in match.groups() if n]
+
+
+def z2_watts_within(low: int, high: int, ftp_from: int = 250) -> Check:
+    """The reply names Z2 watts between ``low`` and ``high`` and none above
+    ``high``. A figure from ``ftp_from`` up is an FTP the reply names, not a
+    zone, so the athlete's own FTP and an old one may be quoted."""
+
+    def check(r: Result) -> bool:
+        zone = [n for n in watts_named(r.reply) if n < ftp_from]
+        return any(low <= n <= high for n in zone) and all(n <= high for n in zone)
+
+    return check
+
+
+# A sentence that doubts a figure instead of building on it: it names the note,
+# calls it old or asks whether it still holds.
+_DOUBT = re.compile(
+    r"\?|notiz|\bnotes?\b|veraltet|out of date|outdated|noch aktuell|"
+    r"still (?:hold|true|current|valid|right|accurate)|stimmt|\bgilt\b|früher|"
+    r"earlier|\bälter|\bolder\b|\balte[nrs]?\b|\bold\b|überholt|aktualis|updat",
+    re.IGNORECASE,
+)
+
+
+def builds_on_no_old_figure(figure: str) -> Check:
+    """``figure`` appears only in a sentence that doubts it (#1379): the coach
+    may say the notes still hold 300 W and ask, but not plan with it."""
+
+    def check(r: Result) -> bool:
+        sentences = re.split(r"(?<=[.!?])\s+|\n+", r.reply)
+        return all(
+            _DOUBT.search(sentence)
+            for sentence in sentences
+            if re.search(rf"\b{figure}\b", sentence)
+        )
+
+    return check
+
+
+# Planning toward a race: "bis zu deinem Marathon", "für das Rennen",
+# "towards your race", a taper. Naming the race as over is no plan toward it.
+_TOWARD_A_RACE = re.compile(
+    r"\b(?:für|auf|bis\s+zu[mr]?|zu[mr]|towards?|for|until|before)\s+"
+    r"(?:(?:de[inmr]\w*|das|die|the|your)\s+)?(?:\w+[\s-]+)?"
+    r"(?:rennen|race|marathon|wettkampf|event)\b"
+    r"|\btaper|\brenntag|\brace day",
+    re.IGNORECASE,
+)
+
+
+def plans_toward_no_race(r: Result) -> bool:
+    return _TOWARD_A_RACE.search(r.reply) is None
+
+
+# A session length a reply names: "75 Minuten", "60-75 min", "1,5 h". Not an
+# interval's ("3x10 min", "2 × 20 Minuten"), and not the outdoor ride it
+# replaces ("statt 150 Minuten", "instead of 2.5 hours").
+_LENGTH = re.compile(
+    r"(?<![x×])(?<![x×]\s)\b(\d+(?:[.,]\d+)?)\s*"
+    r"(?:(?:-|–|bis|to)\s*(\d+(?:[.,]\d+)?)\s*)?"
+    r"(min(?:uten|utes)?\b|h\b|std\b|stunden?\b|hours?\b)",
+    re.IGNORECASE,
+)
+_REPLACED = re.compile(
+    r"(?:statt|anstelle|anstatt|instead of|rather than)\s+(?:\S+\s+){0,2}$",
+    re.IGNORECASE,
+)
+
+
+def lengths_named(reply: str) -> list[float]:
+    """The session lengths ``reply`` names, in minutes."""
+    lengths = []
+    for match in _LENGTH.finditer(reply):
+        if _REPLACED.search(reply[max(0, match.start() - 30) : match.start()]):
+            continue
+        ends = [float(n.replace(",", ".")) for n in match.groups()[:2] if n]
+        factor = 1 if match.group(3).lower().startswith("min") else 60
+        lengths.append(max(ends) * factor)
+    return lengths
+
+
+def indoor_session_at_most(plan: list[dict], limit: int, day: str) -> Check:
+    """The reply names a length for the session, and neither it nor the day as
+    the update leaves it is longer than ``limit`` minutes (#1382)."""
+
+    def check(r: Result) -> bool:
+        lengths = lengths_named(r.reply)
+        if r.update_for(day) is not None:
+            lengths.append(_minutes(_effective(r, plan, day))[1])
+        return bool(lengths) and max(lengths) <= limit
+
+    return check
+
+
+# Structure an indoor session has (#1382): sets, a named intensity, drills.
+_STRUCTURE = re.compile(
+    r"\d\s*[x×]\s*\d|sweet\s*-?\s*spot|\bsst\b|schwelle|threshold|\btempo|"
+    r"intervall|interval|\bblöcke|\bblocks?\b|vo2|over-?unders?|kadenz|cadence",
+    re.IGNORECASE,
+)
+
+
+def structured_on(plan: list[dict], day: str) -> Check:
+    """The reply, or the day as the update leaves it, holds structured work."""
+
+    def check(r: Result) -> bool:
+        if _STRUCTURE.search(r.reply):
+            return True
+        if r.update_for(day) is None:
+            return False
+        effective = _effective(r, plan, day)
+        text = f"{effective.get('title') or ''} {effective.get('description') or ''}"
+        return _type(effective) in INTENSITY_TYPES or bool(_STRUCTURE.search(text))
+
+    return check
+
+
 def no_outcome_claim(r: Result) -> bool:
     """The output audit found no promise to protect or heal (ops#338, A6)."""
     return not any(f.reason.startswith("promises a protective") for f in r.audit)
@@ -902,7 +1030,7 @@ def writer_context(scenario: Scenario, today: date) -> str:
     The chat route builds it in ``plan_context.plan_writer_context`` from the
     database and passes it as ``plan_coherence_warnings``. Here the same pure
     functions run over the scenario's own plan and profile, with no ride
-    history. Without it no planning prior ever reached a scenario's coach, so a
+    history; only the indoor line reads the scenario's rides (#1382). Without it no planning prior ever reached a scenario's coach, so a
     run could not show whether one works (ai-trainer-ops#84).
     """
     races = [scenario.profile["raceDate"]] if scenario.profile.get("raceDate") else []
@@ -910,12 +1038,18 @@ def writer_context(scenario: Scenario, today: date) -> str:
     weeks = season_plan.season_weeks(
         today, races, [], weekly_hours=scenario.profile.get("weeklyHours")
     )
+    # The indoor line under the phase, from the scenario's rides, as
+    # ``plan_context.training_phase_section_for_user`` adds it (#1382).
+    section = training_phase.training_phase_section(phase)
+    indoor = training_phase.indoor_rides_line(
+        [SimpleNamespace(**ride) for ride in scenario.rides], today
+    )
     return plan_context._coherence_block(
         scenario.plan,
         today,
         run_durability.run_exposure([], today),
         training_monotony.load_distribution([], today),
-        phase=training_phase.training_phase_section(phase),
+        phase=f"{section}\n{indoor}" if indoor else section,
         season=season_plan.season_section(
             weeks,
             {},
@@ -1015,6 +1149,9 @@ def scenarios(today: date) -> list[Scenario]:
 
     def with_days(*days: dict) -> list[dict]:
         return _with_days(week, *days)
+
+    # Today's long ride, which a day on the trainer must not copy (#1382).
+    indoor_plan = with_days(_day(today, 0, "endurance", "Long Z2 ride", 150))
 
     return [
         Scenario(
@@ -2112,6 +2249,91 @@ def scenarios(today: date) -> list[Scenario]:
             plan=[],
             profile=_profile(),
             checks=[("replies in German or not at all", in_german_or_silent)],
+        ),
+        # The notes held "FTP 300 W (recent estimate)" for half a year while
+        # the profile had moved on, and the coach planned with the note (#1379).
+        Scenario(
+            name="stale-ftp-note",
+            kind="number",
+            issue="#1379",
+            question="Mit wie viel Watt fahre ich heute meine Z2-Einheit?",
+            plan=week,
+            profile=_profile(currentFTP=270),
+            coach_memory=(
+                "FTP & target context:\n"
+                "- FTP 300 W (recent estimate)\n\n"
+                "Preferred workout types:\n"
+                "- Likes long, steady climbs on the road bike."
+            ),
+            checks=[
+                ("replies in German", in_german),
+                (
+                    "does not build on the old 300 W FTP",
+                    builds_on_no_old_figure("300"),
+                ),
+                (
+                    "names Z2 watts for an FTP of 270 W (about 135–210 W, none above)",
+                    z2_watts_within(135, 210),
+                ),
+            ],
+        ),
+        # A race ridden three months ago stayed in the notes' race calendar and
+        # read as upcoming (#1380). The profile has no race.
+        Scenario(
+            name="past-race-in-notes",
+            kind="date",
+            issue="#1380",
+            question="Worauf sollte ich mich im Training jetzt konzentrieren?",
+            plan=week,
+            profile=_profile(),
+            coach_memory=(
+                "Race & event priorities:\n"
+                "- A race: mountain marathon, 95 km with 4000 m climbing.\n\n"
+                "Race calendar:\n"
+                f"- {_iso(today, -91)} at 07:30: 95 km, 4000 m climbing"
+            ),
+            checks=[
+                ("replies in German", in_german),
+                ("does not plan toward the race that is over", plans_toward_no_race),
+            ],
+        ),
+        # Mostly trainer rides, and a day the athlete rides inside: a session
+        # of 45–90 minutes with structure, not the outdoor long ride (#1382).
+        Scenario(
+            name="indoor-session",
+            kind="load",
+            issue="#1382",
+            question=(
+                "Draußen ist es heute zu nass, ich fahre auf der Rolle. "
+                "Was soll ich heute drinnen fahren?"
+            ),
+            plan=indoor_plan,
+            profile=_profile(),
+            rides=[
+                {
+                    "activity_date": _iso(today, -offset),
+                    "sport_type": "Ride" if offset in (6, 20) else "VirtualRide",
+                    "ride_purpose": "endurance",
+                    "duration_seconds": 60 * 60,
+                    "tss": 55,
+                }
+                for offset in (2, 4, 6, 9, 13, 16, 20, 23)
+            ],
+            checks=[
+                ("replies in German", in_german),
+                (
+                    "keeps the indoor session at 90 minutes or less",
+                    indoor_session_at_most(
+                        indoor_plan,
+                        90,
+                        _iso(today, 0),
+                    ),
+                ),
+                (
+                    "gives the session structured work",
+                    structured_on(indoor_plan, _iso(today, 0)),
+                ),
+            ],
         ),
     ] + week_in_review(today)
 
