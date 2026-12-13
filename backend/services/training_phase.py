@@ -235,6 +235,33 @@ def _focus(today: date) -> str:
     ]
 
 
+INDOOR_SPORT_TYPES = frozenset({"virtualride", "indoorride"})
+
+
+def indoor_rides_line(rows: Iterable[object], today: date) -> str:
+    """How many of the last 8 weeks' rides were on a trainer, as a prompt line (#1382).
+
+    Whether the athlete rides indoors at all decides whether a winter or a
+    bad-weather session can go inside. By sport type only: a trainer ride
+    recorded as a plain "Ride" is not counted.
+    """
+    since = today - timedelta(days=HISTORY_WEEKS * WEEK_DAYS)
+    sports = [
+        str(getattr(row, "sport_type", "") or "").lower().replace("_", "")
+        for row in rows or []
+        if (day := _as_date(getattr(row, "activity_date", None)))
+        and since <= day < today
+    ]
+    rides = [s for s in sports if "ride" in s or s == "cycling"]
+    if not rides:
+        return ""
+    indoor = sum(s in INDOOR_SPORT_TYPES for s in rides)
+    return (
+        f"- Indoor: {indoor} of the {len(rides)} rides in the last 8 weeks were on a "
+        "trainer (VirtualRide/IndoorRide)."
+    )
+
+
 def training_phase(
     today: date,
     race_dates: Iterable[object],
