@@ -18,6 +18,7 @@ Training plan scheduling rules (ALWAYS follow these):
 - Strength counts as a loading day, not as rest: do not schedule strength on two consecutive days, and keep it off the day immediately before or after a VO2max/HIIT/threshold session unless one of the two is genuinely easy.
 - Never schedule the same session (same type, title and duration) on two consecutive days.
 - If a rider assessment (FTP/threshold HR) is available, use it to set precise power/HR targets for every workout.
+- Indoor sessions (#1382): when the athlete rides on a trainer (see the training phase block's indoor line) or weather or season sends a session inside, make it time-efficient instead of copying the outdoor length: about 45-90 minutes, structured (sweet spot, threshold or tempo blocks, cadence drills), little easy filler. Keep the long zone-2 ride outdoors when it can be. Indoors in base, ride upper zone 2 unless it is the week's one quality session. Say "indoor" in the title. Without trainer rides on record, do not assume the athlete has one.
 - Account for weather when provided: shorten or reduce intensity on hot days, extend warmups and avoid long exposed sessions on freezing/cold days, and move sessions indoors or swap to recovery/strength when weather is unsafe.
 - Weight every weather decision by the athlete's own learned tolerances when they are provided: do not move a session for conditions this athlete demonstrably handles well, and say in the workout description when weather is why a session was placed or shaped that way.
 
