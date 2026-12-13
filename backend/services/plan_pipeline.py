@@ -22,7 +22,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -627,6 +627,72 @@ def apply_plan_updates(
         else:
             result.append(day)
     return result
+
+
+def valid_additions(additions: list[dict]) -> list[dict]:
+    """The additions that are real days, each with a slot of its own.
+
+    Patches go through the canonical merge; additions went into the plan raw
+    (ai-trainer-ops#113). "2026-13-45" compares as a string inside the window,
+    fractional watts were kept as written, and two additions on one new date
+    both took slot 0, one session identity for two sessions.
+    """
+    valid: list[dict] = []
+    taken: dict[str, set[int]] = {}
+    for addition in additions:
+        try:
+            date.fromisoformat(str(addition.get("date") or ""))
+            day = schemas.PlanDay.model_validate(addition)
+        except ValueError:  # pydantic's ValidationError is one too
+            logger.warning("Dropping an invalid addition for %r", addition.get("date"))
+            continue
+        used = taken.setdefault(day.date, set())
+        if day.slot in used:
+            day.slot = max(used) + 1
+        used.add(day.slot)
+        valid.append(day.model_dump(by_alias=True, exclude_none=True))
+    return valid
+
+
+def gap_day_sessions(
+    plan: list[dict],
+    plan_updates: list[dict] | None,
+    today: str,
+    *,
+    horizon_days: int,
+) -> list[dict]:
+    """What ``plan_updates`` ask of the days the plan has no row for, as days.
+
+    A rest day is a gap in the plan: no row. ``apply_plan_updates`` patches the
+    rows there are, so a coach that moved Tuesday's session to Monday, a rest
+    day, freed Tuesday and dropped the Monday half: the session was gone, and
+    the reply said it had moved. Only a day in ``[today, today + horizon_days]``
+    counts, the window the nightly job extends the plan in: last week, or a day
+    three months out, is not a rest day of this plan.
+
+    A rest day among them asks for what the day already is; ``commit_plan_updates``
+    adds the others.
+    """
+    if not plan_updates:
+        return []
+    try:
+        horizon = (date.fromisoformat(today) + timedelta(days=horizon_days)).isoformat()
+    except (TypeError, ValueError):
+        return []
+    planned = {
+        str(day.get("date"))
+        for day in plan
+        if isinstance(day, dict) and day.get("date")
+    }
+    return valid_additions(
+        [
+            u
+            for u in plan_updates
+            if isinstance(u, dict)
+            and str(u.get("date") or "") not in planned
+            and today <= str(u.get("date") or "") <= horizon
+        ]
+    )
 
 
 def update_prior_check(
@@ -1597,12 +1663,17 @@ async def commit_plan_updates(
     source: str,
     now=None,
     timezone_name: str | None = None,
+    gap_days_within: int | None = None,
 ) -> PlanCommitResult:
     """Apply per-day updates through the same constraint-respecting pipeline.
 
     Updates that would violate a hard constraint are dropped before they are
     applied; completed days are never touched. ``source`` names the trigger
     (see ``PLAN_SOURCES``). Returns a ``PlanCommitResult`` (see ``commit_plan``).
+
+    With ``gap_days_within`` an update for a day the plan has no row for, a
+    rest day, adds that session when the day is at most that many days ahead
+    (``gap_day_sessions``). Without it such an update changes nothing.
     """
     resolved = _resolve_source(source)
     today = app_today_iso(now, timezone_name)
@@ -1610,6 +1681,19 @@ async def commit_plan_updates(
     base_dicts = _as_dicts(base_plan)
     filtered = filter_plan_updates_for_constraints(_as_dicts(plan_updates), constraints)
     proposed = apply_plan_updates(base_dicts, filtered)
+    additions = (
+        [
+            day
+            for day in gap_day_sessions(
+                base_dicts, filtered, today, horizon_days=gap_days_within
+            )
+            if not rest_days.is_rest(day)
+        ]
+        if gap_days_within is not None
+        else []
+    )
+    if additions:
+        proposed = [*(proposed if proposed is not None else base_dicts), *additions]
     if proposed is None:
         return PlanCommitResult(base_dicts, None, [])
     commitments = await _load_active_commitments(db, user.id, today=today)
