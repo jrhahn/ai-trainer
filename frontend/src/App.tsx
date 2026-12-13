@@ -30,6 +30,7 @@ const WorkoutPage = lazy(() => import('./pages/WorkoutPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 const AdminPage = lazy(() => import('./pages/AdminPage'))
 const SetupGuidePage = lazy(() => import('./pages/SetupGuidePage'))
+const MethodPage = lazy(() => import('./pages/MethodPage'))
 const PowerCurvePage = lazy(() => import('./pages/PowerCurvePage'))
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage'))
 const LegalNoticePage = lazy(() => import('./pages/LegalNoticePage'))
@@ -222,6 +223,9 @@ export default function App() {
         {/* Signed in or not: the landing page and the invitation link here (ai-trainer-ops#305). */}
         <Route path="/anleitung" element={<SetupGuidePage language="de" />} />
         <Route path="/guide" element={<SetupGuidePage language="en" />} />
+        {/* Signed in or not: how the coach works, linked from the landing page (ai-trainer-ops#374). */}
+        <Route path="/methodik" element={<MethodPage language="de" />} />
+        <Route path="/method" element={<MethodPage language="en" />} />
         {/* Reachable signed in or out: a reset link opens wherever it is clicked. */}
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />

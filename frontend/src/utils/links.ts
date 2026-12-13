@@ -44,6 +44,11 @@ export function setupGuideSection(language: Language | undefined, section: 'inte
   return `${guide.url}${guide[section]}`
 }
 
+/** How the coach works (ai-trainer-ops#374), in German or in English. */
+export function methodUrl(language: Language | undefined): string {
+  return language === 'de' ? '/methodik' : '/method'
+}
+
 /** The link a friend opens: the registration form with the code filled in. */
 export function inviteLink(code: string): string {
   return `${window.location.origin}/register?invite=${encodeURIComponent(code)}`

@@ -1,7 +1,7 @@
 {
   "name": "ai-trainer",
   "private": true,
-  "version": "0.144.1",
+  "version": "0.145.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

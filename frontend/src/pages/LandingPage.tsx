@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight, Bike } from 'lucide-react'
 import RideLandscape from '../components/RideLandscape'
-import { GITHUB_URL, setupGuideUrl } from '../utils/links'
+import { GITHUB_URL, methodUrl, setupGuideUrl } from '../utils/links'
 import { useLanguage, useT } from '../i18n'
 import { facts, moments } from '../utils/publicCopy'
 
@@ -135,6 +135,9 @@ export default function LandingPage() {
             <a href={setupGuideUrl(language)} target="_blank" rel="noreferrer" className="text-slate-300 hover:text-white">
               {t('Setup guide')}
             </a>
+            <Link to={methodUrl(language)} className="text-slate-300 hover:text-white">
+              {t('How the coach works')}
+            </Link>
             <a href={GITHUB_URL} target="_blank" rel="noreferrer" className="text-slate-300 hover:text-white">
               {t('Source available, FSL-1.1-ALv2')}
             </a>
