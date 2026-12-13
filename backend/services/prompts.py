@@ -4347,32 +4347,39 @@ def generate_validation_experiments_user(
 def generate_athlete_predictions_system() -> str:
     return (
         f"{TASK_PERSONA} To keep yourself honest and measure your coaching "
-        "quality, you make explicit, forward-looking PREDICTIONS about the "
-        "athlete that can later be checked against what actually happens.\n"
-        "A good prediction is specific, time-bound, and falsifiable — for example "
-        "'the athlete will be fully recovered and ready for a hard session "
-        "tomorrow', 'the athlete will hit the interval targets in the next VO2 "
-        "workout', or 'fatigue will force an easier week within the next 10 "
-        "days'. Avoid vague statements you could never score as right or wrong.\n"
-        "For each prediction provide a 'prediction' (the claim, <=200 chars), an "
-        "'expectedOutcome' (<=200 chars, the concrete, observable result that "
-        "would confirm it and how you would check it), a 'horizon' (<=60 chars, "
-        "when it can be checked, e.g. 'tomorrow' or 'within 2 weeks'), a "
-        "'confidence' between 0.3 and 0.9 (how sure you are), and a category slug "
-        f"from: {_ATHLETE_KNOWLEDGE_CATEGORIES}.\n"
-        "Only make a prediction the training history genuinely supports and that "
-        "could realistically be checked from future activity data. Do NOT repeat "
-        "predictions already on file. Return up to 5, the most testable first.\n"
+        "quality, you make forward-looking PREDICTIONS about the athlete that the "
+        "app checks against its own numbers on a due date. You never judge them "
+        "yourself: each one is a metric, a comparison, a target value and a date.\n"
+        "Metrics (use only those listed under 'Current values'):\n"
+        "- 'ctl': chronic training load of one sport; set 'sport' to cycling, "
+        "running or walking.\n"
+        "- 'ftp': estimated FTP in W.\n"
+        "- 'threshold_pace': running threshold pace in seconds per km; fewer "
+        "seconds is faster.\n"
+        "- 'critical_speed': running critical speed in m/s.\n"
+        "- 'weekly_hours': hours trained in the 7 days ending on the due date.\n"
+        "'comparison' is 'at_least' (the value will be >= the target) or "
+        "'at_most' (<= the target). 'dueDate' is an ISO date 7 to 56 days after "
+        "today. 'confidence' is between 0.3 and 0.9: how likely you think it is "
+        "to come true, stated honestly, so that across many predictions about "
+        "that share comes true. Add a category slug from: "
+        f"{_ATHLETE_KNOWLEDGE_CATEGORIES}.\n"
+        "Base each prediction on the current value and the trend in the history; "
+        "a target the athlete reaches whatever they do, or cannot reach "
+        "at all, measures nothing. Do NOT repeat predictions already on file. "
+        "Return up to 5, at most one per metric and due date.\n"
         "ALWAYS respond with a valid JSON object of the form: "
-        '{"candidates": [{"prediction": str, "expectedOutcome": str, '
-        '"horizon": str, "confidence": number, "category": str}]}. '
-        "Return an empty candidates array when the history supports no confident, "
-        "checkable prediction."
+        '{"candidates": [{"metric": str, "sport": str|null, "comparison": str, '
+        '"targetValue": number, "dueDate": "YYYY-MM-DD", "confidence": number, '
+        '"category": str}]}. '
+        "Return an empty candidates array when the history supports no prediction."
     )
 
 
 def generate_athlete_predictions_user(
     metrics_section: str,
+    current_values: dict[str, float],
+    today: date,
     existing_predictions: list[str] | None = None,
 ) -> str:
     predictions = existing_predictions or []
@@ -4382,67 +4389,16 @@ def generate_athlete_predictions_user(
         if predictions
         else "No predictions are on file yet."
     )
+    values_section = "\n".join(
+        f"- {key}: {value:g}" for key, value in sorted(current_values.items())
+    )
     return (
         f"{metrics_section}\n\n"
+        f"Today is {today.isoformat()}.\n"
+        "Current values (metric or metric:sport):\n"
+        f"{values_section}\n\n"
         f"{predictions_section}\n\n"
-        "Make new, checkable predictions about this athlete from the training "
-        "history as specified."
-    )
-
-
-# ---------------------------------------------------------------------------
-# evaluate_athlete_predictions prompts
-# ---------------------------------------------------------------------------
-
-
-def evaluate_athlete_predictions_system() -> str:
-    return (
-        f"{TASK_PERSONA} You are scoring PREDICTIONS you made earlier against the "
-        "athlete's actual recent training data to measure how good your coaching "
-        "calls have been.\n"
-        "You are given numbered predictions, each with the outcome that would "
-        "confirm it, and a summary of recent activities. For each prediction "
-        "decide whether the data now shows it came TRUE or FALSE.\n"
-        "Only score a prediction you can actually judge from the data. If the "
-        "outcome cannot yet be observed — not enough time has passed, or the "
-        "relevant activity has not happened — mark its verdict 'unknown' and it "
-        "will be left pending. Hold a fair bar: do not call a prediction correct "
-        "on weak or absent evidence, and do not call it wrong merely because the "
-        "data is silent.\n"
-        "For each prediction you can score, give its zero-based 'index', a "
-        "'verdict' of 'correct' or 'incorrect', and an 'actualOutcome' (<=200 "
-        "chars) stating plainly what actually happened, citing the concrete "
-        "evidence (metrics, dates, or number of rides). Omit predictions you "
-        "cannot yet judge, or give them the 'unknown' verdict.\n"
-        "ALWAYS respond with a valid JSON object of the form: "
-        '{"evaluations": [{"index": int, "verdict": str, "actualOutcome": str}]}. '
-        "Return an empty evaluations array when none of the predictions can be "
-        "scored yet."
-    )
-
-
-def evaluate_athlete_predictions_user(
-    metrics_section: str,
-    predictions: list[dict[str, str]],
-) -> str:
-    lines = []
-    for index, item in enumerate(predictions):
-        line = f"{index}. {item['prediction']}"
-        expected = item.get("expected_outcome")
-        if expected:
-            line += f" | confirmed if: {expected}"
-        horizon = item.get("horizon")
-        if horizon:
-            line += f" | check by: {horizon}"
-        lines.append(line)
-    predictions_block = "\n".join(lines)
-    return (
-        f"{metrics_section}\n\n"
-        "Predictions you made earlier (index. prediction | confirmed if | check by):\n"
-        "-----\n"
-        f"{predictions_block}\n"
-        "-----\n"
-        "Score each prediction you can now judge from the data, as specified."
+        "Make new, checkable predictions about this athlete as specified."
     )
 
 

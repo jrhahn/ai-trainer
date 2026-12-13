@@ -3,10 +3,18 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Literal, Optional
 
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import (
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
+
+from domain import prediction_claims
 from schemas.base import CamelModel, _to_camel
 
 
@@ -205,7 +213,16 @@ class AthleteExperimentUpdateRequest(CamelModel):
     status: Optional[AthleteExperimentStatus] = None
 
 
-AthletePredictionStatus = Literal["pending", "correct", "incorrect"]
+# ``unverifiable``: a checkable prediction whose metric the app could not
+# compute for its due date (ai-trainer-ops#383). Neither a hit nor a miss, so it
+# counts towards nothing.
+AthletePredictionStatus = Literal["pending", "correct", "incorrect", "unverifiable"]
+# What an athlete may set by hand. Never ``unverifiable``: only the check says so.
+AthletePredictionVerdict = Literal["pending", "correct", "incorrect"]
+PredictionMetric = Literal[
+    "ctl", "ftp", "threshold_pace", "critical_speed", "weekly_hours"
+]
+PredictionComparison = Literal["at_least", "at_most"]
 
 
 class AthletePredictionSchema(CamelModel):
@@ -216,7 +233,18 @@ class AthletePredictionSchema(CamelModel):
     horizon: str = ""
     category: str
     confidence: float
+    # The confidence the coach stated when it made the call; ``confidence``
+    # moves with the outcome (ai-trainer-ops#27). NULL on rows from before it.
+    stated_confidence: Optional[float] = None
     status: AthletePredictionStatus
+    # A checkable prediction (ai-trainer-ops#383) carries these; an old
+    # free-text one has them all NULL and is never counted.
+    metric: Optional[str] = None
+    sport: Optional[str] = None
+    comparison: Optional[str] = None
+    target_value: Optional[float] = None
+    due_date: Optional[date] = None
+    actual_value: Optional[float] = None
     created_at: datetime
     evaluated_at: Optional[datetime] = None
     updated_at: datetime
@@ -229,11 +257,18 @@ class AthletePredictionSchema(CamelModel):
 
 
 class AthletePredictionAccuracy(CamelModel):
-    """Coaching-quality summary: how many predictions were checked and hit."""
+    """How many checkable predictions the app checked, and how many came true.
+
+    Only predictions the code checked count (ai-trainer-ops#383); old free-text
+    ones, which a model graded, do not. ``accuracy`` stays ``None`` until
+    ``hit_rate_from`` predictions are checked: below that one call moves the
+    rate by five points or more.
+    """
 
     evaluated: int
     correct: int
     accuracy: Optional[float] = None
+    hit_rate_from: int = prediction_claims.MIN_CHECKED_FOR_HIT_RATE
 
 
 class AthletePredictionsResponse(CamelModel):
@@ -248,4 +283,71 @@ class AthletePredictionUpdateRequest(CamelModel):
     horizon: Optional[str] = None
     category: Optional[str] = None
     confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
-    status: Optional[AthletePredictionStatus] = None
+    status: Optional[AthletePredictionVerdict] = None
+
+
+class PredictionCandidate(CamelModel):
+    """A checkable prediction as the model proposes it (ai-trainer-ops#383).
+
+    Validated before anything is stored; a candidate that fails is dropped. The
+    caller passes ``context={"today": date, "metrics": {...}}``: the due date
+    has to fall in the window from ``today``, and the metric (with its sport, for
+    CTL) has to be one the app can compute for this athlete now, the same keys
+    :func:`services.prediction_checks.current_values` returns.
+    """
+
+    metric: PredictionMetric
+    sport: Optional[str] = None
+    comparison: PredictionComparison
+    target_value: float
+    due_date: date
+    confidence: float = Field(ge=0.0, le=1.0)
+    category: str = "general"
+
+    @field_validator("sport")
+    @classmethod
+    def _known_sport(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip().lower()
+        if not cleaned:
+            return None
+        if cleaned not in prediction_claims.CTL_SPORTS:
+            raise ValueError(f"sport must be one of {prediction_claims.CTL_SPORTS}")
+        return cleaned
+
+    @model_validator(mode="after")
+    def _checkable(self, info: ValidationInfo) -> "PredictionCandidate":
+        if prediction_claims.needs_sport(self.metric):
+            if self.sport is None:
+                raise ValueError(f"a {self.metric} prediction names its sport")
+        else:
+            self.sport = None
+        spec = prediction_claims.METRICS[self.metric]
+        if not spec.minimum <= self.target_value <= spec.maximum:
+            raise ValueError(
+                f"target for {self.metric} must be within "
+                f"{spec.minimum:g}..{spec.maximum:g}"
+            )
+        self.target_value = prediction_claims.rounded(self.metric, self.target_value)
+        context = info.context or {}
+        today = context.get("today")
+        if today is not None:
+            earliest = today + timedelta(days=prediction_claims.MIN_HORIZON_DAYS)
+            latest = today + timedelta(days=prediction_claims.MAX_HORIZON_DAYS)
+            if not earliest <= self.due_date <= latest:
+                raise ValueError(
+                    f"due date must be between {earliest.isoformat()} "
+                    f"and {latest.isoformat()}"
+                )
+        available = context.get("metrics")
+        if available is not None and metric_key(self.metric, self.sport) not in (
+            available
+        ):
+            raise ValueError("the app computes no such metric for this athlete")
+        return self
+
+
+def metric_key(metric: str, sport: str | None) -> str:
+    """``ctl:cycling`` for a per-sport metric, ``ftp`` for the others."""
+    return f"{metric}:{sport}" if sport else metric

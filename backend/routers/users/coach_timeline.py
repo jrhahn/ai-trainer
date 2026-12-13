@@ -13,6 +13,7 @@ import crud
 import models
 import schemas
 from database import get_db
+from domain import prediction_claims
 from routers.dependencies import deleted_or_404, updated_or_404
 from services import athlete_inquiry, plan_translations
 from services.athlete_language import interface_language
@@ -366,7 +367,7 @@ async def list_athlete_predictions(
         accuracy=schemas.AthletePredictionAccuracy(
             evaluated=evaluated,
             correct=correct,
-            accuracy=(correct / evaluated) if evaluated else None,
+            accuracy=prediction_claims.hit_rate(evaluated, correct),
         ),
     )
 

@@ -1239,11 +1239,38 @@ export const DE: Record<string, string> = {
   'Where unsure, your coach suggests a small experiment to settle the question with data instead of guessing. Run one, then mark it done or dismiss it.':
     'Wo der Coach unsicher ist, schlägt er ein kleines Experiment vor, um die Frage mit Daten zu klären statt zu raten. Mach eines und markiere es dann als erledigt oder verwirf es.',
   Predictions: 'Vorhersagen',
-  'To measure the quality of the coaching, your coach makes checkable predictions and later scores them against what actually happened.':
-    'Um die eigene Coaching-Qualität zu messen, macht der Coach überprüfbare Vorhersagen und vergleicht sie später mit dem, was tatsächlich passiert ist.',
-  'So far {count} evaluated predictions were correct ({percent}% accuracy).':
-    'Bisher waren {count} ausgewerteten Vorhersagen richtig ({percent} % Trefferquote).',
-  '{correct} of {evaluated}': '{correct} von {evaluated}',
+  'The predictions still open. A new one names a number the app computes and a due date, and the app checks it on that date.':
+    'Die noch offenen Vorhersagen. Eine neue nennt eine Zahl, die die App berechnet, und einen Stichtag, an dem die App sie prüft.',
+  'checked by the app on {date}': 'prüft die App am {date}',
+  // Expert mode: predicted → what happened (ai-trainer-ops#383)
+  'Predicted → what happened': 'Vorhergesagt → eingetreten',
+  'Each prediction names a number the app computes. On the due date the app checks it, not the coach.':
+    'Jede Vorhersage nennt eine Zahl, die die App berechnet. Am Stichtag prüft die App sie, nicht der Coach.',
+  '{correct} of {checked} checked predictions came true ({percent}%).':
+    '{correct} von {checked} geprüften Vorhersagen sind eingetroffen ({percent} %).',
+  'None checked yet. The hit rate shows from {from} checked predictions on.':
+    'Noch keine geprüft. Die Trefferquote erscheint ab {from} geprüften Vorhersagen.',
+  '{checked} prediction checked so far. The hit rate shows from {from} checked predictions on.':
+    'Bisher {checked} Vorhersage geprüft. Die Trefferquote erscheint ab {from} geprüften Vorhersagen.',
+  '{checked} predictions checked so far. The hit rate shows from {from} checked predictions on.':
+    'Bisher {checked} Vorhersagen geprüft. Die Trefferquote erscheint ab {from} geprüften Vorhersagen.',
+  Hit: 'Treffer',
+  Miss: 'Daneben',
+  'Not checkable': 'Nicht prüfbar',
+  'stated {percent}%': 'angegeben {percent} %',
+  'actual {value}': 'tatsächlich {value}',
+  'no value that day': 'kein Wert an dem Tag',
+  'Cycling CTL': 'CTL Radfahren',
+  'Running CTL': 'CTL Laufen',
+  'Walking CTL': 'CTL Gehen',
+  'Estimated FTP': 'Geschätzte FTP',
+  'Threshold pace': 'Schwellenpace',
+  'Critical speed': 'Kritische Geschwindigkeit',
+  'Training hours in the 7 days to that date': 'Trainingsstunden in den 7 Tagen bis dahin',
+  '{subject} at least {value}': '{subject} mindestens {value}',
+  '{subject} at most {value}': '{subject} höchstens {value}',
+  '{subject} {value} or faster': '{subject} {value} oder schneller',
+  '{subject} {value} or slower': '{subject} {value} oder langsamer',
   'Privacy Controls': 'Datenschutz',
   'Learn from conversations': 'Aus Gesprächen lernen',
   'When enabled, your coach updates the memory after each chat. When disabled, no new patterns are stored and existing memory is not used in coach responses.':
@@ -1338,12 +1365,10 @@ export const DE: Record<string, string> = {
   'More: predictions and details': 'Mehr: Vorhersagen und Details',
   'Consumed tokens': 'Verbrauchte Tokens',
   "Your coach's track record": 'Die Bilanz deines Coaches',
-  'Your coach made {n} checkable prediction about you.': 'Dein Coach hat {n} überprüfbare Vorhersage über dich gemacht.',
   'Your coach made {n} checkable predictions about you.': 'Dein Coach hat {n} überprüfbare Vorhersagen über dich gemacht.',
   '{correct} came true ({percent}%)': 'Eingetroffen: {correct} ({percent} %)',
   ', none missed so far.': ', bisher keine daneben.',
   'The {n} it got wrong': 'Die {n}, bei denen er danebenlag',
-  'Expected: {outcome}': 'Erwartet: {outcome}',
   'What happened instead: {outcome}': 'Was stattdessen passiert ist: {outcome}',
   'not recorded': 'nicht erfasst',
   'Downloading… {processed}/{total}': 'Wird geladen … {processed}/{total}',
@@ -1843,8 +1868,8 @@ export const DE: Record<string, string> = {
   'Hypotheses and predictions': 'Hypothesen und Vorhersagen',
   'After every session the app forms hypotheses from the performance estimate, such as “threshold is the limiter”, each with its evidence, a confidence and other possible explanations. A hypothesis the data no longer support loses confidence and is eventually dropped. Your first rides test what the coach assumed at the start, such as your weekly hours.':
     'Nach jeder Einheit bildet die App Hypothesen aus der Leistungsschätzung, etwa „die Schwelle ist der Limiter“, jede mit ihren Belegen, einer Sicherheit und anderen möglichen Erklärungen. Eine Hypothese, die die Daten nicht mehr stützen, verliert an Sicherheit und fällt schließlich weg. Deine ersten Fahrten prüfen, was der Coach am Anfang angenommen hat, etwa deine Wochenstunden.',
-  'Once a week the language model makes concrete predictions and scores the earlier ones against the training data that has come in since. A hit raises a prediction’s confidence, a miss lowers it. The model does this scoring by reading the data, not a formula.':
-    'Einmal pro Woche macht das Sprachmodell konkrete Vorhersagen und bewertet die früheren an den Trainingsdaten, die seitdem dazugekommen sind. Ein Treffer hebt die Sicherheit einer Vorhersage, ein Fehlschlag senkt sie. Diese Bewertung macht das Modell, indem es die Daten liest, nicht eine Formel.',
+  'Once a week the language model proposes predictions about numbers the app computes: the fitness of a sport, the FTP or pace estimate, or the hours a week, each with a target and a due date. On the due date the app checks them itself; the model never grades its own predictions. Expert mode lists each one with what happened, and the hit rate from 20 checked predictions on.':
+    'Einmal pro Woche schlägt das Sprachmodell Vorhersagen über Zahlen vor, die die App berechnet: die Fitness einer Sportart, die FTP- oder Pace-Schätzung oder die Stunden pro Woche, jeweils mit einem Zielwert und einem Stichtag. Am Stichtag prüft die App sie selbst; das Modell bewertet seine Vorhersagen nie. Der Expertenmodus zeigt jede mit dem, was eingetreten ist, und ab 20 geprüften Vorhersagen die Trefferquote.',
   'The knowledge base': 'Die Wissensbasis',
   'In the coach chat, and only there, the app looks up passages from a small knowledge base when a question calls for sports science. Passages are found by the similarity of their text to the question, and only those above a fixed threshold reach the coach.':
     'Im Coach-Chat, und nur dort, schlägt die App Abschnitte in einer kleinen Wissensbasis nach, wenn eine Frage Sportwissenschaft braucht. Gefunden werden die Abschnitte über die Ähnlichkeit ihres Textes mit der Frage, und nur die über einer festen Schwelle erreichen den Coach.',
@@ -1869,8 +1894,8 @@ export const DE: Record<string, string> = {
     'Übertragung zwischen Sportarten ist nicht modelliert: Eine lange Wanderung bringt deiner Rad-Fitness hier nichts.',
   'The plan comes from a language model. The rules catch the errors they were written for, not every error.':
     'Der Plan kommt von einem Sprachmodell. Die Regeln fangen die Fehler, für die sie geschrieben sind, nicht jeden Fehler.',
-  'Predictions are scored by the language model, not by a formula.':
-    'Vorhersagen bewertet das Sprachmodell, keine Formel.',
+  'The language model picks what to predict, so the hit rate measures its calls, not the coaching as a whole.':
+    'Was vorhergesagt wird, wählt das Sprachmodell; die Trefferquote misst also seine Vorhersagen, nicht das Coaching als Ganzes.',
   'The knowledge base holds summaries written for this app, partly drafted with an AI model, not the studies themselves. A summary can simplify or miss a nuance.':
     'Die Wissensbasis enthält Zusammenfassungen, die für diese App geschrieben wurden, teils mit einem KI-Modell entworfen, nicht die Studien selbst. Eine Zusammenfassung kann vereinfachen oder eine Feinheit verfehlen.',
   'Every citation in it was checked against Europe PMC, or Crossref for the two works not indexed there, and every claim attributed to a study was compared with its abstract. Wrong references and the claims built on them were corrected.':
