@@ -1100,16 +1100,16 @@ describe('DashboardPage — the coach first, the rest one tap away', () => {
     expect(container.querySelector('details')).toBeNull()
   })
 
-  it('has no "More" for 19 checked predictions, which give no hit rate yet', async () => {
+  it('leaves the track record out for 19 checked predictions, which give no hit rate yet', async () => {
     mockFetchPredictions.mockResolvedValue({
       predictions: [],
       accuracy: { evaluated: 19, correct: 19, accuracy: null, hitRateFrom: 20 },
     })
     setupStore({ rideMetricsHistory: [] })
-    const { container } = renderDashboard()
+    renderDashboard()
     await waitFor(() => expect(mockFetchPredictions).toHaveBeenCalled())
-    await act(async () => {})
-    expect(container.querySelector('details')).toBeNull()
+    const overview = await openOverview()
+    expect(within(overview).queryByTestId('prediction-scoreboard-stub')).toBeNull()
   })
 
   it('keeps scored predictions reachable without other rides', async () => {
