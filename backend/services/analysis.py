@@ -2263,7 +2263,7 @@ def estimate_ftp_over_time(
     window = _dt.timedelta(days=max(1, smoothing_days))
 
     result: list[dict] = []
-    for i, (date_str, raw_ftp) in enumerate(raw_estimates):
+    for date_str, raw_ftp in raw_estimates:
         try:
             end_date = _dt.date.fromisoformat(date_str)
         except ValueError:

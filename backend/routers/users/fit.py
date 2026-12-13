@@ -205,7 +205,7 @@ async def upload_fit_files_bulk(
     first_payload = True
     rate_limited = False
 
-    for index, file in enumerate(files):
+    for file in files:
         filename = file.filename or "unnamed"
         # No short cut on ``rate_limited`` here: a ride older than
         # ``FIT_ANALYSIS_RECENT_DAYS`` costs nothing, so a spent allowance must

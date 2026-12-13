@@ -36,7 +36,8 @@ _COLUMNS = (
 
 def upgrade() -> None:
     for table, column, fallback in _COLUMNS:
-        op.execute(f"UPDATE {table} SET {column} = {fallback} WHERE {column} IS NULL")
+        # Names and fallbacks from _COLUMNS above, never from input.
+        op.execute(f"UPDATE {table} SET {column} = {fallback} WHERE {column} IS NULL")  # noqa: S608
         with op.batch_alter_table(table) as batch:
             batch.alter_column(
                 column, existing_type=sa.DateTime(timezone=True), nullable=False

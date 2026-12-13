@@ -95,7 +95,7 @@ def reconcile_duration(
     s = _as_positive_int(scalar)
     lo2 = lo_e if lo_e is not None else (s if s is not None else hi_e)
     hi2 = hi_e if hi_e is not None else (s if s is not None else lo_e)
-    assert lo2 is not None and hi2 is not None  # at least one explicit bound
+    assert lo2 is not None and hi2 is not None  # noqa: S101 - narrowing; at least one explicit bound
     return (lo2, hi2) if lo2 <= hi2 else (hi2, lo2)
 
 

@@ -11,6 +11,7 @@ name: Security
 # at a time:
 #
 #   semgrep      gate   (backlog cleared in #762)
+#   workflows    gate   (actionlint and zizmor; backlog cleared in ai-trainer-ops#361)
 #   pip-audit    report; the weekly run fails on a finding (alarm)
 #   npm audit    report
 #   trivy        report
@@ -46,6 +47,10 @@ concurrency:
 
 env:
   PIP_AUDIT_VERSION: 2.10.1
+  ZIZMOR_VERSION: 1.33.1
+  SHELLCHECK_PY_VERSION: 0.11.0.1
+  ACTIONLINT_VERSION: 1.7.12
+  ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
   SEMGREP_VERSION: 1.179.0
   TRIVY_IMAGE: aquasec/trivy:0.75.0@sha256:af6acf9a6b85dfe389a1941505c0ce9efef52a4719635e1a962f022a3d855daa
   ZAP_IMAGE: zaproxy/zap-stable:2.17.0@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef
@@ -60,6 +65,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -138,9 +145,49 @@ jobs:
       # scheduled run. After the upload, so the report is always attached.
       - name: Alarm on a pip-audit finding (weekly run only)
         if: github.event_name == 'schedule' && steps.pip_audit.outputs.status != '0'
+        env:
+          STATUS: ${{ steps.pip_audit.outputs.status }}
         run: |
-          echo "::error::pip-audit exit status ${{ steps.pip_audit.outputs.status }}: see the job summary and the dependency-audit artifact."
+          echo "::error::pip-audit exit status ${STATUS}: see the job summary and the dependency-audit artifact."
           exit 1
+
+  workflows:
+    # A GATE, like semgrep (ai-trainer-ops#361). The workflows are pinned by
+    # commit (#286); these check the rest: actionlint for syntax, expressions
+    # and shellcheck on every run: block; zizmor for template injection,
+    # broad permissions, risky triggers and persisted credentials. A false
+    # positive is annotated in place (`# zizmor: ignore[<audit>]`, a
+    # shellcheck directive) with a reason, never excluded by path.
+    name: Workflows (actionlint, zizmor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: '3.12'
+
+      - name: actionlint (with shellcheck)
+        run: |
+          # Pinned shellcheck, so a runner image update cannot change
+          # what the gate finds; actionlint finds it on the PATH.
+          uv tool install "shellcheck-py==${SHELLCHECK_PY_VERSION}"
+          tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "/tmp/$tarball" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$tarball"
+          echo "$ACTIONLINT_SHA256  /tmp/$tarball" | sha256sum -c -
+          tar -xzf "/tmp/$tarball" -C /tmp actionlint
+          /tmp/actionlint -color
+
+      - name: zizmor
+        env:
+          # For the online audits: impostor commits and actions with known
+          # advisories. Read-only, this workflow's own token.
+          GH_TOKEN: ${{ github.token }}
+        run: uvx "zizmor==${ZIZMOR_VERSION}" --format=github .github/workflows
 
   semgrep:
     # A GATE: any finding fails the job. A false positive is annotated in place
@@ -151,6 +198,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -221,6 +270,8 @@ jobs:
       HAS_DOCKERHUB: ${{ secrets.DOCKERHUB_TOKEN != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Log in to Docker Hub
         # Anonymous pulls share a rate limit per runner IP, and it ran out

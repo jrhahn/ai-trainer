@@ -426,7 +426,7 @@ async def test_an_expired_device_does_not_skip_the_second_step(
 
     async with TestSessionLocal() as db:
         user = await crud.get_user_by_email_simple(db, "rider@example.com")
-        for device in await db.scalars(
+        for _device in await db.scalars(
             models.TrustedDevice.__table__.select().where(
                 models.TrustedDevice.user_id == user.id
             )

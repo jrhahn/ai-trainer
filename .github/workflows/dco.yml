@@ -25,6 +25,7 @@ jobs:
       # edit the script that judges it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: ${{ github.event.pull_request.base.sha }}
       - name: Check every commit for a sign-off by its author
         # pipefail: a failed `gh api` must fail the job, not hand the checker

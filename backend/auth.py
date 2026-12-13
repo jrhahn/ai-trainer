@@ -24,7 +24,7 @@ from domain import passwords
 from database import get_db
 from schemas import NormalizedEmail
 
-_JWT_SECRET_DEFAULT = "change-me-in-production"
+_JWT_SECRET_DEFAULT = "change-me-in-production"  # noqa: S105 - the placeholder a deployment is refused with
 _MIN_HMAC_SECRET_BYTES = 32
 logger = logging.getLogger(__name__)
 
@@ -165,14 +165,14 @@ def _decode(token: str) -> dict:
     """Verify the signature and expiry, or raise 401. Says nothing about revocation."""
     try:
         return jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
-    except jwt.ExpiredSignatureError:
+    except jwt.ExpiredSignatureError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired"
-        )
-    except jwt.InvalidTokenError:
+        ) from exc
+    except jwt.InvalidTokenError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
-        )
+        ) from exc
 
 
 def create_access_token(
