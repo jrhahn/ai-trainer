@@ -14,7 +14,9 @@ this prints, as one JSON document:
 - ``events``, oldest first: the chat, with the messages just before the window
   as context; every plan change with its source and reason; the narratives of
   automated runs; rides; workout logs; and which replies and days got a "This
-  is wrong" flag, without the flag's text;
+  is wrong" flag, without the flag's text. A reply the coach wrote twice
+  carries ``rewrite_reasons``, the checks its first draft failed, and a reply
+  that gave one its ``affected_until`` (ai-trainer-ops#375);
 - ``coach_actions``, what the judge judges: each reply in the chat, with the
   ``coach_chat`` batches it made, and each batch from a trigger the coach runs
   on its own, with its narrative where there is one.
@@ -160,6 +162,13 @@ def _message(message, narrates: str | None = None, context: bool = False) -> dic
         text=message.content,
         plan_update_count=message.plan_update_count,
     )
+    # Why the coach rewrote the reply and the span it gave, where it did
+    # (ai-trainer-ops#375); left out for the replies without them.
+    if message.rewrite_reasons:
+        event["rewrite_reasons"] = message.rewrite_reasons
+    for name in ("affected_until", "draft_affected_until"):
+        if (day := getattr(message, name)) is not None:
+            event[name] = day.isoformat()
     if narrates:
         event["narrates"] = narrates
     if context:

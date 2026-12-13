@@ -55,6 +55,12 @@ logger = logging.getLogger(__name__)
 _RATIONALE_FIELDS = ("physiology_rationale", "context_rationale", "objective_rationale")
 
 
+def _as_date(value: object) -> _date | None:
+    """``value`` if it is a date, else ``None``: the reply's ``affectedUntil``
+    is read into a date already (``ai_service._affected_until_of``)."""
+    return value if isinstance(value, _date) else None
+
+
 @dataclass
 class ReplyOutcome:
     """What applying the reply produced, for the response."""
@@ -402,6 +408,12 @@ async def apply_reply(
     assistant_message.rationale_json = {
         name: text for name in _RATIONALE_FIELDS if (text := result.get(name))
     } or None
+    # Why the reply was rewritten, and the span it gave (ai-trainer-ops#375).
+    assistant_message.rewrite_reasons = result.get("rewrite_reasons") or None
+    assistant_message.affected_until = _as_date(result.get("affected_until"))
+    assistant_message.draft_affected_until = _as_date(
+        result.get("draft_affected_until")
+    )
 
     # Record the arrangement *before* the plan write, so the guard protecting a
     # committed day is already in force for the very write that agreed it — a

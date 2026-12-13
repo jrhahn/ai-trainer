@@ -2,7 +2,7 @@
 
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
@@ -10,6 +10,7 @@ from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     Float,
     ForeignKey,
@@ -783,6 +784,18 @@ class ChatMessage(Base):
     # for evaluation only: the athlete no longer sees them, and the chat history
     # does not return them (ai-trainer-ops#354).
     rationale_json: Mapped[Any | None] = mapped_column(JSON, nullable=True)
+    # Why a coach reply was written a second time, as the list of checks its
+    # first draft failed (``["span", "left_in_span"]``); ``None`` for a reply
+    # that was not rewritten. ``coach_rewrites_total`` counts the same reasons
+    # but by no athlete, so a single athlete's rewrites were not readable
+    # (ai-trainer-ops#375).
+    rewrite_reasons: Mapped[Any | None] = mapped_column(JSON, nullable=True)
+    # The last day the reply says a reported situation affects the plan, its
+    # ``affectedUntil`` (ai-trainer-ops#344, #375); ``None`` when it gave none.
+    affected_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # The first draft's ``affectedUntil`` when the reply was rewritten: the
+    # ``left_in_span`` check reads the draft's, which the rewrite may change.
+    draft_affected_until: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     user: Mapped["User"] = relationship(back_populates="chat_messages")
 

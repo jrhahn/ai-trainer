@@ -89,6 +89,9 @@ async def _seed(db) -> dict[str, str]:
         "Thursday is now a rest day.",
         _utc(2026, 10, 14, 8, 0, 5),
         plan_update_count=1,
+        rewrite_reasons=["span", "left_in_span"],
+        affected_until=date(2026, 10, 17),
+        draft_affected_until=date(2026, 10, 16),
     )
 
     change(
@@ -268,6 +271,24 @@ async def test_coach_actions_are_replies_and_the_coachs_own_runs(seeded):
     assert run["message"] == seeded["narrative"]
     narrative = next(e for e in digest["events"] if e["id"] == seeded["narrative"])
     assert narrative["narrates"] == "night-batch"
+
+
+@pytest.mark.asyncio
+async def test_a_rewritten_reply_says_why_and_the_span_it_gave(seeded):
+    """For the weekly review of one athlete (ai-trainer-ops#375)."""
+    digest = await cwd.build("owner@example.com", UNTIL)
+    events = {e["id"]: e for e in digest["events"]}
+
+    reply = events[seeded["reply"]]
+    assert reply["rewrite_reasons"] == ["span", "left_in_span"]
+    assert reply["affected_until"] == "2026-10-17"
+    assert reply["draft_affected_until"] == "2026-10-16"
+    for other in (seeded["narrative"], seeded["context_answer"]):
+        assert not {
+            "rewrite_reasons",
+            "affected_until",
+            "draft_affected_until",
+        } & set(events[other])
 
 
 @pytest.mark.asyncio
