@@ -5,8 +5,11 @@
 Durability is the ability to hold physiological function late in a long ride —
 after several hours and several thousand kilojoules of work. It is measured as
 the *decline* in a performance marker after prolonged exercise, not as a fresh
-capacity, and it is largely independent of the numbers a rider produces rested
-(Maunder et al., 2021).
+capacity: the profile measured in a rested athlete shifts during prolonged
+exercise, and standard profiling does not capture that shift (Maunder et al.,
+2021). In two studies the size of the decline could not be predicted from fresh
+measures such as VO2max, relative FTP or lactate threshold (Barsumyan et al.,
+2025; Ørtenblad et al., 2024).
 
 This is why two riders with the same FTP can finish a five-hour ride very
 differently. Laboratory profiling has traditionally measured VO2max, threshold
@@ -28,16 +31,19 @@ fresh, impose prolonged work, then re-measure the same marker.
 
 The load matters more than the clock. Durability decline scales with
 **accumulated work (kJ)** and with the intensity of that work, so three hours of
-racing degrade performance far more than three hours of Zone 2. Recent work in
-amateur road cyclists found the size of the late-ride power decline predicted
-competitive success independently of fresh power (Barsumyan et al., 2025).
+racing degrade performance far more than three hours of Zone 2. In 20 trained
+amateur road cyclists, 5-min and 20-min all-out power fell by about 10% after
+1,000 kJ ridden at 80% of their fresh 20-min power, and the size of that fall
+was unrelated to VO2max or relative FTP (Barsumyan et al., 2025).
 
 ## Cardiac drift and decoupling
 
 **Cardiovascular drift** is the gradual rise in heart rate, and fall in stroke
-volume, during prolonged steady exercise at constant power. It is driven by
-rising core temperature and progressive loss of plasma volume through sweating,
-and it is not by itself a sign of poor fitness (Coyle & González-Alonso, 2001).
+volume, during prolonged steady exercise at constant power. Coyle & González-Alonso
+(2001) argue that the fall in stroke volume after 10–20 min of exercise is
+primarily a consequence of the rising heart rate, rather than of blood shifting
+to the skin as body temperature rises. Heat and dehydration make it larger, and
+it is not by itself a sign of poor fitness.
 
 **Aerobic decoupling** turns this into a usable field metric. Split a steady ride
 in half and compare the power-to-heart-rate ratio of each half:
@@ -68,10 +74,10 @@ different responses:
 
 1. **Glycogen depletion.** Muscle glycogen is finite. As stores fall, the same
    external power requires a greater fraction of remaining capacity, and
-   high-intensity efforts become disproportionately harder. In elite road
-   cyclists, substrate use shifts measurably over a prolonged intermittent ride,
-   and glycogen availability is closely tied to the capacity to keep producing
-   power late (Ørtenblad et al., 2024).
+   high-intensity efforts become disproportionately harder. Fuelling does not
+   remove the whole decline, though: elite road cyclists taking 100 g of
+   carbohydrate an hour still lost about 10% of their 6-min power and 6% of
+   peak power after a 4-h intermittent ride (Ørtenblad et al., 2024).
 
 2. **Thermoregulatory and fluid cost.** Rising core temperature and falling
    plasma volume raise cardiovascular strain at unchanged power — the drift

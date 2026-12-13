@@ -17,34 +17,31 @@ A landmark randomized controlled trial (Stöggl & Sperlich, 2014, Frontiers in P
 
 *p<0.05, **p<0.01, ***p<0.001 within groups pre vs. post
 
-**Key finding**: In well-trained athletes (VO2peak > 52 mL/min/kg), exclusive HIIT yields only +4.8% VO2peak — significantly less than polarized training's +11.7%. Pure threshold or pure high-volume training produces no further improvements in already well-trained athletes.
+**Key finding**: In well-trained athletes (VO2peak 52–75 mL/min/kg), exclusive HIIT yielded +4.8% VO2peak — less than half of polarized training's +11.7%. Pure threshold or pure high-volume training produced no further improvements in already well-trained athletes. (The TTE gains did not differ significantly between the four groups.)
 
 ## HIIT Protocol Details
 
 ### Standard 4×4 Protocol (Helgerud et al., 2007)
 The most validated HIIT protocol for VO2max development:
-- 4 intervals × 4 minutes at 90–95% HRpeak
-- 3 minutes active recovery between intervals at ~70% HRpeak
-- 20-minute warm-up at ~75% HRpeak
-- 15-minute cool-down
-- Frequency: 2–3× per week produces ~0.5% VO2max increase per session in moderately trained athletes
+- 4 intervals × 4 minutes at 90–95% HRmax
+- 3 minutes active recovery between intervals at ~70% HRmax
+- In moderately trained men, 3 sessions per week for 8 weeks raised VO2max by 7.2% — more than the same total work done at lactate threshold or at 70% HRmax
 
 ### Condensed HIIT Blocks
-- 10–13 sessions over 2 weeks: +7% VO2peak (Stølen et al., 2005)
 - Effect diminishes with repeated blocks without adequate low-intensity base
-- 9 weeks of 27 HIIT sessions: only +4.8% VO2peak vs. 14 HIIT sessions within POL: +11.7%
+- 9 weeks of 27 HIIT sessions: only +4.8% VO2peak vs. 14 HIIT sessions within POL: +11.7% (Stöggl & Sperlich, 2014)
 
 ## Physiological Mechanisms
 
 HIIT drives VO2max improvements through:
 
-1. **Central adaptations**: Increased stroke volume and cardiac output (Helgerud et al., 2007)
+1. **Central adaptations**: Increased stroke volume (~10% after interval training; Helgerud et al., 2007) and maximal cardiac output (Daussin et al., 2007)
 2. **Blood volume expansion**: Increased plasma volume buffers lactate and delivers O2 more effectively
 3. **Peripheral adaptations**:
    - Enhanced O2 extraction in working muscles
-   - Mitochondrial biogenesis and increased oxidative capacity (Daussin et al., 2007, 2008)
+   - Increased muscle oxidative capacity — in sedentary adults, interval training raised mitochondrial oxidative capacity where continuous training of equal work did not (Daussin et al., 2008)
    - Improved aerobic AND anaerobic metabolism
-4. **Lactate threshold shift**: V/P at 4 mmol/L blood lactate increases significantly after HIIT (+5.6%) and POL (+8.1%)
+4. **Lactate threshold shift**: V/P at 4 mmol/L blood lactate increases significantly after HIIT (+5.6%) and POL (+8.1%) (Stöggl & Sperlich, 2014)
 
 ## Training Intensity Zones for HIIT
 
@@ -64,7 +61,7 @@ Three-zone intensity model:
 - Body mass reduction (Stöggl & Sperlich found 3.7% BM loss with exclusive HIIT — undesirable in endurance athletes)
 - Diminishing returns after first 4–6 weeks of a HIIT block
 - Risk of overreaching if 12+ HIIT sessions packed into 16 days without periodized recovery
-- Greater VO2peak gains per session (0.84%/session) achieved with polarized training vs. exclusive HIIT (0.18%/session)
+- Greater VO2peak gains per HIIT session (0.84%/session) achieved with polarized training vs. exclusive HIIT (0.18%/session) (Stöggl & Sperlich, 2014)
 
 ### Optimal HIIT Structure Within Annual Plan
 1. **Foundation phase**: Establish aerobic base (80–85% low intensity)
@@ -77,7 +74,7 @@ Three-zone intensity model:
 ### HIIT for Cyclists
 - **Classic VO2max intervals**: 5×3 min at 105–120% FTP (functional threshold power), 3 min rest
 - **4×4 protocol**: 4×4 min at ~120% FTP, 4 min easy recovery
-- **30/15s intervals (Billat)**: 30 s at 130% FTP, 15 s recovery — good for athletes struggling with pacing
+- **30/15s intervals**: 30 s at 130% FTP, 15 s recovery — good for athletes struggling with pacing
 - **2×20 min at threshold** (not true HIIT, but lactate threshold): 95–100% FTP
 
 ### Frequency
@@ -95,3 +92,5 @@ Three-zone intensity model:
 ---
 
 **Primary Source**: Stöggl T and Sperlich B (2014) Polarized training has greater impact on key endurance variables than threshold, high intensity, or high volume training. *Front. Physiol.* 5:33. doi: 10.3389/fphys.2014.00033 — Licensed CC BY 4.0 © 2014 Stöggl and Sperlich.
+
+**Further sources**: Helgerud J et al. (2007) Aerobic high-intensity intervals improve VO2max more than moderate training. *Med Sci Sports Exerc* 39(4):665-671. doi:10.1249/mss.0b013e3180304570; Daussin FN et al. (2007) Improvement of VO2max by cardiac output and oxygen extraction adaptation during intermittent versus continuous endurance training. *Eur J Appl Physiol* 101(3):377-383. doi:10.1007/s00421-007-0499-3; Daussin FN et al. (2008) Effect of interval versus continuous training on cardiorespiratory and mitochondrial functions: relationship to aerobic performance improvements in sedentary subjects. *Am J Physiol Regul Integr Comp Physiol* 295(1):R264-R272. doi:10.1152/ajpregu.00875.2007

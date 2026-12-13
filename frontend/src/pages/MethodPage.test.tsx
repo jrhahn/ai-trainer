@@ -60,8 +60,9 @@ describe('how the coach works (ai-trainer-ops#374)', () => {
     ]) {
       expect(screen.getByRole('heading', { level: 3, name: card })).toBeInTheDocument()
     }
-    // The six rungs of the load ladder, strongest first.
-    expect(screen.getAllByRole('list')[1].children).toHaveLength(6)
+    // The six rungs of the load ladder, strongest first, in the "Training load" card.
+    const loadCard = screen.getByRole('heading', { level: 3, name: 'Training load' }).parentElement!
+    expect(within(loadCard).getByRole('list').children).toHaveLength(6)
     expect(screen.getByText(/time constant of 42 days, fatigue \(ATL\) the same with 7 days/)).toBeInTheDocument()
     expect(screen.getByText(/Gemini 3\.5 Flash-Lite/)).toBeInTheDocument()
   })

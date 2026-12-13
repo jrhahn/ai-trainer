@@ -41,23 +41,24 @@ Human sleep cycles through ~90-minute repeating stages:
 
 ### Chronic (weeks at 6–7 hours)
 - VO2max decreases ~5–8%
-- Injury risk increases up to 1.7× (Milewski et al., 2014)
+- Injury risk: adolescent athletes sleeping < 8 h a night were 1.7× more likely to have been injured than those sleeping ≥ 8 h (Milewski et al., 2014)
 - Growth hormone secretion reduced by 30–50%
 - Inflammation markers elevated (IL-6, CRP)
 - Greater susceptibility to upper respiratory illness
 
 ### Sleep Extension (adding 1–2 hours vs. habitual)
-- Sprint performance improves 9% (Mah et al. Stanford basketball study)
-- Reaction time improves significantly
-- Mood and vigor significantly improved
-- Pain tolerance increases
-- Effect is cumulative over 5–6 weeks of extended sleep
+In Stanford varsity basketball players who aimed for ≥ 10 h in bed for 5–7 weeks (about 110 min more sleep per night; Mah et al., 2011):
+- Sprint time improved from 16.2 s to 15.5 s (~4%)
+- Free-throw and 3-point shooting accuracy improved by ~9%
+- Reaction time and daytime sleepiness improved significantly
+- Mood improved (more vigor, less fatigue)
 
 ## Hormonal Effects of Sleep
 
 ### Growth Hormone (GH)
 - ~70% of daily GH secreted during first slow-wave sleep episode (typically 90–120 min after sleep onset)
 - GH drives muscle protein synthesis and fat oxidation
+- GH secretion tracks the amount of slow-wave sleep independently of age; in men, slow-wave sleep fell from ~19% of sleep at age 16–25 to ~3% at 36–50, with GH secretion falling in parallel (Van Cauter et al., 2000) — relevant for masters athletes
 - Sleep disruption (late bedtime, alcohol, blue light) delays/reduces GH pulse
 - Training heavy and sleeping poorly = impaired recovery
 
@@ -154,4 +155,4 @@ During training camps, stage races, or high-volume blocks:
 
 ---
 
-**Evidence Base**: Walker M (2017) Why We Sleep; Van Cauter E et al. (2000) Age-related changes in slow wave sleep and REM sleep — J Gerontol; Mah CD et al. (2011) The effects of sleep extension on athletic performance — Sleep 34(7):943-950; Milewski MD et al. (2014) Chronic lack of sleep is associated with increased sports injuries in adolescent athletes — J Pediatr Orthop.
+**Evidence Base**: Walker M (2017) Why We Sleep: Unlocking the Power of Sleep and Dreams — Scribner; Van Cauter E et al. (2000) Age-related changes in slow wave sleep and REM sleep and relationship with growth hormone and cortisol levels in healthy men — JAMA 284(7):861-868; Mah CD et al. (2011) The effects of sleep extension on the athletic performance of collegiate basketball players — Sleep 34(7):943-950; Milewski MD et al. (2014) Chronic lack of sleep is associated with increased sports injuries in adolescent athletes — J Pediatr Orthop 34(2):129-133.
