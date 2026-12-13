@@ -33,7 +33,9 @@ from services import chat_capture
 from services import plan_commitments
 from services import plan_pipeline
 from services import reply_notes
+from services import rest_days
 from services.dates import app_today_iso
+from services.prompts import PLAN_HORIZON_DAYS
 from services.plan_constraints import (
     blocked_dates,
     day_session_cap,
@@ -170,15 +172,35 @@ async def apply_reply(
     )
     persisted_updated_plan: list[dict] | None = None
 
-    # Coach honesty: ``commit_plan_updates`` only patches days already present in
-    # the plan, so an update for a date the plan no longer contains (e.g. a past
-    # day that rolled off the window) is a silent no-op. Don't let the model claim
-    # success for a change that was never saved — append a correction to the reply
-    # (also stored on the assistant message below) and drop the dead update. Only
-    # do this when a plan exists; with no plan at all there is no window to reason
-    # about. (#364)
+    # A rest day is a gap in the plan, no row. An update that puts a session on
+    # one adds that day (``plan_pipeline.gap_day_sessions``): the athlete moved
+    # Tuesday's session to Monday, a rest day, and the move freed Tuesday and
+    # lost the session, under a reply that said it had moved (ai-trainer-ops#376).
+    # An update that makes one a rest day asks for what it already is. One that
+    # names neither a session nor rest changes nothing and keeps the note below.
+    # Read from what the coach asked, so a blocked rest day gets the
+    # constraint's note.
+    gap_dates: set[str] = set()
+    if requested_updates and plan:
+        gap_dates = {
+            day["date"]
+            for day in plan_pipeline.gap_day_sessions(
+                plan,
+                requested_updates,
+                app_today_iso(None, timezone_name),
+                horizon_days=PLAN_HORIZON_DAYS,
+            )
+            if not rest_days.is_rest(day) or _plain_rest(day)
+        }
+
+    # Coach honesty: an update for any other date the plan has no row for (a
+    # past day that rolled off the window, a day beyond it) is a silent no-op.
+    # Don't let the model claim success for a change that was never saved —
+    # append a correction to the reply (also stored on the assistant message
+    # below) and drop the dead update. Only do this when a plan exists; with no
+    # plan at all there is no window to reason about. (#364)
     if plan_updates and plan:
-        plan_dates = {d.get("date") for d in plan if isinstance(d, dict)}
+        plan_dates = {d.get("date") for d in plan if isinstance(d, dict)} | gap_dates
         unresolved_dates = sorted(
             {u.get("date") for u in plan_updates if u.get("date")} - plan_dates
         )
@@ -200,7 +222,7 @@ async def apply_reply(
     # owned by the note above.
     flagged_constraint_dates: list[str] = []
     if plan and availability_constraints:
-        plan_dates = {d.get("date") for d in plan if isinstance(d, dict)}
+        plan_dates = {d.get("date") for d in plan if isinstance(d, dict)} | gap_dates
         overrides = describe_constraint_overrides(
             [u for u in requested_updates if u.get("date") in plan_dates],
             availability_constraints,
@@ -401,6 +423,7 @@ async def apply_reply(
             base_plan=plan,
             source="coach_chat",
             timezone_name=timezone_name,
+            gap_days_within=PLAN_HORIZON_DAYS,
         )
         persisted_updated_plan = commit.plan
         applied_changes.extend(commit.applied_changes)
@@ -585,6 +608,12 @@ def _location_note(where: str, german: bool) -> str:
         f"I've set your usual training location to {where}, so your weather "
         f"outlook and any weather-driven plan changes now use that."
     )
+
+
+def _plain_rest(day: dict) -> bool:
+    """A rest day as a rest day is written: rest or off, and no minutes."""
+    kind = str(day.get("workoutType") or "").lower()
+    return kind in ("rest", "off") and not day.get("durationMinutes")
 
 
 def _unresolved_dates_note(joined: str, german: bool) -> str:

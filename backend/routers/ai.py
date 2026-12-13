@@ -511,7 +511,7 @@ async def analyse_activities(
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=_rate_limit_detail(exc),
-            )
+            ) from exc
 
     # Validated before any persistence or the per-ride review calls below (which
     # spend more tokens): a malformed assessment is an unprocessable upstream
@@ -715,19 +715,19 @@ async def _generate_plan_for_user(
         plan = await plan_generation.generate_plan_for_user(
             db, current_user, timezone_name
         )
-    except plan_generation.RebuildLimitReached:
+    except plan_generation.RebuildLimitReached as exc:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=_REBUILD_LIMIT_DETAIL
-        )
+        ) from exc
     except AIRateLimitError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=_rate_limit_detail(exc),
-        )
-    except plan_generation.PlanGenerationFailed:
+        ) from exc
+    except plan_generation.PlanGenerationFailed as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=_AI_RESPONSE_FORMAT_DETAIL
-        )
+        ) from exc
     if language and language in plan_translations.LANGUAGE_CODES:
         await db.commit()
         await plan_translations.translate_new_plan(
@@ -885,7 +885,7 @@ async def write_season_plan_goals(
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=_rate_limit_detail(exc),
-            )
+            ) from exc
         return _season_plan_response(weeks, goals)
 
     return await single_flight.run_single_flight(
@@ -945,7 +945,7 @@ async def write_plan_translations(
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=_rate_limit_detail(exc),
-            )
+            ) from exc
         return schemas.PlanTranslationsResponse(
             language=code,
             translations=translations,
@@ -1003,12 +1003,12 @@ def _ai_errors_as_http() -> Iterator[None]:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=_rate_limit_detail(exc),
-        )
-    except AIResponseFormatError:
+        ) from exc
+    except AIResponseFormatError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=_AI_RESPONSE_FORMAT_DETAIL,
-        )
+        ) from exc
 
 
 async def _science_for(
@@ -1278,7 +1278,7 @@ async def race_event_feedback(
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=_rate_limit_detail(exc),
-            )
+            ) from exc
     return schemas.RaceEventFeedbackResponse(feedback=feedback)
 
 
@@ -1353,7 +1353,7 @@ async def rate_workout(
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=_rate_limit_detail(exc),
-            )
+            ) from exc
 
         if result.get("flag_for_adaptation"):
             # Auto-adapt the plan when the workout signals accumulated fatigue/illness/pain
@@ -1421,7 +1421,7 @@ async def review_new_rides(
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=_rate_limit_detail(exc),
-            )
+            ) from exc
 
     # Mark rides as reviewed so they are not presented again
     ride_ids = [m.strava_activity_id for m in unreviewed]
@@ -1458,7 +1458,7 @@ async def extract_athlete_facts(
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=_rate_limit_detail(exc),
-            )
+            ) from exc
 
     shown = [
         schemas.AthleteFactCandidateSchema.model_validate(candidate)
@@ -1515,7 +1515,7 @@ async def refresh_athlete_model(
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=_rate_limit_detail(exc),
-            )
+            ) from exc
 
     if derived is not None:
         model = await crud.upsert_athlete_model(db, current_user.id, **derived)
@@ -1896,7 +1896,7 @@ async def refresh_login_summary(
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=_rate_limit_detail(exc),
-            )
+            ) from exc
 
     return schemas.RefreshLoginSummaryResponse(login_summary=login_summary)
 
@@ -1935,7 +1935,7 @@ async def refresh_training_status(
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=_rate_limit_detail(exc),
-            )
+            ) from exc
 
     return schemas.TrainingStatusResponse(label=label, tone=tone, rationale=rationale)
 
@@ -1995,7 +1995,7 @@ async def process_pending_feedbacks(
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=_rate_limit_detail(exc),
-            )
+            ) from exc
 
     if login_summary and current_user.rider_assessment is not None:
         # The summary node's own output: no notification, which would clear it.

@@ -160,7 +160,7 @@ async def admin_login(body: AdminLoginRequest) -> schemas.TokenResponse:
             )
 
     token = auth.create_admin_token()
-    return schemas.TokenResponse(access_token=token, token_type="bearer")
+    return schemas.TokenResponse(access_token=token, token_type="bearer")  # noqa: S106 - the scheme
 
 
 @router.get("/totp-required")

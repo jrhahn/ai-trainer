@@ -41,8 +41,8 @@ def _url_forms(url: str) -> set[str]:
     forms = {url}
     try:
         forms.add(str(httpx.URL(url)))
-    except Exception:
-        pass  # a URL httpx cannot parse is one it never requests, so never logs
+    except Exception:  # noqa: S110 - a URL httpx cannot parse is one it never requests, so never logs
+        pass
     return forms
 
 

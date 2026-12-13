@@ -356,12 +356,14 @@ async def test_only_the_days_the_plan_took_get_their_sentence_and_never_in_the_t
         "response": reply,
         "plan_updates": [
             {**_day(_iso(2), "Lockere Runde"), "durationMinutes": 45},
-            # A day the plan does not hold: dropped, so it gets no sentence.
-            {**_day(_iso(9), "Lange Runde"), "durationMinutes": 180},
+            # A day past the plan's window: dropped, so it gets no sentence. A
+            # rest day inside the window would take the session
+            # (ai-trainer-ops#376).
+            {**_day(_iso(30), "Lange Runde"), "durationMinutes": 180},
         ],
         "day_summaries": [
             {"date": _iso(2), "summary": "Übermorgen locker 45 Minuten."},
-            {"date": _iso(9), "summary": "Nächste Woche eine lange Runde."},
+            {"date": _iso(30), "summary": "In einem Monat eine lange Runde."},
         ],
         "claims": {"plan_changed": True, "ftp_changed": False},
     }
