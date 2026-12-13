@@ -49,10 +49,11 @@ at a rate proportional to how far power exceeds CP. Below CP, W′ reconstitutes
 
 Three common field-test protocols:
 
-1. **3-minute all-out test (Burnley et al., 2006)**: The end-power of a 3-minute
-   all-out effort (mean power of the last 30 s) approximates CP. The total
-   work performed above that end-power approximates W′. Single-test, repeatable,
-   but demanding.
+1. **3-minute all-out test**: The end-power of a 3-minute all-out effort (mean
+   power of the last 30 s) estimates the maximal steady state (Burnley et al.,
+   2006) and was within a few watts of independently measured CP; the work
+   done above that end-power approximated W′ (Vanhatalo et al., 2007).
+   Single-test, repeatable, but demanding.
 
 2. **Multiple time trials**: Perform 2–3 maximal efforts of different durations
    (e.g., 3 min, 8 min, 20 min) on separate days. Plot mean power vs. 1/time;
@@ -79,16 +80,18 @@ the norm; CP/W′ is more useful for race-day pacing and interval design.
 ## W′ Balance Modelling
 
 During a race or hard ride, software can track W′ depletion and reconstitution
-in real time (Skiba et al., 2012):
+in real time (Skiba et al., 2012; Jones & Vanhatalo, 2017):
 
 ```
 W′bal(t) = W′ − ΔW′depletion(t) + ΔW′reconstitution(t)
 ```
 
-W′ reconstitutes below CP following a mono-exponential function with a time
-constant τ_W′ ≈ 300–400 s (varies by individual and recovery intensity).
-Coaches use W′ balance models to design optimal interval sessions and predict
-late-race fatigue.
+W′ reconstitutes below CP following an exponential function. Its time constant
+τ_W′ is shorter the further recovery power sits below CP (Skiba et al., 2012),
+and W′ reconstitution kinetics vary widely between individuals (Jones &
+Vanhatalo, 2017). Coaches use W′ balance models to design interval sessions and
+predict late-race fatigue; in a competitive cyclist's road race, the model
+predicted when W′ ran out (Skiba et al., 2012).
 
 ## Training Implications
 
@@ -107,14 +110,17 @@ late-race fatigue.
 
 ## References
 
-- Monod H, Scherrer J (1965). The work capacity of a synergic muscle group.
-  *Ergonomics*, 8(3), 329–338.
+- Monod H, Scherrer J (1965). The work capacity of a synergic muscular group.
+  *Ergonomics*, 8(3), 329–338. doi:10.1080/00140136508930810
 - Burnley M, Doust JH, Vanhatalo A (2006). A 3-min all-out test to determine
   peak oxygen uptake and the maximal steady state. *Medicine & Science in Sports
-  & Exercise*, 38(11), 1995–2003.
-- Skiba PF, Chidnok W, Vanhatalo A, Jones AM (2012). Modelling the expenditure
+  & Exercise*, 38(11), 1995–2003. doi:10.1249/01.mss.0000232024.06114.a6
+- Vanhatalo A, Doust JH, Burnley M (2007). Determination of critical power using
+  a 3-min all-out cycling test. *Medicine & Science in Sports & Exercise*, 39(3),
+  548–555. doi:10.1249/mss.0b013e31802dd3e6
+- Skiba PF, Chidnok W, Vanhatalo A, Jones AM (2012). Modeling the expenditure
   and reconstitution of work capacity above critical power. *Medicine & Science
-  in Sports & Exercise*, 44(8), 1526–1532.
-- Jones AM, Vanhatalo A (2010). The 'Critical Power' concept: applications to
+  in Sports & Exercise*, 44(8), 1526–1532. doi:10.1249/MSS.0b013e3182517a80
+- Jones AM, Vanhatalo A (2017). The 'Critical Power' concept: applications to
   sports performance with a focus on intermittent high-intensity exercise.
-  *Sports Medicine*, 47(Suppl 1), 65–78.
+  *Sports Medicine*, 47(Suppl 1), 65–78. doi:10.1007/s40279-017-0688-0

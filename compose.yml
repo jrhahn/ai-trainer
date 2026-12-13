@@ -34,7 +34,7 @@ services:
 
   traefik:
     logging: *logging
-    image: traefik:v3.6.6
+    image: traefik:v3.8.1
     restart: unless-stopped
     command:
       - --providers.docker=true
@@ -504,7 +504,7 @@ services:
   # scan target, and this deployment has exactly one human who needs it.
   prometheus:
     logging: *logging
-    image: prom/prometheus:v3.1.0
+    image: prom/prometheus:v3.16.0
     restart: unless-stopped
     depends_on:
       backend:
@@ -525,7 +525,7 @@ services:
 
   grafana:
     logging: *logging
-    image: grafana/grafana:11.5.1
+    image: grafana/grafana:13.4.0
     restart: unless-stopped
     depends_on:
       prometheus:

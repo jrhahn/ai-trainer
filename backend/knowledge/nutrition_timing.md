@@ -64,9 +64,12 @@ mechanism.
 ### Multiple Transportable Carbohydrates (MTCs)
 
 The intestine absorbs glucose via the SGLT1 transporter (maximal rate ~60 g/h)
-and fructose via GLUT5 (~30 g/h). Combining both saturates both transporters
-simultaneously, allowing total oxidation rates of up to **90–120 g/h** — a
-40–50% increase versus glucose alone (Jeukendrup, 2010).
+and fructose via GLUT5. Because absorption is the bottleneck, combining both
+sugars uses both transporters at once: exogenous carbohydrate oxidation reaches
+about **1.75 g/min (~105 g/h)**, against the ~1 g/min (~60 g/h) once thought to
+be the ceiling, and up to 65% more than with glucose alone. Studies also found
+less fatigue and better performance than with a single carbohydrate, mainly in
+events of 3 h or more (Jeukendrup, 2010).
 
 Optimal **glucose:fructose ratio** is 1:0.8 to 2:1:
 - Commercial gels and drinks: check labels for maltodextrin + fructose or
@@ -101,11 +104,14 @@ individual sweat rate and sweat salt concentration). For rides > 90 min:
 Glycogen resynthesis is fastest in the first 30–60 minutes after exercise:
 - Insulin sensitivity is elevated post-exercise; muscles are primed to absorb
   glucose
-- Delaying carbohydrate intake by 2 hours reduces glycogen resynthesis rate
-  by ~50% (Ivy et al., 1988)
+- Delaying carbohydrate intake by 2 hours slows glycogen storage: in trained
+  cyclists, glycogen was stored about 45% more slowly in the 2 h after the
+  delayed feeding than in the 2 h after an immediate one (Ivy et al., 1988)
 - **When two sessions are planned within 8 hours** (doubles, multi-day stage
-  races), rapid post-ride recovery nutrition is essential; otherwise, the window
-  matters less for athletes eating adequate total daily carbohydrates
+  races), rapid post-ride recovery nutrition is essential: in the first ~4 h,
+  carbohydrate of about 1 g/kg body mass optimises resynthesis. Over a 24-h
+  recovery, total carbohydrate intake matters more than its timing or form
+  (Burke et al., 2017)
 
 ### Recovery Meal Composition
 
@@ -129,8 +135,10 @@ protein, dairy, eggs, and chicken.
 For sessions completed within 3 hours of bedtime:
 - A **casein-rich** pre-sleep snack (30–40 g protein from cottage cheese, Greek
   yoghurt, or casein powder) sustains elevated amino acid availability overnight
-- Studies (Res et al., 2012) show pre-sleep protein intake increases overnight
-  muscle protein synthesis by ~22%
+- In young men after evening resistance exercise, 40 g of casein 30 min before
+  sleep was digested and absorbed overnight, improved whole-body protein
+  balance, and raised muscle protein synthesis by ~22% (borderline significant)
+  (Res et al., 2012)
 
 ---
 
@@ -139,10 +147,11 @@ For sessions completed within 3 hours of bedtime:
 Caffeine is the most evidence-based ergogenic aid available to cyclists:
 - **Dose**: 3–6 mg/kg body weight (e.g., 210–420 mg for a 70 kg cyclist)
 - **Timing**: 45–60 minutes before effort (peak plasma concentration)
-- **Effect**: ~3–5% improvement in time-trial performance; delays fatigue by
-  blocking adenosine receptors; lowers RPE at given workload
-- **Habitual use**: daily caffeine users see attenuated effects; a 3–5 day
-  withdrawal before a key race can restore sensitivity
+- **Effect**: increases speed and/or power output in simulated race conditions
+  lasting from about 60 s to 2 h; the mechanism is not settled, and the popular
+  glycogen-sparing explanation has little support (Graham, 2001)
+- **Habitual use**: the limited evidence suggests habitual users and non-users
+  respond similarly, and withdrawal before a race may not matter (Graham, 2001)
 - **During long rides**: caffeine in late-ride gels (last 30–60 min) provides a
   late-race "hit" when glycogen is low and fatigue is high
 - Avoid > 9 mg/kg — not only does performance plateau but GI distress and
@@ -203,14 +212,16 @@ For stage races or back-to-back training days:
 
 - Jeukendrup AE. (2010). Carbohydrate and exercise performance: the role of
   multiple transportable carbohydrates. *Current Opinion in Clinical Nutrition &
-  Metabolic Care*, 13(4), 452–457.
+  Metabolic Care*, 13(4), 452–457. doi:10.1097/MCO.0b013e328339de9f
 - Ivy JL, Katz AL, Cutler CL, Sherman WM, Coyle EF. (1988). Muscle glycogen
   synthesis after exercise: effect of time of carbohydrate ingestion.
   *Journal of Applied Physiology*, 64(4), 1480–1485.
+  doi:10.1152/jappl.1988.64.4.1480
 - Res PT, Groen B, Pennings B, et al. (2012). Protein ingestion before sleep
   improves postexercise overnight recovery. *Medicine & Science in Sports &
-  Exercise*, 44(8), 1560–1569.
-- Burke LM, van Loon LJC, Hawley JA. (2017). Carbohydrate loading for competitive
-  cycling. *Journal of Sports Sciences*, 35(24), 2449–2455.
+  Exercise*, 44(8), 1560–1569. doi:10.1249/MSS.0b013e31824cc363
+- Burke LM, van Loon LJC, Hawley JA. (2017). Postexercise muscle glycogen
+  resynthesis in humans. *Journal of Applied Physiology*, 122(5), 1055–1067.
+  doi:10.1152/japplphysiol.00860.2016
 - Graham TE. (2001). Caffeine and exercise: metabolism, endurance and performance.
-  *Sports Medicine*, 31(11), 785–807.
+  *Sports Medicine*, 31(11), 785–807. doi:10.2165/00007256-200131110-00002
