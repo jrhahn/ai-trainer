@@ -9,7 +9,7 @@ resolution-markers = [
 
 [[package]]
 name = "ai-trainer-backend"
-version = "0.177.1"
+version = "0.177.8"
 source = { virtual = "." }
 dependencies = [
     { name = "alembic" },
