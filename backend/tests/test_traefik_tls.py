@@ -34,3 +34,13 @@ def test_default_tls_options_are_aead_only_tls12_min():
     # CBC suites (…_CBC_SHA) are the LUCKY13-adjacent ones; AEAD is GCM/ChaCha.
     assert all("CBC" not in s for s in suites), f"CBC suite present: {suites}"
     assert all(("GCM" in s) or ("CHACHA20_POLY1305" in s) for s in suites)
+
+
+def test_curve_preference_puts_post_quantum_hybrid_first():
+    # Go picks the server's first mutually supported curve, so the hybrid only
+    # protects recorded sessions against a later quantum attack while it leads
+    # the list. The classic curves must stay behind it for clients without it.
+    options = yaml.safe_load(TLS_OPTIONS.read_text())["tls"]["options"]["default"]
+    curves = options["curvePreferences"]
+    assert curves[0] == "X25519MLKEM768", f"post-quantum hybrid not first: {curves}"
+    assert {"X25519", "CurveP256"} & set(curves[1:]), f"no classic fallback: {curves}"
