@@ -451,31 +451,6 @@ describe('AIChat', () => {
     })
   })
 
-  it('shows a "Why this answer?" disclosure with both rationale layers', async () => {
-    mockAskTrainer.mockResolvedValue({
-      response: 'On the numbers a ride is fine, but knowing you I would rest.',
-      physiologyRationale: 'fresh enough for an easy ride',
-      contextRationale: 'history of overreaching favours rest',
-    })
-    setupStore()
-    render(<AIChat />)
-
-    const input = screen.getByPlaceholderText('Ask your coach...')
-    await userEvent.type(input, 'Can I ride today?')
-    await userEvent.click(screen.getByRole('button', { name: /Send message/i }))
-
-    await waitFor(() => {
-      expect(screen.getByText('Why this answer?')).toBeInTheDocument()
-    })
-    expect(screen.getByText('fresh enough for an easy ride')).toBeInTheDocument()
-    expect(screen.getByText('history of overreaching favours rest')).toBeInTheDocument()
-    // Layers are labelled with the shared knowledge-source vocabulary (#377):
-    // the physiology read is a coach inference, the context read a personal
-    // observation — the same labels the readiness card uses.
-    expect(screen.getByText('Coach inference')).toBeInTheDocument()
-    expect(screen.getByText('Personal observation')).toBeInTheDocument()
-  })
-
   it('keeps the stored reply\'s id with a fresh reply, for answering its offers (ai-trainer-ops#338 T1)', async () => {
     mockAskTrainer.mockResolvedValue({
       response: 'I can add that race if you want.',
@@ -559,65 +534,6 @@ describe('AIChat', () => {
     await userEvent.click(screen.getByRole('button', { name: /Send message/i }))
     await waitFor(() => expect(screen.getByText('Nothing to add.')).toBeInTheDocument())
     expect(screen.getAllByText('What the coach saw')).toHaveLength(1)
-  })
-
-  it('shows what the advice buys the athlete in their own objective', async () => {
-    mockAskTrainer.mockResolvedValue({
-      response: 'Threshold work on Thursday.',
-      physiologyRationale: 'threshold is the current limiter',
-      objectiveRationale: 'you can still enjoy the last descent after four hours',
-    })
-    setupStore()
-    render(<AIChat />)
-
-    const input = screen.getByPlaceholderText('Ask your coach...')
-    await userEvent.type(input, 'What should I do Thursday?')
-    await userEvent.click(screen.getByRole('button', { name: /Send message/i }))
-
-    await waitFor(() => {
-      expect(screen.getByText('Why this answer?')).toBeInTheDocument()
-    })
-    expect(
-      screen.getByText('you can still enjoy the last descent after four hours'),
-    ).toBeInTheDocument()
-    // Deliberately not a fourth knowledge-source badge (#377): the other labels
-    // say where a claim came from, this one says what it is for (#565).
-    expect(screen.getByText('What this buys you')).toBeInTheDocument()
-  })
-
-  it('opens the disclosure for an objective link even with no other rationale', async () => {
-    mockAskTrainer.mockResolvedValue({
-      response: 'Ride the trails Saturday.',
-      objectiveRationale: 'more time on the singletrack you came for',
-    })
-    setupStore()
-    render(<AIChat />)
-
-    const input = screen.getByPlaceholderText('Ask your coach...')
-    await userEvent.type(input, 'Saturday?')
-    await userEvent.click(screen.getByRole('button', { name: /Send message/i }))
-
-    await waitFor(() => {
-      expect(screen.getByText('Why this answer?')).toBeInTheDocument()
-    })
-    expect(
-      screen.getByText('more time on the singletrack you came for'),
-    ).toBeInTheDocument()
-  })
-
-  it('omits the rationale disclosure when no rationale is returned', async () => {
-    mockAskTrainer.mockResolvedValue({ response: 'Easy spin today.' })
-    setupStore()
-    render(<AIChat />)
-
-    const input = screen.getByPlaceholderText('Ask your coach...')
-    await userEvent.type(input, 'What should I do?')
-    await userEvent.click(screen.getByRole('button', { name: /Send message/i }))
-
-    await waitFor(() => {
-      expect(screen.getByText('Easy spin today.')).toBeInTheDocument()
-    })
-    expect(screen.queryByText('Why this answer?')).toBeNull()
   })
 
   it('only auto-sends a pending coach message once in StrictMode', async () => {

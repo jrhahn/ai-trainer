@@ -219,21 +219,6 @@ describe('askTrainer', () => {
 
     expect(result.sources).toEqual(sources)
   })
-
-  it('maps physiology and context rationale (camelCase)', async () => {
-    mockApiFetch.mockResolvedValue({
-      response: 'On the numbers a ride is fine, but knowing you I would rest.',
-      physiologyRationale: 'fresh enough for an easy ride',
-      objectiveRationale: 'keeps the last descent enjoyable',
-      contextRationale: 'history of overreaching favours rest',
-    })
-
-    const result = await askTrainer('Can I ride today?', 'token-123')
-
-    expect(result.physiologyRationale).toBe('fresh enough for an easy ride')
-    expect(result.objectiveRationale).toBe('keeps the last descent enjoyable')
-    expect(result.contextRationale).toBe('history of overreaching favours rest')
-  })
 })
 
 describe('extractAthleteFacts', () => {

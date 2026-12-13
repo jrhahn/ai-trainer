@@ -778,6 +778,11 @@ class ChatMessage(Base):
     # the athlete's answer per offer, so a reload shows the buttons still open
     # (ai-trainer-ops#338 T1).
     offers_json: Mapped[Any | None] = mapped_column(JSON, nullable=True)
+    # The coach's reasons behind an assistant reply, as ``{"physiology_rationale",
+    # "context_rationale", "objective_rationale"}`` with the ones it gave. Kept
+    # for evaluation only: the athlete no longer sees them, and the chat history
+    # does not return them (ai-trainer-ops#354).
+    rationale_json: Mapped[Any | None] = mapped_column(JSON, nullable=True)
 
     user: Mapped["User"] = relationship(back_populates="chat_messages")
 

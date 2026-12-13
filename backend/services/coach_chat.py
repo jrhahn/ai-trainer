@@ -50,6 +50,9 @@ from services.plan_constraints import (
 logger = logging.getLogger(__name__)
 
 
+_RATIONALE_FIELDS = ("physiology_rationale", "context_rationale", "objective_rationale")
+
+
 @dataclass
 class ReplyOutcome:
     """What applying the reply produced, for the response."""
@@ -374,6 +377,9 @@ async def apply_reply(
         notes=notes or None,
     )
     assistant_message.offers_json = offers_for_storage(captured)
+    assistant_message.rationale_json = {
+        name: text for name in _RATIONALE_FIELDS if (text := result.get(name))
+    } or None
 
     # Record the arrangement *before* the plan write, so the guard protecting a
     # committed day is already in force for the very write that agreed it — a

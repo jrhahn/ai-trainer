@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { DE } from './de'
 import { syncErrorMessage } from '../hooks/useStravaSync'
 import { matchScoreLabel } from '../utils/rideMatch'
-import { REASONING_SOURCE_META } from '../utils/reasoningSource'
 import type { TrainingDay } from '../store/useAppStore'
 
 // Strings that reach t() as values rather than literals translate only when
@@ -35,10 +34,6 @@ describe('every dynamically translated string has a German key', () => {
     labels.delete('?')
     expect(labels.size).toBeGreaterThanOrEqual(12)
     for (const label of labels) expect(DE[label], label).toBeDefined()
-  })
-
-  it('every reasoning-source label', () => {
-    for (const { label } of Object.values(REASONING_SOURCE_META)) expect(DE[label], label).toBeDefined()
   })
 
   it('every sentence the history import ends with (ai-trainer-ops#284)', () => {

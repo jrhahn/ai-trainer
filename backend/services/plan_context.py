@@ -194,7 +194,9 @@ async def training_phase_section_for_user(
         latitude=await _home_latitude(db, user_id),
         health=_health_goal(user),
     )
-    return training_phase.training_phase_section(phase)
+    section = training_phase.training_phase_section(phase)
+    indoor = training_phase.indoor_rides_line(activity_rows, today)
+    return f"{section}\n{indoor}" if section and indoor else section
 
 
 def _health_goal(user) -> bool:

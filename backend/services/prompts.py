@@ -345,6 +345,7 @@ Training plan scheduling rules (ALWAYS follow these):
 - Strength counts as a loading day, not as rest: do not schedule strength on two consecutive days, and keep it off the day immediately before or after a VO2max/HIIT/threshold session unless one of the two is genuinely easy.
 - Never schedule the same session (same type, title and duration) on two consecutive days.
 - If a rider assessment (FTP/threshold HR) is available, use it to set precise power/HR targets for every workout.
+- Indoor sessions (#1382): when the athlete rides on a trainer (see the training phase block's indoor line) or weather or season sends a session inside, make it time-efficient instead of copying the outdoor length: about 45-90 minutes, structured (sweet spot, threshold or tempo blocks, cadence drills), little easy filler. Keep the long zone-2 ride outdoors when it can be. Indoors in base, ride upper zone 2 unless it is the week's one quality session. Say "indoor" in the title. Without trainer rides on record, do not assume the athlete has one.
 - Account for weather when provided: shorten or reduce intensity on hot days, extend warmups and avoid long exposed sessions on freezing/cold days, and move sessions indoors or swap to recovery/strength when weather is unsafe.
 - Weight every weather decision by the athlete's own learned tolerances when they are provided: do not move a session for conditions this athlete demonstrably handles well, and say in the workout description when weather is why a session was placed or shaped that way.
 """
@@ -3688,6 +3689,30 @@ def ask_trainer_system(*args, **kwargs) -> str:
 # ---------------------------------------------------------------------------
 
 
+def coach_notes_section(marked_notes: str, today: str, *, can_ask: bool = True) -> str:
+    """The coach's notes, framed as earlier hypotheses rather than facts (#1379).
+
+    Read as "remember these", a six-month-old "recent" FTP and a race already
+    ridden steered the coach as if they were current. ``today`` is the
+    athlete's date, so the age of a dated line can be read off.
+    """
+    if not marked_notes:
+        return ""
+    check = (
+        "do not build advice on it silently: say briefly that it may be out of date and ask the "
+        "athlete once whether it still holds."
+        if can_ask
+        else "do not build on it."
+    )
+    return (
+        f"Coach notes from earlier conversations (today is {today}). They can be out of date: "
+        "read each line as a hypothesis, not a fact. The athlete profile, the race calendar and the "
+        "recorded rides win over a note. A line dated more than about 8 weeks ago, an undated line "
+        "about FTP, events or goals, or a line that contradicts current data (an event whose date "
+        f"has passed, an FTP the rides no longer support): {check}\n{marked_notes}"
+    )
+
+
 def update_memory_system() -> str:
     return (
         f"{TASK_PERSONA} Maintain concise, structured notes about an athlete.\n"
@@ -3702,7 +3727,7 @@ def update_memory_system() -> str:
         "Capture overtraining vs undertraining bias, nervousness or anxiety after multiple rest days, FOMO around missed rides or group sessions, "
         "overanalysis, reassurance seeking, needing permission to rest, tendency to do too much when feeling fresh, or psychological benefit from "
         "specific activities such as MTB or easy/social rides.\n"
-        "- FTP & target context: record up to the 5 most recent FTP estimates with approximate dates; drop the oldest when adding a new one. Note current power/HR targets.\n"
+        "- FTP & target context: keep the 5 latest FTP estimates, each dated; drop the oldest when adding one. Note power/HR targets.\n"
         "- Race & event priorities: upcoming events, goal races, priority A/B/C designations, target dates.\n"
         "- Goals & motivations: overall training goals, personal motivations, rider strengths and weaknesses.\n"
         "Only update a category when new, durable information is present. "
@@ -3712,10 +3737,13 @@ def update_memory_system() -> str:
         "Do not store one-off transient moods, nerves, worries, low motivation, or excitement as permanent psychological traits unless "
         "the athlete confirms the pattern, it repeats across exchanges, or it creates an actionable risk for recovery, intensity, or rest decisions. "
         "When storing psychological tendencies, phrase them cautiously with evidence strength, e.g. 'may need reassurance after rest days' rather than overconfident diagnoses. "
+        "End each new or changed line on FTP, events, goals or injuries with (as of YYYY-MM), "
+        "never 'recent'; kept lines keep theirs. "
         "Write each category name exactly as listed above, in English, as the heading of its section, "
         "whatever language the notes are in. Keep every category the existing notes have. "
         "Never record a training break, a return or a comeback the athlete did not mention: few or no "
-        "rides on record is no break, only a new account (ai-trainer-ops#186). "
+        # ai-trainer-ops#186; the tracker number is no use to the model.
+        "rides on record is no break, only a new account. "
         "Return ONLY the updated notes as plain text. If nothing new and important was mentioned, return only the single word UNCHANGED."
     )
 
@@ -3725,14 +3753,21 @@ def update_memory_user(
     user_message: str,
     coach_response: str,
     reply_language: str | None = None,
+    today: date | None = None,
 ) -> str:
-    """The exchange to note, and the athlete's language when it is known.
+    """The exchange to note, today's date, and the athlete's language when it
+    is known.
+
+    Without the date the writer filed an FTP as "recent estimate" and it still
+    read as recent half a year later (#1378).
 
     The athlete reads the notes in the app. Told nothing about the language, the
     writer filed a German exchange in English 14 times out of 16, and kept
     English notes English when the athlete wrote German (ai-trainer-ops#258).
     """
+    today = today or date.today()
     return (
+        f"Today is {today.isoformat()}.\n\n"
         f"Existing notes:\n{current_memory or '(none)'}\n\n"
         f"Latest exchange:\nAthlete: {user_message}\nCoach: {coach_response}\n\n"
         "Update the notes with any new important information. If the coach asked a targeted follow-up or recommendation clarification question and the athlete answered it, treat the answer as potentially important coaching context."
@@ -5986,11 +6021,12 @@ def next_ride_recommendation_user(
     # The whole notes, marked like the chat's (ai-trainer-ops#119, #33): they
     # kept only the last 800 characters, unmarked.
     marked_memory = untrusted_text.mark(
-        coach_memory, limit=coach_memory_notes.PROMPT_CHARS
+        coach_memory_notes.mark_past_races(coach_memory or "", today),
+        limit=coach_memory_notes.PROMPT_CHARS,
     )
     if marked_memory:
         athlete_context_parts.append(
-            f"Coach notes about this athlete:\n{marked_memory}"
+            coach_notes_section(marked_memory, today, can_ask=False)
         )
 
     # Current training load

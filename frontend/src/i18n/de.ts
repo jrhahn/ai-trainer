@@ -94,8 +94,6 @@ export const DE: Record<string, string> = {
   // The app's own note under a coach reply (ai-trainer-ops#262).
   'From the app': 'Von der App',
   'Changed in the plan': 'Geändert im Plan',
-  'Why this answer?': 'Warum diese Antwort?',
-  'What this buys you': 'Was dir das bringt',
   'Retry coach response': 'Antwort des Coaches erneut anfordern',
   Retry: 'Erneut versuchen',
   'Coach memory': 'Gedächtnis des Coaches',
@@ -1676,9 +1674,6 @@ export const DE: Record<string, string> = {
   'race events': 'Rennen',
   'fitness metrics': 'Fitnesswerte',
   'ride history': 'Aktivitätsverlauf',
-  'Personal observation': 'Eigene Beobachtung',
-  'Scientific evidence': 'Wissenschaftlicher Befund',
-  'Coach inference': 'Einschätzung des Coaches',
   "Coach's notes about you": 'Notizen des Coaches über dich',
   '1 activity imported': '1 Aktivität importiert',
   'History imported: {imported}': 'Verlauf importiert: {imported}',

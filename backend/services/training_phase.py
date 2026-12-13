@@ -63,6 +63,14 @@ POST_RACE_NEXT_RACE_GAP_DAYS = 6 * 7
 # Months counted for the northern hemisphere and shifted by six for the southern.
 AUTUMN_TRANSITION_MONTHS = frozenset({10, 11})
 WINTER_BASE_MONTHS = frozenset({12, 1, 2})
+# After winter base, with no race ahead: build in spring, threshold and sweet
+# spot first, VO2max on top in its last month (#1381). Without this, March jumped
+# from base straight into the maintenance rotation.
+SPRING_BUILD_FOCUS = {
+    3: "threshold and sweet spot",
+    4: "threshold and sweet spot",
+    5: "VO2max and short, hard efforts, with threshold held",
+}
 # How far back an autumn break is looked for. A run of empty days inside this
 # window counts as the break already taken. Relative rather than a calendar date
 # so the southern hemisphere needs no second table.
@@ -227,6 +235,33 @@ def _focus(today: date) -> str:
     ]
 
 
+INDOOR_SPORT_TYPES = frozenset({"virtualride", "indoorride"})
+
+
+def indoor_rides_line(rows: Iterable[object], today: date) -> str:
+    """How many of the last 8 weeks' rides were on a trainer, as a prompt line (#1382).
+
+    Whether the athlete rides indoors at all decides whether a winter or a
+    bad-weather session can go inside. By sport type only: a trainer ride
+    recorded as a plain "Ride" is not counted.
+    """
+    since = today - timedelta(days=HISTORY_WEEKS * WEEK_DAYS)
+    sports = [
+        str(getattr(row, "sport_type", "") or "").lower().replace("_", "")
+        for row in rows or []
+        if (day := _as_date(getattr(row, "activity_date", None)))
+        and since <= day < today
+    ]
+    rides = [s for s in sports if "ride" in s or s == "cycling"]
+    if not rides:
+        return ""
+    indoor = sum(s in INDOOR_SPORT_TYPES for s in rides)
+    return (
+        f"- Indoor: {indoor} of the {len(rides)} rides in the last 8 weeks were on a "
+        "trainer (VirtualRide/IndoorRide)."
+    )
+
+
 def training_phase(
     today: date,
     race_dates: Iterable[object],
@@ -295,6 +330,14 @@ def training_phase(
             next_race,
             rhythm,
         )
+    if month in SPRING_BUILD_FOCUS:
+        return TrainingPhase(
+            BUILD,
+            "no race ahead and winter base is done, so spring build raises the intensity",
+            next_race,
+            rhythm,
+            focus=SPRING_BUILD_FOCUS[month],
+        )
     return TrainingPhase(
         MAINTENANCE, "no race in the calendar", next_race, rhythm, focus=_focus(today)
     )
@@ -308,11 +351,13 @@ def training_phase_section(phase: TrainingPhase) -> str:
         f"- Phase: {phase.phase}, because {phase.reason}.",
         f"- What this phase asks for: {_PHASE_GUIDANCE[phase.phase]}",
     ]
-    if phase.focus:
+    if phase.focus and phase.phase == MAINTENANCE:
         lines.append(
             f"- Focus of the current 4-week block: {phase.focus}. The next block "
             "rotates to a different emphasis."
         )
+    elif phase.focus:
+        lines.append(f"- Focus this month: {phase.focus}.")
     rhythm = phase.rhythm
     if not any(rhythm.weekly_hours):
         # A new account: the plan rests on four onboarding answers, and the
