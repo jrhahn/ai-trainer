@@ -129,7 +129,7 @@ async def test_ai_key(
     except llm_service.AIKeyNotConfiguredError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
-        )
+        ) from exc
     except Exception as exc:
         # Log the exception type only: the provider's message can echo a
         # fragment of the key being tested (ops#132).
@@ -141,6 +141,6 @@ async def test_ai_key(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Key validation failed. Check that the key is correct and has the required permissions.",
-        )
+        ) from exc
     finally:
         llm_service.reset_user_ai_keys(token)

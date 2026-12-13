@@ -187,11 +187,13 @@ async def register(
                 authelia_store.create_user, body.email, body.name, body.password
             )
         except authelia_store.EmailTaken as exc:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+            ) from exc
         except RuntimeError as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
-            )
+            ) from exc
 
         await crud.create_user(
             db,

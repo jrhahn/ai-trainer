@@ -160,6 +160,10 @@ def _focus(phase: TrainingPhase, reference: date) -> str:
         return HEALTH_FOCUS
     if phase.phase == MAINTENANCE:
         return phase.focus or ""
+    # Spring build without a race in the window carries its own focus (#1381);
+    # a race beyond the window still sets ``next_race``.
+    if phase.phase == BUILD and phase.focus:
+        return phase.focus
     if phase.phase == BUILD:
         days = (phase.next_race - reference).days
         return EARLY_BUILD_FOCUS if days > LATE_BUILD_DAYS else LATE_BUILD_FOCUS
