@@ -21,7 +21,6 @@ const SHOWS = new Set([
   'components/AthletePerformanceModelCard.tsx',
   'components/ConversationImportSettings.tsx',
   'components/MotivationModelSettings.tsx',
-  'components/PredictionScoreboard.tsx',
   'utils/coachTimeline.ts',
 ])
 
@@ -30,6 +29,8 @@ const EXEMPT: Record<string, string> = {
   'services/user.ts': 'the API client: types and requests',
   'services/ai.ts': 'the API client: the refresh and extract requests',
   'components/AthleteTraitsSettings.tsx': 'groups the rows; the rows show the texts',
+  'utils/predictionClaim.ts':
+    "a checkable prediction is shown from its fields in the interface language, never its stored English line (ai-trainer-ops#383)",
 }
 
 function sources(dir: string): string[] {
