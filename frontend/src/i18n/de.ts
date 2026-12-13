@@ -1773,6 +1773,120 @@ export const DE: Record<string, string> = {
   'The training summary could not be updated after this change. It updates the next time the dashboard loads.':
     'Die Trainingszusammenfassung ließ sich nach dieser Änderung nicht aktualisieren. Das geschieht beim nächsten Laden des Dashboards.',
   'The conversation could not be cleared. Try again.': 'Der Verlauf ließ sich nicht löschen. Versuch es noch einmal.',
+  // How the coach works (ai-trainer-ops#374)
+  'Every work the knowledge base cites, by topic.': 'Alle Arbeiten, die die Wissensbasis zitiert, nach Thema.',
+  'How the coach works': 'So arbeitet der Coach',
+  'What the app computes, what the language model writes, and where the limits are':
+    'Was die App berechnet, was das Sprachmodell schreibt und wo die Grenzen liegen',
+  'In short': 'Kurz gesagt',
+  'Every session gets a load figure. From these figures the app computes your fitness (CTL), your fatigue (ATL) and your form (TSB).':
+    'Jede Einheit bekommt eine Belastungszahl. Daraus berechnet die App deine Fitness (CTL), deine Ermüdung (ATL) und deine Form (TSB).',
+  'From your own activities the app estimates your performance, such as FTP and VO2max. Fixed rules compute it, not an AI.':
+    'Aus deinen eigenen Aktivitäten schätzt die App deine Leistungsfähigkeit, etwa FTP und VO2max. Das rechnen feste Regeln, keine KI.',
+  "A language model writes the plan, by default Google's Gemini. Rules in the code check every change and undo the ones that break them.":
+    'Den Plan schreibt ein Sprachmodell, standardmäßig Gemini von Google. Regeln im Code prüfen jede Änderung und machen die rückgängig, die gegen sie verstoßen.',
+  'In the coach chat, the model can draw on short summaries of sports-science studies, written for this app.':
+    'Im Coach-Chat kann das Modell auf kurze Zusammenfassungen sportwissenschaftlicher Studien zurückgreifen, die für diese App geschrieben wurden.',
+  'All of this is an estimate from your data, not a medical assessment.':
+    'All das ist eine Schätzung aus deinen Daten, keine medizinische Beurteilung.',
+  'In detail': 'Im Detail',
+  'Training load': 'Trainingsbelastung',
+  'Each session gets one load figure, in TSS or a TSS equivalent. The app takes the first of these six sources that has a value:':
+    'Jede Einheit bekommt eine Belastungszahl, in TSS oder einem TSS-Äquivalent. Die App nimmt die erste dieser sechs Quellen, die einen Wert hat:',
+  'The load the import source computed itself, for example intervals.icu.':
+    'Die Belastung, die die Importquelle selbst berechnet hat, etwa intervals.icu.',
+  'Power, for rides: TSS = hours × IF² × 100, where IF is normalized power divided by FTP.':
+    'Leistung, für Fahrten: TSS = Stunden × IF² × 100, wobei IF die Normalized Power geteilt durch die FTP ist.',
+  'Grade-adjusted pace, for runs: rTSS against your threshold pace, by the same formula.':
+    'Steigungsbereinigtes Tempo, für Läufe: rTSS gegen dein Schwellentempo, nach derselben Formel.',
+  'Average heart rate: hrTSS. An hour at threshold heart rate counts 100. Threshold is taken as 87 % of your maximum heart rate, measured against your heart-rate reserve when your resting rate is known.':
+    'Durchschnittliche Herzfrequenz: hrTSS. Eine Stunde an der Schwellenherzfrequenz zählt 100. Als Schwelle gelten 87 % deiner maximalen Herzfrequenz, gemessen an deiner Herzfrequenzreserve, wenn dein Ruhepuls bekannt ist.',
+  "Your reported effort (session RPE after Foster): an hour at the top of the app's 1–5 scale counts 110.":
+    'Deine angegebene Anstrengung (Session-RPE nach Foster): Eine Stunde am oberen Ende der 1–5-Skala der App zählt 110.',
+  'Duration alone, times an assumed load per hour for the sport: for example 50 for cycling, 65 for running and 55 for strength training.':
+    'Allein die Dauer, mal einer angenommenen Belastung pro Stunde für die Sportart: etwa 50 fürs Radfahren, 65 fürs Laufen und 55 für Krafttraining.',
+  'A lower source is used only when every source above it has nothing. Each figure keeps its source, so the coach can tell a measurement from an estimate. A session without even a duration gets no figure: it is left out, not counted as rest.':
+    'Eine untere Quelle zählt nur, wenn alle darüber nichts haben. Jede Zahl behält ihre Quelle, damit der Coach eine Messung von einer Schätzung unterscheiden kann. Eine Einheit ohne jede Dauer bekommt keine Zahl: Sie fehlt, statt als Ruhetag zu zählen.',
+  'Fitness, fatigue and form': 'Fitness, Ermüdung und Form',
+  'Fitness (CTL) is an exponentially weighted average of your daily load with a time constant of 42 days, fatigue (ATL) the same with 7 days. Form (TSB) is fitness minus fatigue.':
+    'Fitness (CTL) ist ein exponentiell gewichteter Mittelwert deiner täglichen Belastung mit einer Zeitkonstante von 42 Tagen, Ermüdung (ATL) dasselbe mit 7 Tagen. Form (TSB) ist Fitness minus Ermüdung.',
+  "Fitness is kept per sport: running does not raise your cycling fitness. Fatigue is one figure across all sports, because yesterday's run tires the legs for today's ride too. Form is a sport's fitness minus that shared fatigue. Strength training adds to fatigue but has no form of its own.":
+    'Fitness wird je Sportart geführt: Laufen hebt deine Rad-Fitness nicht. Ermüdung ist eine Zahl über alle Sportarten, denn der Lauf von gestern ermüdet die Beine auch für die Fahrt heute. Form ist die Fitness einer Sportart minus diese gemeinsame Ermüdung. Krafttraining zählt zur Ermüdung, hat aber keine eigene Form.',
+  'Your performance estimate': 'Deine Leistungsschätzung',
+  'From your last 60 activities the app estimates, for the bike, FTP, maximal aerobic power (MAP), VO2max, fractional utilisation, aerobic endurance, fatigue resistance and anaerobic capacity; for running, critical speed, D′ and threshold pace.':
+    'Aus deinen letzten 60 Aktivitäten schätzt die App fürs Rad FTP, maximale aerobe Leistung (MAP), VO2max, fraktionelle Ausschöpfung, aerobe Ausdauer, Ermüdungsresistenz und anaerobe Kapazität; fürs Laufen kritische Geschwindigkeit, D′ und Schwellentempo.',
+  'FTP comes from your best efforts between 10 and 60 minutes, MAP from your best 4 to 6 minutes, VO2max from MAP per kilogram (10.8 × W/kg + 7). From these values the app names your likely limiter, such as threshold, VO2max or durability.':
+    'Die FTP kommt aus deinen besten Leistungen zwischen 10 und 60 Minuten, die MAP aus deinen besten 4 bis 6 Minuten, die VO2max aus der MAP pro Kilogramm (10,8 × W/kg + 7). Aus diesen Werten benennt die App deinen wahrscheinlichen Limiter, etwa Schwelle, VO2max oder Ermüdungsresistenz.',
+  'Every value carries a confidence and the evidence behind it. Where data are missing, it says unknown instead of guessing. Fixed rules compute all of this, with no language model, so the same data always give the same result.':
+    'Jeder Wert trägt eine Sicherheit und die Belege dahinter. Wo Daten fehlen, steht „unbekannt“ statt einer Vermutung. All das rechnen feste Regeln, ohne Sprachmodell, deshalb ergeben dieselben Daten immer dasselbe Ergebnis.',
+  'Periodisation': 'Periodisierung',
+  'The app works out where you are in the season: transition, base, build, race-specific phase or taper. It reads this from your next race and the calendar month, shifted by six months in the southern hemisphere. Build starts 14 weeks before a race, the race-specific phase 6 weeks before, the taper 10 days before. Without a race, the emphasis changes every four weeks.':
+    'Die App bestimmt, wo du in der Saison stehst: Übergang, Grundlage, Aufbau, wettkampfspezifische Phase oder Tapering. Das liest sie aus deinem nächsten Rennen und dem Kalendermonat, auf der Südhalbkugel um sechs Monate verschoben. Der Aufbau beginnt 14 Wochen vor einem Rennen, die wettkampfspezifische Phase 6 Wochen vorher, das Tapering 10 Tage vorher. Ohne Rennen wechselt der Schwerpunkt alle vier Wochen.',
+  'Load follows a 3:1 rhythm: three loading weeks, then a lighter one, counted from the weeks you actually trained. A plan by week for the next 12 weeks sets the hours, the number of hard sessions and the key session. A week’s target grows by at most a tenth of your recent average. These targets guide the plan; they are not enforced.':
+    'Die Belastung folgt einem 3:1-Rhythmus: drei Belastungswochen, dann eine leichtere, gezählt nach den Wochen, die du wirklich trainiert hast. Ein Wochenplan für die nächsten 12 Wochen legt die Stunden, die Zahl der harten Einheiten und die Schlüsseleinheit fest. Das Ziel einer Woche wächst um höchstens ein Zehntel deines jüngsten Durchschnitts. Diese Ziele leiten den Plan; erzwungen werden sie nicht.',
+  'With the goal to stay healthy there is no season: the same steady week all year.':
+    'Mit dem Ziel, gesund zu bleiben, gibt es keine Saison: das ganze Jahr dieselbe gleichmäßige Woche.',
+  'The plan': 'Der Plan',
+  'A language model writes your daily plan for the next 14 days and the coach’s replies. By default it is Google’s Gemini 3.5 Flash-Lite. It is given the values above: load, fitness, performance estimate, phase and week targets, together with your availability and what you told the coach.':
+    'Ein Sprachmodell schreibt deinen Tagesplan für die nächsten 14 Tage und die Antworten des Coaches. Standardmäßig ist das Gemini 3.5 Flash-Lite von Google. Es bekommt die Werte oben: Belastung, Fitness, Leistungsschätzung, Phase und Wochenziele, dazu deine Verfügbarkeit und was du dem Coach gesagt hast.',
+  'Before a plan is saved, rules in the code check it:': 'Bevor ein Plan gespeichert wird, prüfen ihn Regeln im Code:',
+  'Sessions keep to the limits you set: none on a day you cannot train, none longer than you allow.':
+    'Einheiten halten sich an deine Grenzen: keine an einem Tag, an dem du nicht trainieren kannst, keine länger als erlaubt.',
+  'When the plan is rewritten automatically, today and the days you edited, completed or trained on stay as they are.':
+    'Schreibt die App den Plan automatisch neu, bleiben heute und die Tage, die du bearbeitet, abgehakt oder trainiert hast, wie sie sind.',
+  'Watts are removed where no FTP backs them, and the named zone and the watts are made to agree.':
+    'Watt fallen weg, wo keine FTP dahintersteht, und die genannte Zone und die Watt werden in Einklang gebracht.',
+  'A change that creates a new clash is undone: two strength days back to back, heavy strength work before intervals, or more running than your legs are used to.':
+    'Eine Änderung, die einen neuen Konflikt schafft, wird rückgängig gemacht: zwei Krafttage hintereinander, schweres Krafttraining vor Intervallen oder mehr Laufen, als deine Beine gewohnt sind.',
+  'After a warning sign such as chest pain, every session is rest until a doctor has cleared you.':
+    'Nach einem Warnzeichen wie Brustschmerz ist jede Einheit Ruhe, bis eine Ärztin oder ein Arzt dich freigegeben hat.',
+  'Hypotheses and predictions': 'Hypothesen und Vorhersagen',
+  'After every session the app forms hypotheses from the performance estimate, such as “threshold is the limiter”, each with its evidence, a confidence and other possible explanations. A hypothesis the data no longer support loses confidence and is eventually dropped. Your first rides test what the coach assumed at the start, such as your weekly hours.':
+    'Nach jeder Einheit bildet die App Hypothesen aus der Leistungsschätzung, etwa „die Schwelle ist der Limiter“, jede mit ihren Belegen, einer Sicherheit und anderen möglichen Erklärungen. Eine Hypothese, die die Daten nicht mehr stützen, verliert an Sicherheit und fällt schließlich weg. Deine ersten Fahrten prüfen, was der Coach am Anfang angenommen hat, etwa deine Wochenstunden.',
+  'Once a week the language model makes concrete predictions and scores the earlier ones against the training data that has come in since. A hit raises a prediction’s confidence, a miss lowers it. The model does this scoring by reading the data, not a formula.':
+    'Einmal pro Woche macht das Sprachmodell konkrete Vorhersagen und bewertet die früheren an den Trainingsdaten, die seitdem dazugekommen sind. Ein Treffer hebt die Sicherheit einer Vorhersage, ein Fehlschlag senkt sie. Diese Bewertung macht das Modell, indem es die Daten liest, nicht eine Formel.',
+  'The knowledge base': 'Die Wissensbasis',
+  'In the coach chat, and only there, the app looks up passages from a small knowledge base when a question calls for sports science. Passages are found by the similarity of their text to the question, and only those above a fixed threshold reach the coach.':
+    'Im Coach-Chat, und nur dort, schlägt die App Abschnitte in einer kleinen Wissensbasis nach, wenn eine Frage Sportwissenschaft braucht. Gefunden werden die Abschnitte über die Ähnlichkeit ihres Textes mit der Frage, und nur die über einer festen Schwelle erreichen den Coach.',
+  'What the app fetches from the internet': 'Was die App aus dem Internet holt',
+  'The coach does not search the web. Nothing is added to the knowledge base while the app runs: it is a fixed set of files that ships with the app.':
+    'Der Coach sucht nicht im Web. Zur Wissensbasis kommt im laufenden Betrieb nichts hinzu: Sie ist ein fester Satz Dateien, der mit der App ausgeliefert wird.',
+  'The app does talk to other services, each for one job:': 'Mit anderen Diensten spricht die App schon, jeweils für eine Aufgabe:',
+  'the language model provider, Google by default, for the plan, the chat and the knowledge-base search;':
+    'mit dem Anbieter des Sprachmodells, standardmäßig Google, für den Plan, den Chat und die Suche in der Wissensbasis;',
+  'intervals.icu for your activities (a direct Strava connection is switched off);':
+    'mit intervals.icu für deine Aktivitäten (eine direkte Strava-Verbindung ist abgeschaltet);',
+  'Open-Meteo for the weather forecast and for finding your home location;':
+    'mit Open-Meteo für die Wettervorhersage und um deinen Wohnort zu finden;',
+  'a mail service for account emails, and a notification service that tells the operator about faults.':
+    'mit einem Maildienst für E-Mails zu deinem Konto und einem Benachrichtigungsdienst, der den Betreiber über Störungen informiert.',
+  'Limits': 'Grenzen',
+  'The time constants of 42 and 7 days are the common defaults. They are not fitted to you, although people adapt and recover at different rates.':
+    'Die Zeitkonstanten von 42 und 7 Tagen sind die üblichen Standardwerte. Sie sind nicht an dich angepasst, obwohl Menschen sich unterschiedlich schnell anpassen und erholen.',
+  'Loads from heart rate, reported effort or duration are estimates. The load per hour for each sport is an assumption.':
+    'Belastungen aus Herzfrequenz, angegebener Anstrengung oder Dauer sind Schätzungen. Die Belastung pro Stunde je Sportart ist eine Annahme.',
+  'No transfer between sports is modelled: a long hike adds nothing to your cycling fitness here.':
+    'Übertragung zwischen Sportarten ist nicht modelliert: Eine lange Wanderung bringt deiner Rad-Fitness hier nichts.',
+  'The plan comes from a language model. The rules catch the errors they were written for, not every error.':
+    'Der Plan kommt von einem Sprachmodell. Die Regeln fangen die Fehler, für die sie geschrieben sind, nicht jeden Fehler.',
+  'Predictions are scored by the language model, not by a formula.':
+    'Vorhersagen bewertet das Sprachmodell, keine Formel.',
+  'The knowledge base holds summaries written for this app, partly drafted with an AI model, not the studies themselves. A summary can simplify or miss a nuance.':
+    'Die Wissensbasis enthält Zusammenfassungen, die für diese App geschrieben wurden, teils mit einem KI-Modell entworfen, nicht die Studien selbst. Eine Zusammenfassung kann vereinfachen oder eine Feinheit verfehlen.',
+  'Every citation in it was checked against Europe PMC, or Crossref for the two works not indexed there, and every claim attributed to a study was compared with its abstract. Wrong references and the claims built on them were corrected.':
+    'Jedes Zitat darin wurde gegen Europe PMC geprüft, bei den zwei dort nicht erfassten Werken gegen Crossref, und jede Aussage, die einer Studie zugeschrieben wird, mit deren Abstract verglichen. Falsche Angaben und die Aussagen, die darauf aufbauten, wurden korrigiert.',
+  'The source code': 'Der Quellcode',
+  'Critical Power and Power-Duration Model': 'Critical Power und Leistungs-Dauer-Modell',
+  'Durability and Fatigue Resistance': 'Ermüdungsresistenz (Durability)',
+  'HIIT and VO2max Development': 'HIIT und VO2max-Entwicklung',
+  'HRV-Guided Training': 'HRV-gesteuertes Training',
+  'Heat and Altitude Adaptation': 'Hitze- und Höhenanpassung',
+  'Nutrition and Fuelling': 'Ernährung und Verpflegung',
+  'Periodization': 'Periodisierung',
+  'Sleep and Athletic Performance': 'Schlaf und Leistungsfähigkeit',
+  'Strength Training for Endurance': 'Krafttraining für Ausdauersportler',
+  'Tapering and Peaking': 'Tapering und Formaufbau',
+  'Threshold Development': 'Schwellenentwicklung',
 }
 
 const germanNumber = (digits: string) => digits.replace(/,/g, '.')
