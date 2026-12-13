@@ -525,7 +525,7 @@ services:
 
   grafana:
     logging: *logging
-    image: grafana/grafana:11.5.1
+    image: grafana/grafana:13.4.0
     restart: unless-stopped
     depends_on:
       prometheus:
