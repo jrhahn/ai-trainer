@@ -87,22 +87,21 @@ Using both metrics increases interpretation accuracy:
 ## Research Evidence for HRV-Guided Training
 
 ### Kiviniemi et al. (2007, 2010) — Key Studies
-- Recreational endurance athletes followed HRV-guided training vs. pre-planned programs
-- HRV-guided group performed **significantly better** in VO2max tests and 3km time trials
-- HRV group had better performance despite **not necessarily training harder** — they trained smarter
-- Conclusion: Adjusting training based on daily readiness outperforms rigid periodization
+- Moderately fit, healthy adults followed HRV-guided training vs. a pre-planned program; on HRV-guided days, a stable or rising morning HRV meant a hard session and a drop meant an easy session or rest
+- 2007 (26 men, 4 weeks of running): only the HRV-guided group raised VO2peak significantly, and its gain in maximal running speed was larger than the pre-planned group's
+- 2010 (53 men and women, 8 weeks): VO2peak gains did not differ between groups; men gained more maximal workload with HRV guidance, and women reached similar gains with fewer hard sessions
+- Conclusion: Adjusting hard sessions to daily HRV gives at least the same fitness gains, sometimes larger, often with less hard training
 
-### Plews et al. (2013, 2014) — Elite Rowers
-- 7-day rolling average HRV tracked in elite rowers over 77-week period
-- Clear drops in HRV preceded illness (by 2–4 days)
-- Normal HRV despite high training load predicted performance maintenance
-- Trend (7-day average) was more predictive than single-day measurements
+### Plews et al. (2012, 2013) — Elite Triathletes and Trained Runners
+- Daily HRV tracked in two elite triathletes over 77 days: in the one who became non-functionally overreached (and later developed shingles), the 7-day rolling average of Ln rMSSD and its day-to-day variation declined in the weeks before a poorly performed race; in the other athlete both stayed stable
+- In 10 runners, changes in HRV averaged over one week tracked changes in fitness and 10-km performance far better than values from a single day
+- In elite athletes HRV can fall even while fitness improves (parasympathetic saturation), so HRV must be read alongside resting HR and the athlete's own long-term pattern
+- Trend (7-day average) is more informative than single-day measurements
 
 ### Buchheit (2014) — Review
-- HRV-guided training most effective when:
-  - Athlete has established 4+ weeks of baseline
-  - Morning protocol is consistent
-  - Trend (not single day) guides decisions
+- Resting HRV from short (~5-min), almost daily recordings is among the most useful heart-rate monitoring tools
+- Interpret a change against the measurement error and the smallest important change, and in the context of training phase, load and intensity distribution
+- Heart-rate measures cannot capture everything; combine them with training logs, questionnaires and simple performance tests
 
 ## HRV-Guided Programming Protocol
 
@@ -179,4 +178,4 @@ Each morning, check your HRV score against your rolling baseline:
 
 ---
 
-**Evidence Base**: Kiviniemi AM et al. (2007) Endurance performance can be predicted by heart rate recovery kinetics — J Strength Cond Res; Kiviniemi AM et al. (2010) Individual-based interval training prescription based on daily heart rate variability measurements — Eur J Sport Sci 10(5):323-331; Plews DJ et al. (2013) Heart rate variability in elite triathletes — Int J Sports Physiol Perform 8(3):347-350; Buchheit M (2014) Monitoring training status with HR measures — Front Physiol 5:73.
+**Evidence Base**: Kiviniemi AM et al. (2007) Endurance training guided individually by daily heart rate variability measurements — Eur J Appl Physiol 101(6):743-751; Kiviniemi AM et al. (2010) Daily exercise prescription on the basis of HR variability among men and women — Med Sci Sports Exerc 42(7):1355-1363; Plews DJ et al. (2012) Heart rate variability in elite triathletes, is variation in variability the key to effective training? A case comparison — Eur J Appl Physiol 112(11):3729-3741; Plews DJ et al. (2013) Training adaptation and heart rate variability in elite endurance athletes: opening the door to effective monitoring — Sports Med 43(9):773-781; Plews DJ et al. (2013) Evaluating training adaptation with heart-rate measures: a methodological comparison — Int J Sports Physiol Perform 8(6):688-691; Buchheit M (2014) Monitoring training status with HR measures: do all roads lead to Rome? — Front Physiol 5:73.

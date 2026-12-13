@@ -84,9 +84,12 @@ build recovery days and weeks systematically into the training plan.
 | Stretching/foam rolling | Weak | Limited evidence for performance |
 
 **Note on cold-water immersion (ice baths)**: While ice baths reduce perceived
-muscle soreness, emerging evidence (Roberts et al., 2015, *Journal of Physiology*)
-suggests they blunt the molecular signalling cascade (mTOR, AMPK) driving
-strength and aerobic adaptation. Reserve cold immersion for multi-day stage races
+muscle soreness, evidence from strength training suggests they blunt adaptation:
+after 12 weeks of strength training with 10 min of cold-water immersion after
+each session, gains in strength and muscle mass were smaller than with an active
+recovery, and the acute anabolic signalling (p70S6 kinase) and satellite-cell
+response were attenuated (Roberts et al., 2015, *Journal of Physiology*). That
+study did not test endurance adaptation. Reserve cold immersion for multi-day stage races
 where performance in the next day's race outweighs long-term adaptation.
 
 ## Practical Recovery Checklist for Cyclists

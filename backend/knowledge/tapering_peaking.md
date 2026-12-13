@@ -2,7 +2,7 @@
 
 ## What Is Tapering?
 
-Tapering is the systematic reduction of training load in the days to weeks before a target event (A-race). Its purpose is to dissipate accumulated fatigue while preserving or enhancing the fitness adaptations built during the training block. Done correctly, tapering produces performance gains of **2–8%** above the pre-taper baseline.
+Tapering is the systematic reduction of training load in the days to weeks before a target event (A-race). Its purpose is to dissipate accumulated fatigue while preserving or enhancing the fitness adaptations built during the training block. Done correctly, tapering usually improves performance by **about 3%** (usual range 0.5–6%) above the pre-taper baseline (Mujika & Padilla, 2003).
 
 The fundamental insight: **fitness is largely maintained during a taper, while fatigue decreases rapidly**. The result is a net performance increase.
 
@@ -46,10 +46,9 @@ Reduce training load gradually, not abruptly:
 ### Volume vs. Intensity: The Critical Rule
 **Reduce volume. Maintain intensity.**
 
-The most common tapering mistake is reducing both volume AND intensity. Research consistently shows:
-- Maintaining intensity during taper preserves VO2max, lactate threshold adaptations
-- Reducing intensity causes neuromuscular detraining within 10–14 days
-- Volume can be reduced 40–70% without losing fitness
+The most common tapering mistake is reducing both volume AND intensity. The evidence shows:
+- The most effective taper in a meta-analysis of 27 studies lasted about 2 weeks, cut training volume exponentially by 41–60%, and kept training intensity and frequency unchanged (Bosquet et al., 2007)
+- A review recommends maintaining intensity, reducing volume (by up to 60–90%), and cutting frequency by no more than ~20%; progressive, non-linear tapers beat step tapers (Mujika & Padilla, 2003)
 
 ## Week-by-Week Structure
 
@@ -169,4 +168,4 @@ Allow full recovery before resuming base training:
 
 ---
 
-**Evidence Base**: Mujika I & Padilla S (2003) Scientific bases for precompetition tapering strategies. Med Sci Sports Exerc 35(7):1182-7; Bosquet L et al. (2007) Effects of tapering on performance: a meta-analysis. Med Sci Sports Exerc 39(8):1358-65; Thomas DT et al. (2016) American College of Sports Medicine Joint Position Statement: Nutrition and Athletic Performance. Med Sci Sports Exerc.
+**Evidence Base**: Mujika I & Padilla S (2003) Scientific bases for precompetition tapering strategies. Med Sci Sports Exerc 35(7):1182-7; Bosquet L et al. (2007) Effects of tapering on performance: a meta-analysis. Med Sci Sports Exerc 39(8):1358-65; Thomas DT et al. (2016) American College of Sports Medicine Joint Position Statement: Nutrition and Athletic Performance. Med Sci Sports Exerc 48(3):543-568.

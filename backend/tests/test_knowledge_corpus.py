@@ -8,6 +8,7 @@ so #627's ranking promoted it for every limiter.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -109,3 +110,66 @@ def test_every_other_knowledge_file_is_still_corpus():
     assert len(included) >= 10, (
         f"only {len(included)} knowledge files would be ingested"
     )
+
+
+# ---------------------------------------------------------------------------
+# The corpus and its bibliography agree (ai-trainer-ops#373)
+# ---------------------------------------------------------------------------
+
+# "Skiba et al., 2012", "Coyle & González-Alonso, 2001", "Kiviniemi et al.
+# (2007, 2010)", "Seiler (2010)": a capitalised surname, an optional second
+# author or "et al.", then one or more years.
+_NAME = r"[A-ZÀ-ÞØ][a-zà-ÿøæ'’-]+"
+_IN_TEXT_CITATION = re.compile(
+    rf"({_NAME})(?:\s+et\s+al\.|\s+(?:&|and)\s+{_NAME})?,?\s+\(?"
+    r"((?:19|20)\d{2})((?:,\s+(?:19|20)\d{2})*)"
+)
+_SOURCE_ENTRY = re.compile(r"^- (.+?)\((\d{4})\)", re.MULTILINE | re.DOTALL)
+
+
+def _bibliography() -> list[tuple[str, str]]:
+    """(author list, year) for every entry in sources.md."""
+    text = (KNOWLEDGE_DIR / "sources.md").read_text(encoding="utf-8")
+    return [
+        (" ".join(authors.split()), year)
+        for authors, year in _SOURCE_ENTRY.findall(text)
+    ]
+
+
+def _corpus_files() -> list[Path]:
+    return [p for p in sorted(KNOWLEDGE_DIR.glob("*.md")) if p.name != "sources.md"]
+
+
+def test_every_in_text_citation_is_in_the_bibliography():
+    """A claim the coach repeats must point at a paper sources.md lists."""
+    bibliography = _bibliography()
+    missing = []
+    for path in _corpus_files():
+        for match in _IN_TEXT_CITATION.finditer(path.read_text(encoding="utf-8")):
+            surname = match.group(1)
+            for year in [match.group(2), *re.findall(r"\d{4}", match.group(3))]:
+                if not any(
+                    year == entry_year and re.search(rf"\b{surname}\b", authors)
+                    for authors, entry_year in bibliography
+                ):
+                    missing.append(f"{path.name}: {surname} {year}")
+
+    assert not missing, f"cited but not in sources.md: {missing}"
+
+
+def test_every_bibliography_entry_is_cited_somewhere():
+    """sources.md lists what the corpus cites, not a reading list."""
+    corpus = "\n".join(p.read_text(encoding="utf-8") for p in _corpus_files())
+    uncited = []
+    for authors, year in _bibliography():
+        surname = authors.split(",")[0].rsplit(" ", 1)[0].split()[-1]
+        if not re.search(rf"\b{surname}\b[\s\S]{{0,60}}?\b{year}\b", corpus):
+            uncited.append(f"{surname} {year}")
+
+    assert not uncited, f"in sources.md but cited nowhere: {uncited}"
+
+
+def test_the_bibliography_has_one_entry_per_work():
+    entries = _bibliography()
+
+    assert len(entries) == len(set(entries))
