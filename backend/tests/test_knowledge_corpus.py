@@ -8,6 +8,7 @@ so #627's ranking promoted it for every limiter.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -127,13 +128,30 @@ _IN_TEXT_CITATION = re.compile(
 _SOURCE_ENTRY = re.compile(r"^- (.+?)\((\d{4})\)", re.MULTILINE | re.DOTALL)
 
 
+_DOI = re.compile(r"doi: ?(10\.\S+?)\.?(?:\s|$)")
+
+
+def _bibliography_entries() -> list[tuple[str, str, str | None]]:
+    """(author list, year, lower-cased DOI or None) for every entry in sources.md."""
+    text = (KNOWLEDGE_DIR / "sources.md").read_text(encoding="utf-8")
+    entries = []
+    for chunk in re.split(r"\n(?=- )", text):
+        match = _SOURCE_ENTRY.match(chunk.strip())
+        if match:
+            doi = _DOI.search(chunk)
+            entries.append(
+                (
+                    " ".join(match.group(1).split()),
+                    match.group(2),
+                    doi.group(1).lower() if doi else None,
+                )
+            )
+    return entries
+
+
 def _bibliography() -> list[tuple[str, str]]:
     """(author list, year) for every entry in sources.md."""
-    text = (KNOWLEDGE_DIR / "sources.md").read_text(encoding="utf-8")
-    return [
-        (" ".join(authors.split()), year)
-        for authors, year in _SOURCE_ENTRY.findall(text)
-    ]
+    return [(authors, year) for authors, year, _doi in _bibliography_entries()]
 
 
 def _corpus_files() -> list[Path]:
@@ -157,11 +175,22 @@ def test_every_in_text_citation_is_in_the_bibliography():
     assert not missing, f"cited but not in sources.md: {missing}"
 
 
+def _prior_dois() -> set[str]:
+    """The DOIs a planning prior rests on (prior_sources.json, ai-trainer-ops#384)."""
+    priors = json.loads(
+        (KNOWLEDGE_DIR / "prior_sources.json").read_text(encoding="utf-8")
+    )["priors"]
+    return {doi.lower() for entry in priors.values() for doi in entry["sources"]}
+
+
 def test_every_bibliography_entry_is_cited_somewhere():
-    """sources.md lists what the corpus cites, not a reading list."""
+    """sources.md lists what the corpus or a planning prior cites, not a reading list."""
     corpus = "\n".join(p.read_text(encoding="utf-8") for p in _corpus_files())
+    prior_dois = _prior_dois()
     uncited = []
-    for authors, year in _bibliography():
+    for authors, year, doi in _bibliography_entries():
+        if doi in prior_dois:
+            continue
         surname = authors.split(",")[0].rsplit(" ", 1)[0].split()[-1]
         if not re.search(rf"\b{surname}\b[\s\S]{{0,60}}?\b{year}\b", corpus):
             uncited.append(f"{surname} {year}")

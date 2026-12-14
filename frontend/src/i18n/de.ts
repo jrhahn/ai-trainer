@@ -1799,7 +1799,8 @@ export const DE: Record<string, string> = {
     'Die Trainingszusammenfassung ließ sich nach dieser Änderung nicht aktualisieren. Das geschieht beim nächsten Laden des Dashboards.',
   'The conversation could not be cleared. Try again.': 'Der Verlauf ließ sich nicht löschen. Versuch es noch einmal.',
   // How the coach works (ai-trainer-ops#374)
-  'Every work the knowledge base cites, by topic.': 'Alle Arbeiten, die die Wissensbasis zitiert, nach Thema.',
+  'Every work the knowledge base and the planning rules cite, by topic.':
+    'Alle Arbeiten, die die Wissensbasis und die Planungsregeln zitieren, nach Thema.',
   'How the coach works': 'So arbeitet der Coach',
   'What the app computes, what the language model writes, and where the limits are':
     'Was die App berechnet, was das Sprachmodell schreibt und wo die Grenzen liegen',
@@ -1908,6 +1909,8 @@ export const DE: Record<string, string> = {
   'Heat and Altitude Adaptation': 'Hitze- und Höhenanpassung',
   'Nutrition and Fuelling': 'Ernährung und Verpflegung',
   'Periodization': 'Periodisierung',
+  'Load Progression and Injury': 'Belastungssteigerung und Verletzungen',
+  'Illness and Overreaching': 'Krankheit und Überlastung',
   'Sleep and Athletic Performance': 'Schlaf und Leistungsfähigkeit',
   'Strength Training for Endurance': 'Krafttraining für Ausdauersportler',
   'Tapering and Peaking': 'Tapering und Formaufbau',
