@@ -27,7 +27,11 @@ from . import coach_memory as coach_memory_notes
 from .athlete_language import athlete_language, in_other_language
 from . import heart_rate_caution, reply_notes, rest_days
 from .reply_notes import ReplyNote
-from domain.activity_identity import activity_sport_type, power_model_applies
+from domain.activity_identity import (
+    SPORT_CYCLING,
+    activity_sport_type,
+    power_model_applies,
+)
 from .plan_priors import PriorDeparture
 from .zone_label import NOT_CURRENT_FTP, ftp_figures
 from .coach_schema import COACH_REPLY_SCHEMA
@@ -322,6 +326,33 @@ def _plan_date_labels(
     return plan_day_date_labels(raw_date, today_date)
 
 
+# How much of a ride day's description the slim view keeps when the day has no
+# ``targetPower``: enough for the watt range and the main set, not the prose.
+SLIM_DESCRIPTION_MAX_CHARS = 240
+
+
+def _ride_description_excerpt(entry: dict) -> str | None:
+    """The start of a ride day's description when the day names no target power.
+
+    The nightly writer sometimes puts the watt range only in the description;
+    the slim view kept ``targetPower`` and dropped the description, so the chat
+    saw no watts for the day and prescribed its own (ai-trainer-ops#143). A day
+    with a target power, a rest day or a session of another sport keeps the
+    slim view as it was.
+    """
+    if entry.get("targetPower") or entry.get("target_power"):
+        return None
+    if rest_days.is_rest(entry) or schemas.day_sport(entry) != SPORT_CYCLING:
+        return None
+    description = entry.get("description")
+    if not isinstance(description, str):
+        return None
+    text = " ".join(description.split())
+    if len(text) <= SLIM_DESCRIPTION_MAX_CHARS:
+        return text or None
+    return text[: SLIM_DESCRIPTION_MAX_CHARS - 1].rstrip() + "…"
+
+
 def _slim_plan_entry(
     entry: dict,
     today_date: datetime.date | None = None,
@@ -335,6 +366,9 @@ def _slim_plan_entry(
     the day; a session logged by hand keeps its own in its feedback.
     """
     slim = {k: v for k, v in entry.items() if k in _SLIM_PLAN_KEEP and v is not None}
+    excerpt = _ride_description_excerpt(entry)
+    if excerpt:
+        slim["description"] = excerpt
     feedback = entry.get("feedback")
     if done_minutes is None and isinstance(feedback, dict):
         done_minutes = feedback.get("actualDurationMinutes")
