@@ -928,6 +928,57 @@ async def test_a_translation_comes_back_without_data_markers():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("opening", "closing"),
+    [('"', '"'), ("\u201c", "\u201d"), ("\u201e", "\u201c"), ("\u201e", "\u201d")],
+    ids=["straight", "english", "german", "german-closing-right"],
+)
+async def test_a_translation_wrapped_in_quotes_is_stored_without_them(opening, closing):
+    # The weekly coach review (ai-trainer-ops#143): a translated reply and its
+    # three rationales were stored as "…".
+    rationale = "Du hast dich gut gefühlt."
+    translate, calls = _translator(
+        {
+            "response": f"{opening}{GERMAN_REPLY}{closing}",
+            "physiology_rationale": f" {opening}{rationale}{closing} ",
+            "context_rationale": untrusted_text.mark(f"{opening}{rationale}{closing}"),
+            "objective_rationale": f'"{rationale}" oder "{GERMAN_REPLY}"',
+        }
+    )
+
+    with patch.object(ai_service, "_chat", side_effect=translate):
+        result = await ai_service._reply_translated(
+            "gemini",
+            {
+                "response": ENGLISH_REPLY,
+                "physiology_rationale": "You felt good.",
+                "context_rationale": "You felt good.",
+                "objective_rationale": '"You felt good." or "That is fair."',
+            },
+            "German",
+        )
+
+    assert len(calls) == 1  # the stub, no model
+    assert result["response"] == GERMAN_REPLY
+    assert result["physiology_rationale"] == rationale
+    assert result["context_rationale"] == rationale
+    # Two quotations are not one pair around the whole text.
+    assert result["objective_rationale"] == f'"{rationale}" oder "{GERMAN_REPLY}"'
+
+
+@pytest.mark.asyncio
+async def test_a_reply_the_coach_wrote_in_quotes_keeps_them_in_translation():
+    translate, _calls = _translator({"response": f'"{GERMAN_REPLY}"'})
+
+    with patch.object(ai_service, "_chat", side_effect=translate):
+        result = await ai_service._reply_translated(
+            "gemini", {"response": f'"{ENGLISH_REPLY}"'}, "German"
+        )
+
+    assert result["response"] == f'"{GERMAN_REPLY}"'
+
+
+@pytest.mark.asyncio
 async def test_a_rationale_the_translation_dropped_stays_rather_than_losing_the_reply():
     translate, _calls = _translator({"response": GERMAN_REPLY})
 
