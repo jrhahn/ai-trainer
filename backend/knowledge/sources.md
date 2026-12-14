@@ -8,7 +8,8 @@ rag: false
 # RAG Knowledge Source List
 
 This file lists every peer-reviewed paper, book, and position statement that is
-cited across the knowledge files in this directory. **When you add a new knowledge
+cited across the knowledge files in this directory, and every source a planning
+prior rests on (`prior_sources.json`, read by `services/plan_priors.py`). **When you add a new knowledge
 file or a new citation to an existing file, you must add the corresponding entry
 here.** Keep entries sorted by topic group and then alphabetically by first author.
 
@@ -102,6 +103,38 @@ here.** Keep entries sorted by topic group and then alphabetically by first auth
 - Issurin VB (2010). New horizons for the methodology and physiology of training
   periodization. *Sports Medicine*, 40(3), 189–206.
   doi:10.2165/11319770-000000000-00000
+- Rønnestad BR, Hansen J, Ellefsen S (2014). Block periodization of
+  high-intensity aerobic intervals provides superior training effects in trained
+  cyclists. *Scandinavian Journal of Medicine & Science in Sports*, 24(1), 34–42.
+  doi:10.1111/j.1600-0838.2012.01485.x
+
+## Load Progression and Injury
+
+- Buist I, Bredeweg SW, van Mechelen W, Lemmink KA, Pepping GJ, Diercks RL
+  (2008). No effect of a graded training program on the number of running-related
+  injuries in novice runners: a randomized controlled trial. *American Journal of
+  Sports Medicine*, 36(1), 33–39. doi:10.1177/0363546507307505
+- Impellizzeri FM, Tenan MS, Kempton T, Novak A, Coutts AJ (2020).
+  Acute:Chronic Workload Ratio: conceptual issues and fundamental pitfalls.
+  *International Journal of Sports Physiology and Performance*, 15(6), 907–913.
+  doi:10.1123/ijspp.2019-0864
+- Nielsen RØ, Parner ET, Nohr EA, Sørensen H, Lind M, Rasmussen S (2014).
+  Excessive progression in weekly running distance and risk of running-related
+  injuries: an association which varies according to type of injury. *Journal of
+  Orthopaedic & Sports Physical Therapy*, 44(10), 739–747.
+  doi:10.2519/jospt.2014.5164
+
+## Illness and Overreaching
+
+- Meeusen R, Duclos M, Foster C, et al. (2013). Prevention, diagnosis, and
+  treatment of the overtraining syndrome: joint consensus statement of the
+  European College of Sport Science and the American College of Sports Medicine.
+  *Medicine & Science in Sports & Exercise*, 45(1), 186–205.
+  doi:10.1249/MSS.0b013e318279a10a
+- Schwellnus M, Soligard T, Alonso JM, et al. (2016). How much is too much?
+  (Part 2) International Olympic Committee consensus statement on load in sport
+  and risk of illness. *British Journal of Sports Medicine*, 50(17), 1043–1052.
+  doi:10.1136/bjsports-2016-096572
 
 ## Nutrition and Fuelling
 
