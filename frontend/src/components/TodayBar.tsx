@@ -12,9 +12,9 @@ import WeekGlance from './WeekGlance'
 
 /** Today's session in one line over the chat, and the week as seven small
  *  cards (owner, 2026-12-03, ai-trainer-ops#353; cards since 2026-12-14). A
- *  tap opens the day's details and the week to pick a day from; the calendar and the season are one link
- *  further. It replaces the greeting, the session card and the week strip on
- *  the dashboard, so the chat has the screen. */
+ *  tap opens the day's details and the week to pick a day from; the calendar
+ *  and the season are one link further. It replaces the greeting, the session
+ *  card and the week strip on the dashboard, so the chat has the screen. */
 export default function TodayBar({
   plan,
   selectedDate,
