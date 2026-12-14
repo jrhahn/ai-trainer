@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { addDays } from 'date-fns'
 import TodayBar from './TodayBar'
 import type { TrainingDay } from '../store/useAppStore'
 import { formatLocalDate } from '../utils/workout'
@@ -26,14 +27,28 @@ function renderBar(props: Partial<Parameters<typeof TodayBar>[0]> = {}) {
 }
 
 describe('TodayBar (ai-trainer-ops#353)', () => {
-  it("names today's session in one line, with the week as bars, closed", () => {
+  it("names today's session in one line, with the week as small cards, closed", () => {
     renderBar()
     const toggle = screen.getByRole('button', { expanded: false })
     expect(toggle).toHaveTextContent(/Today · .*Base Ride · 1h/)
-    expect(screen.getByTestId('week-bars').children).toHaveLength(7)
-    // The selected day is the amber one.
-    expect(screen.getByTestId('week-bars').children[0].lastElementChild).toHaveClass('bg-amber-500')
+    const cards = screen.getAllByTestId('week-card')
+    expect(cards).toHaveLength(7)
+    // Today is the first card, selected, so in the accent; short, no details.
+    expect(cards[0]).toHaveAttribute('aria-current', 'date')
+    expect(cards[0]).toHaveClass('border-amber-500')
+    expect(cards[0]).toHaveTextContent('Bike60′')
     expect(screen.queryByTestId('session-hero')).not.toBeInTheDocument()
+    expect(screen.queryByText('Steady.')).not.toBeInTheDocument()
+  })
+
+  it('opens on the day a card stands for', async () => {
+    const onSelect = vi.fn()
+    renderBar({ onSelect })
+    await userEvent.click(screen.getAllByTestId('week-card')[2])
+
+    expect(onSelect).toHaveBeenCalledWith(formatLocalDate(addDays(new Date(), 2)))
+    expect(screen.getByRole('button', { expanded: true })).toBeInTheDocument()
+    expect(screen.queryByTestId('week-cards')).not.toBeInTheDocument()
   })
 
   it('opens the week and the day, without a card in the card, and leads on to the season', async () => {
@@ -41,8 +56,9 @@ describe('TodayBar (ai-trainer-ops#353)', () => {
     await userEvent.click(screen.getByRole('button', { expanded: false }))
 
     expect(screen.getByRole('button', { expanded: true })).toBeInTheDocument()
-    expect(screen.queryByTestId('week-bars')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('week-cards')).not.toBeInTheDocument()
     expect(screen.getByText('Your week')).toBeInTheDocument()
+    expect(screen.getByText('Steady.')).toBeInTheDocument()
     const hero = screen.getByTestId('session-hero')
     expect(hero.className).not.toMatch(/rounded-2xl/)
     expect(within(hero).getByRole('button', { name: 'Log it' })).toBeInTheDocument()

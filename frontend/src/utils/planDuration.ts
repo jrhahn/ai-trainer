@@ -88,3 +88,25 @@ export function effectivePlannedMinutes(
   if (actualMinutes > hi) return hi
   return actualMinutes
 }
+
+/** Hours with at most one decimal, in the language's own decimal mark: 150 → "2.5" / "2,5". */
+function shortHours(min: number, language: Language): string {
+  const label = String(Math.round((min / 60) * 10) / 10)
+  return language === 'de' ? label.replace('.', ',') : label
+}
+
+/**
+ * The planned duration as short as it goes, for the week's day cards on a
+ * phone, where a column is about 44 px wide: "90′", "45–60′", "2,5h", "2–3h".
+ * Minutes up to two hours, hours beyond; empty when there is no duration.
+ */
+export function formatPlanDurationShort(
+  day: PlanDurationFields | null | undefined,
+  language: Language = 'en',
+): string {
+  const range = planDurationRange(day)
+  if (!range) return ''
+  const [lo, hi] = range
+  if (hi < 120) return lo === hi ? `${lo}′` : `${lo}–${hi}′`
+  return lo === hi ? `${shortHours(lo, language)}h` : `${shortHours(lo, language)}–${shortHours(hi, language)}h`
+}
