@@ -14,9 +14,9 @@ import {
   fetchValidationExperiments,
   updateMemoryPrivacySettings,
   type AthleteMemoryFact,
-  type AthletePredictionAccuracy,
 } from '../services/user'
-import { slots, useT } from '../i18n'
+import { useT } from '../i18n'
+import PredictionRecord from './PredictionRecord'
 import {
   ATHLETE_HYPOTHESES_QUERY_KEY,
   ATHLETE_OPEN_QUESTIONS_QUERY_KEY,
@@ -66,8 +66,6 @@ export default function AthleteTraitsSettings() {
     enabled: !!authToken,
   })
   const predictions = predictionsData?.predictions
-  const predictionAccuracy: AthletePredictionAccuracy | undefined =
-    predictionsData?.accuracy
 
   const { data: privacyData } = useQuery({
     queryKey: [MEMORY_PRIVACY_QUERY_KEY, authToken],
@@ -222,27 +220,7 @@ export default function AthleteTraitsSettings() {
         <div className="border-t border-gray-100 pt-5">
           <h3 className="text-base font-semibold text-gray-900 mb-1">{t('Predictions')}</h3>
           <p className="text-sm text-gray-500 mb-4">
-            {t('To measure the quality of the coaching, your coach makes checkable predictions and later scores them against what actually happened.')}
-            {predictionAccuracy && predictionAccuracy.evaluated > 0 && (
-              <>
-                {' '}
-                {slots(
-                  t('So far {count} evaluated predictions were correct ({percent}% accuracy).', {
-                    percent: Math.round((predictionAccuracy.accuracy ?? 0) * 100),
-                  }),
-                  {
-                    count: (
-                      <span key="count" className="font-medium text-gray-700">
-                        {t('{correct} of {evaluated}', {
-                          correct: predictionAccuracy.correct,
-                          evaluated: predictionAccuracy.evaluated,
-                        })}
-                      </span>
-                    ),
-                  },
-                )}
-              </>
-            )}
+            {t('The predictions still open. A new one names a number the app computes and a due date, and the app checks it on that date.')}
           </p>
           <ul className="divide-y divide-gray-100">
             {predictions.map((prediction) => (
@@ -255,6 +233,10 @@ export default function AthleteTraitsSettings() {
           </ul>
         </div>
       )}
+
+      {/* What the coach predicted and what happened, with the hit rate from 20
+          checked predictions on (ai-trainer-ops#383). */}
+      {isExpertMode && <PredictionRecord />}
 
       <div className="border-t border-gray-100 pt-5">
         <h4 className="text-sm font-semibold text-gray-800 mb-3">{t('Privacy Controls')}</h4>

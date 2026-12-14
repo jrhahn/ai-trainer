@@ -36,6 +36,8 @@ import {
 } from '../../queries/keys'
 import ReviewableRow from './ReviewableRow'
 import { PendingTranslation } from '../TranslationNote'
+import { isCheckable, predictionClaim } from '../../utils/predictionClaim'
+import { parseLocalDate } from '../../utils/workout'
 
 // The rows of the coach's memory in Settings (ai-trainer-ops#274: out of
 // `AthleteTraitsSettings`). A trait can be edited; the other four are answered.
@@ -359,7 +361,36 @@ export function ExperimentRow({ experiment, token }: { experiment: AthleteExperi
 
 export function PredictionRow({ prediction, token }: { prediction: AthletePrediction; token: string }) {
   const t = useT()
+  const language = useLanguage()
   const planText = usePlanText()
+  const remove = {
+    run: () => deleteAthletePrediction(token, prediction.id),
+    failure: 'Failed to delete prediction',
+    title: t('Delete this prediction'),
+    label: t('Delete prediction'),
+    confirm: t('Delete this prediction? The coach will stop tracking it.'),
+  }
+  // A checkable prediction is checked by the app on its due date, never by
+  // hand (ai-trainer-ops#383): it has no right/wrong buttons.
+  if (isCheckable(prediction)) {
+    return (
+      <ReviewableRow refresh={[ATHLETE_PREDICTIONS_QUERY_KEY]} remove={remove}>
+        <p className="text-sm text-gray-900">{predictionClaim(t, prediction, language)}</p>
+        <p className="text-xs text-gray-400 mt-1">
+          {t('stated {percent}%', {
+            percent: Math.round((prediction.statedConfidence ?? prediction.confidence) * 100),
+          })}
+          {' · '}
+          {t('checked by the app on {date}', {
+            date: parseLocalDate(prediction.dueDate).toLocaleDateString(localeTag(language), {
+              day: 'numeric',
+              month: 'short',
+            }),
+          })}
+        </p>
+      </ReviewableRow>
+    )
+  }
   return (
     <ReviewableRow
       refresh={[ATHLETE_PREDICTIONS_QUERY_KEY]}
@@ -375,13 +406,7 @@ export function PredictionRow({ prediction, token }: { prediction: AthletePredic
         title: t('This prediction did not hold — confidence reduced'),
         label: t('Mark prediction incorrect'),
       }}
-      remove={{
-        run: () => deleteAthletePrediction(token, prediction.id),
-        failure: 'Failed to delete prediction',
-        title: t('Delete this prediction'),
-        label: t('Delete prediction'),
-        confirm: t('Delete this prediction? The coach will stop tracking it.'),
-      }}
+      remove={remove}
     >
       <PendingTranslation
         texts={[prediction.prediction, prediction.expectedOutcome, prediction.actualOutcome, prediction.horizon]}

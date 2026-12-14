@@ -109,7 +109,6 @@ BUILDERS: dict[str, Callable[[], str]] = {
     ),
     "generate_validation_experiments": p.generate_validation_experiments_system,
     "generate_athlete_predictions": p.generate_athlete_predictions_system,
-    "evaluate_athlete_predictions": p.evaluate_athlete_predictions_system,
     "detect_contradictions": p.detect_contradictions_system,
     "match_observations": p.match_observations_system,
     "rate_workout": p.rate_workout_system,

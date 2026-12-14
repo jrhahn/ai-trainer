@@ -4,11 +4,13 @@ import { fetchAthletePredictions } from '../services/user'
 import { ATHLETE_PREDICTIONS_QUERY_KEY } from '../queries/keys'
 
 /**
- * The athlete's predictions with their results, and whether any is scored.
+ * The athlete's predictions with their results, and whether there is a hit
+ * rate to show.
  *
- * One query for the scoreboard and for the dashboard that decides whether its
- * "More" has anything in it (ai-trainer-ops#68): react-query shares the key, so
- * asking twice costs one request.
+ * One query for the scoreboard, for expert mode's record and for the dashboard
+ * that decides whether its "More" has anything in it (ai-trainer-ops#68):
+ * react-query shares the key, so asking twice costs one request. The backend
+ * gives a hit rate only from 20 checked predictions on (ai-trainer-ops#383).
  */
 export function useScoredPredictions() {
   const authToken = useAuthToken()
@@ -17,5 +19,6 @@ export function useScoredPredictions() {
     queryFn: () => fetchAthletePredictions(authToken, { includeResolved: true }),
     enabled: !!authToken,
   })
-  return { data, hasScored: (data?.accuracy?.evaluated ?? 0) > 0 }
+  const rate = data?.accuracy?.accuracy
+  return { data, hasScored: typeof rate === 'number' }
 }

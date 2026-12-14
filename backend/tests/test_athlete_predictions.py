@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 
 import crud
 from tests.conftest import TestSessionLocal
+
+_EMPTY = {"evaluated": 0, "correct": 0, "accuracy": None, "hitRateFrom": 20}
 
 
 async def _current_user_id(client, auth_headers) -> str:
@@ -40,7 +44,7 @@ async def test_list_returns_open_predictions_with_accuracy(client, auth_headers)
     assert len(predictions) == 1
     assert predictions[0]["expectedOutcome"] == "A drop in weekly TSS."
     assert predictions[0]["status"] == "pending"
-    assert body["accuracy"] == {"evaluated": 0, "correct": 0, "accuracy": None}
+    assert body["accuracy"] == _EMPTY
 
 
 @pytest.mark.asyncio
@@ -63,11 +67,9 @@ async def test_mark_correct_reduces_from_open_and_raises_confidence(
 
     open_list = await client.get("/api/v1/users/me/predictions", headers=auth_headers)
     assert open_list.json()["predictions"] == []
-    assert open_list.json()["accuracy"] == {
-        "evaluated": 1,
-        "correct": 1,
-        "accuracy": 1.0,
-    }
+    # A free-text prediction marked by hand counts towards no hit rate
+    # (ai-trainer-ops#383).
+    assert open_list.json()["accuracy"] == _EMPTY
 
 
 @pytest.mark.asyncio
@@ -89,7 +91,7 @@ async def test_mark_incorrect_reduces_confidence(client, auth_headers):
     )
     body = with_resolved.json()
     assert len(body["predictions"]) == 1
-    assert body["accuracy"] == {"evaluated": 1, "correct": 0, "accuracy": 0.0}
+    assert body["accuracy"] == _EMPTY
 
 
 @pytest.mark.asyncio
@@ -146,3 +148,141 @@ async def test_export_includes_predictions(client, auth_headers):
     assert response.status_code == 200
     texts = [p["prediction"] for p in response.json()["predictions"]]
     assert "Power will improve after the recovery block." in texts
+
+
+# ---------------------------------------------------------------------------
+# Checkable predictions (ai-trainer-ops#383)
+# ---------------------------------------------------------------------------
+
+
+async def _seed_checked(
+    user_id: str, *, hits: int, misses: int, unverifiable: int = 0
+) -> None:
+    """Checkable predictions the app has already checked."""
+    async with TestSessionLocal() as db:
+        outcomes = [True] * hits + [False] * misses + [None] * unverifiable
+        for index, correct in enumerate(outcomes):
+            row = await crud.record_athlete_prediction(
+                db,
+                user_id,
+                prediction=f"Cycling CTL at least {40 + index}.0 on 2027-01-10",
+                expected_outcome="Cycling CTL at least",
+                confidence=0.6,
+                metric="ctl",
+                sport="cycling",
+                comparison="at_least",
+                target_value=40.0 + index,
+                due_date=date(2027, 1, 10),
+            )
+            await crud.evaluate_athlete_prediction(
+                db,
+                user_id,
+                row.id,
+                correct=correct,
+                actual_outcome="Cycling CTL was 45.0",
+                actual_value=None if correct is None else 45.0,
+            )
+        await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_no_hit_rate_below_twenty_checked_predictions(client, auth_headers):
+    user_id = await _current_user_id(client, auth_headers)
+    # 19 checked, plus an unverifiable one and an old free-text hit: still 19.
+    await _seed_checked(user_id, hits=12, misses=7, unverifiable=1)
+    legacy = await _seed_prediction(user_id)
+    await client.patch(
+        f"/api/v1/users/me/predictions/{legacy}",
+        headers=auth_headers,
+        json={"status": "correct"},
+    )
+
+    response = await client.get(
+        "/api/v1/users/me/predictions?includeResolved=true", headers=auth_headers
+    )
+
+    body = response.json()
+    assert body["accuracy"] == {
+        "evaluated": 19,
+        "correct": 12,
+        "accuracy": None,
+        "hitRateFrom": 20,
+    }
+    assert len(body["predictions"]) == 21
+
+
+@pytest.mark.asyncio
+async def test_hit_rate_from_twenty_checked_predictions(client, auth_headers):
+    user_id = await _current_user_id(client, auth_headers)
+    await _seed_checked(user_id, hits=15, misses=5)
+
+    response = await client.get(
+        "/api/v1/users/me/predictions?includeResolved=true", headers=auth_headers
+    )
+
+    accuracy = response.json()["accuracy"]
+    assert accuracy["evaluated"] == 20
+    assert accuracy["correct"] == 15
+    assert accuracy["accuracy"] == pytest.approx(0.75)
+
+
+@pytest.mark.asyncio
+async def test_a_checkable_prediction_carries_its_fields(client, auth_headers):
+    user_id = await _current_user_id(client, auth_headers)
+    await _seed_checked(user_id, hits=1, misses=0)
+
+    response = await client.get(
+        "/api/v1/users/me/predictions?includeResolved=true", headers=auth_headers
+    )
+
+    (prediction,) = response.json()["predictions"]
+    assert prediction["metric"] == "ctl"
+    assert prediction["sport"] == "cycling"
+    assert prediction["comparison"] == "at_least"
+    assert prediction["targetValue"] == 40.0
+    assert prediction["dueDate"] == "2027-01-10"
+    assert prediction["actualValue"] == 45.0
+    assert prediction["statedConfidence"] == pytest.approx(0.6)
+    assert prediction["status"] == "correct"
+
+
+@pytest.mark.asyncio
+async def test_a_checkable_prediction_takes_no_verdict_by_hand(client, auth_headers):
+    user_id = await _current_user_id(client, auth_headers)
+    async with TestSessionLocal() as db:
+        row = await crud.record_athlete_prediction(
+            db,
+            user_id,
+            prediction="Estimated FTP at least 260 W on 2027-01-10",
+            expected_outcome="Estimated FTP at least 260 W on 2027-01-10",
+            metric="ftp",
+            comparison="at_least",
+            target_value=260.0,
+            due_date=date(2027, 1, 10),
+        )
+        await db.commit()
+        prediction_id = row.id
+
+    response = await client.patch(
+        f"/api/v1/users/me/predictions/{prediction_id}",
+        headers=auth_headers,
+        json={"status": "correct"},
+    )
+
+    assert response.status_code == 422
+    listed = await client.get("/api/v1/users/me/predictions", headers=auth_headers)
+    assert listed.json()["predictions"][0]["status"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_unverifiable_is_not_a_verdict_by_hand(client, auth_headers):
+    user_id = await _current_user_id(client, auth_headers)
+    prediction_id = await _seed_prediction(user_id)
+
+    response = await client.patch(
+        f"/api/v1/users/me/predictions/{prediction_id}",
+        headers=auth_headers,
+        json={"status": "unverifiable"},
+    )
+
+    assert response.status_code == 422

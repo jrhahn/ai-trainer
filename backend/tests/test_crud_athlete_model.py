@@ -3,7 +3,7 @@
 Split out of ``test_crud.py`` (ai-trainer-ops#259); its history is there.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -525,22 +525,38 @@ async def test_evaluate_prediction_is_idempotent(db: AsyncSession) -> None:
 
 
 @pytest.mark.asyncio
-async def test_prediction_accuracy_counts_only_resolved(db: AsyncSession) -> None:
+async def test_prediction_accuracy_counts_only_checked_checkable_ones(
+    db: AsyncSession,
+) -> None:
+    """Only predictions the code checked count (ai-trainer-ops#383): not a
+    pending one, not an unverifiable one, not an old free-text one."""
     user = await _make_user(db, "pred-acc@example.com")
-    correct = await crud.record_athlete_prediction(
+
+    async def checkable(target: float, correct: bool | None) -> None:
+        row = await crud.record_athlete_prediction(
+            db,
+            user.id,
+            prediction=f"FTP at least {target}",
+            expected_outcome="o",
+            metric="ftp",
+            comparison="at_least",
+            target_value=target,
+            due_date=date(2027, 1, 10),
+        )
+        if correct is not None or target == 300:
+            await crud.evaluate_athlete_prediction(
+                db, user.id, row.id, correct=correct, actual_outcome="checked"
+            )
+
+    await checkable(250, True)
+    await checkable(260, False)
+    await checkable(270, None)  # left pending
+    await checkable(300, None)  # unverifiable
+    free_text = await crud.record_athlete_prediction(
         db, user.id, prediction="p1", expected_outcome="o1"
     )
-    wrong = await crud.record_athlete_prediction(
-        db, user.id, prediction="p2", expected_outcome="o2"
-    )
-    await crud.record_athlete_prediction(
-        db, user.id, prediction="p3", expected_outcome="o3"
-    )  # left pending
     await crud.evaluate_athlete_prediction(
-        db, user.id, correct.id, correct=True, actual_outcome="hit"
-    )
-    await crud.evaluate_athlete_prediction(
-        db, user.id, wrong.id, correct=False, actual_outcome="miss"
+        db, user.id, free_text.id, correct=True, actual_outcome="hit"
     )
 
     evaluated, hits = await crud.get_athlete_prediction_accuracy(db, user.id)
