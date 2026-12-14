@@ -5,6 +5,7 @@ Split out of ``test_ai_service_unit.py`` (ai-trainer-ops#259); its history is th
 
 from __future__ import annotations
 
+import datetime
 import json
 from unittest.mock import patch
 
@@ -429,278 +430,167 @@ async def test_generate_validation_experiments_handles_malformed_payload():
 
 
 # ---------------------------------------------------------------------------
-# generate_athlete_predictions — make checkable, forward-looking predictions
+# generate_athlete_predictions — propose checkable predictions (ai-trainer-ops#383)
 # ---------------------------------------------------------------------------
 
+_TODAY = datetime.date(2027, 1, 4)
+_VALUES = {"ctl:cycling": 48.2, "ftp": 250.0, "weekly_hours": 6.5}
 
-@pytest.mark.asyncio
-async def test_generate_athlete_predictions_returns_normalised_candidates():
+
+def _candidate(**overrides) -> dict:
+    candidate = {
+        "metric": "ctl",
+        "sport": "cycling",
+        "comparison": "at_least",
+        "targetValue": 52.04,
+        "dueDate": "2027-02-01",
+        "confidence": 0.6,
+        "category": "general",
+    }
+    candidate.update(overrides)
+    return candidate
+
+
+async def _generate(reply: dict, **kwargs) -> tuple[list, list[tuple[str, str]]]:
     captured: list[tuple[str, str]] = []
 
-    async def fake_chat(provider, system_prompt, user_msg, json_mode=False, **kwargs):
+    async def fake_chat(provider, system_prompt, user_msg, json_mode=False, **kw):
         captured.append((system_prompt, user_msg))
-        return json.dumps(
-            {
-                "candidates": [
-                    {
-                        "prediction": "The athlete will be fully recovered tomorrow",
-                        "expectedOutcome": "Resting HR back to baseline, ready for intensity",
-                        "horizon": "tomorrow",
-                        "confidence": 0.7,
-                        "category": "fatigue_response",
-                    },
-                    {
-                        # Missing horizon defaults to empty; confidence clamps to 1.0.
-                        "prediction": "Fatigue forces an easier week within 10 days",
-                        "expectedOutcome": "A drop in weekly TSS",
-                        "confidence": 1.4,
-                    },
-                ]
-            }
-        )
+        return json.dumps(reply)
 
+    kwargs.setdefault("current_values", _VALUES)
     with patch.object(ai_service, "_chat", side_effect=fake_chat):
         candidates = await ai_service.generate_athlete_predictions(
-            "Recent activity history (newest first):\n  2026-05-10 | ...",
-            existing_predictions=["The athlete will PR the local climb"],
+            "Recent activity history (newest first):\n  2026-12-30 | ...",
+            today=_TODAY,
             provider="openai",
+            **kwargs,
         )
-
-    assert [c["prediction"] for c in candidates] == [
-        "The athlete will be fully recovered tomorrow",
-        "Fatigue forces an easier week within 10 days",
-    ]
-    assert candidates[0]["horizon"] == "tomorrow"
-    assert candidates[1]["horizon"] == ""
-    assert candidates[1]["confidence"] == 1.0
-    # History and existing predictions both reach the model.
-    assert "2026-05-10" in captured[0][1]
-    assert "PR the local climb" in captured[0][1]
+    return candidates, captured
 
 
 @pytest.mark.asyncio
-async def test_generate_athlete_predictions_requires_expected_outcome():
-    async def fake_chat(provider, system_prompt, user_msg, json_mode=False, **kwargs):
-        return json.dumps(
-            {
-                "candidates": [
-                    {"prediction": "Something vague", "confidence": 0.5},
-                    {
-                        "prediction": "Will hit interval targets",
-                        "expectedOutcome": "Completes all reps at target power",
-                        "confidence": 0.6,
-                    },
-                ]
-            }
-        )
+async def test_generate_athlete_predictions_returns_validated_candidates():
+    candidates, captured = await _generate(
+        {
+            "candidates": [
+                _candidate(),
+                _candidate(
+                    metric="ftp", sport="cycling", targetValue=260, comparison="at_most"
+                ),
+            ]
+        },
+        existing_predictions=["Estimated FTP at least 255 W on 2027-01-20"],
+    )
 
-    with patch.object(ai_service, "_chat", side_effect=fake_chat):
-        candidates = await ai_service.generate_athlete_predictions(
-            "history", provider="openai"
-        )
+    first, second = candidates
+    assert (first.metric, first.sport, first.comparison) == (
+        "ctl",
+        "cycling",
+        "at_least",
+    )
+    # Rounded to the precision the metric is stated in.
+    assert first.target_value == 52.0
+    assert first.due_date == datetime.date(2027, 2, 1)
+    # A sport on a metric that has none is dropped, not kept.
+    assert (second.metric, second.sport) == ("ftp", None)
+    # History, today, the current values and what is on file reach the model.
+    user_msg = captured[0][1]
+    assert "2026-12-30" in user_msg
+    assert "Today is 2027-01-04." in user_msg
+    assert "- ctl:cycling: 48.2" in user_msg
+    assert "FTP at least 255 W" in user_msg
 
-    # The candidate without an expected outcome cannot be checked and is dropped.
-    assert [c["prediction"] for c in candidates] == ["Will hit interval targets"]
 
-
+@pytest.mark.parametrize(
+    "malformed",
+    [
+        pytest.param({"metric": "resting_hr"}, id="unknown-metric"),
+        pytest.param({"sport": None}, id="ctl-without-sport"),
+        pytest.param({"sport": "strength"}, id="sport-without-ctl-rung"),
+        pytest.param({"sport": "running"}, id="metric-the-app-has-no-value-for"),
+        pytest.param({"comparison": "about"}, id="unknown-comparison"),
+        pytest.param({"targetValue": 400}, id="target-out-of-range"),
+        pytest.param({"targetValue": "high"}, id="target-not-a-number"),
+        pytest.param({"dueDate": "2027-01-08"}, id="due-too-soon"),
+        pytest.param({"dueDate": "2027-03-15"}, id="due-too-late"),
+        pytest.param({"dueDate": "next week"}, id="due-not-a-date"),
+        pytest.param({"confidence": 1.4}, id="confidence-above-one"),
+        pytest.param({"confidence": None}, id="confidence-missing"),
+    ],
+)
 @pytest.mark.asyncio
-async def test_generate_athlete_predictions_empty_history_skips_model():
-    called = False
-
-    async def fake_chat(*args, **kwargs):
-        nonlocal called
-        called = True
-        return "{}"
-
-    with patch.object(ai_service, "_chat", side_effect=fake_chat):
-        candidates = await ai_service.generate_athlete_predictions(
-            "   ", provider="openai"
-        )
+async def test_the_schema_drops_a_malformed_prediction(malformed):
+    candidates, _ = await _generate({"candidates": [_candidate(**malformed)]})
 
     assert candidates == []
-    assert called is False
+
+
+@pytest.mark.asyncio
+async def test_a_free_text_prediction_is_not_accepted_any_more():
+    candidates, _ = await _generate(
+        {
+            "candidates": [
+                {
+                    "prediction": "The athlete will be fully recovered tomorrow",
+                    "expectedOutcome": "Resting HR back to baseline",
+                    "horizon": "tomorrow",
+                    "confidence": 0.7,
+                    "category": "fatigue_response",
+                },
+                "not even an object",
+            ]
+        }
+    )
+
+    assert candidates == []
 
 
 @pytest.mark.asyncio
 async def test_generate_athlete_predictions_dedupes_and_caps():
-    async def fake_chat(provider, system_prompt, user_msg, json_mode=False, **kwargs):
-        candidates = [
-            {
-                "prediction": "Recovers by tomorrow",
-                "expectedOutcome": "HR baseline",
-                "confidence": 0.6,
-            },
-            {
-                "prediction": " recovers BY tomorrow ",
-                "expectedOutcome": "HR baseline",
-                "confidence": 0.7,
-            },
+    reply = {
+        "candidates": [
+            _candidate(),
+            _candidate(targetValue=55),  # same metric and due date
+            _candidate(dueDate="2027-02-08"),
+            _candidate(dueDate="2027-02-15"),
         ]
-        candidates += [
-            {
-                "prediction": f"Prediction {i}",
-                "expectedOutcome": "outcome",
-                "confidence": 0.5,
-            }
-            for i in range(ai_service.MAX_GENERATED_PREDICTIONS + 5)
-        ]
-        return json.dumps({"candidates": candidates})
+    }
 
-    with patch.object(ai_service, "_chat", side_effect=fake_chat):
-        candidates = await ai_service.generate_athlete_predictions(
-            "history", provider="openai"
+    candidates, _ = await _generate(reply, limit=2)
+
+    assert [c.due_date.isoformat() for c in candidates] == ["2027-02-01", "2027-02-08"]
+
+
+@pytest.mark.asyncio
+async def test_generate_athlete_predictions_skips_the_model_without_input():
+    with patch.object(ai_service, "_chat") as chat:
+        assert (
+            await ai_service.generate_athlete_predictions(
+                "   ", current_values=_VALUES, today=_TODAY
+            )
+            == []
         )
-
-    predictions = [c["prediction"] for c in candidates]
-    assert predictions.count("Recovers by tomorrow") == 1
-    assert len(candidates) == ai_service.MAX_GENERATED_PREDICTIONS
+        assert (
+            await ai_service.generate_athlete_predictions(
+                "history", current_values={}, today=_TODAY
+            )
+            == []
+        )
+        assert (
+            await ai_service.generate_athlete_predictions(
+                "history", current_values=_VALUES, today=_TODAY, limit=0
+            )
+            == []
+        )
+    chat.assert_not_called()
 
 
 @pytest.mark.asyncio
 async def test_generate_athlete_predictions_handles_malformed_payload():
-    async def fake_chat(provider, system_prompt, user_msg, json_mode=False, **kwargs):
-        return json.dumps({"unexpected": "shape"})
-
-    with patch.object(ai_service, "_chat", side_effect=fake_chat):
-        candidates = await ai_service.generate_athlete_predictions(
-            "history", provider="openai"
-        )
+    candidates, _ = await _generate({"candidates": "not a list"})
 
     assert candidates == []
-
-
-# ---------------------------------------------------------------------------
-# evaluate_athlete_predictions — score pending predictions against the data
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_evaluate_athlete_predictions_returns_scored_verdicts():
-    captured: list[tuple[str, str]] = []
-
-    async def fake_chat(provider, system_prompt, user_msg, json_mode=False, **kwargs):
-        captured.append((system_prompt, user_msg))
-        return json.dumps(
-            {
-                "evaluations": [
-                    {
-                        "index": 0,
-                        "verdict": "correct",
-                        "actualOutcome": "HR back to baseline on 05-11",
-                    },
-                    {
-                        "index": 1,
-                        "verdict": "incorrect",
-                        "actualOutcome": "Still fatigued, missed targets",
-                    },
-                    # 'unknown' verdicts are dropped so the prediction stays pending.
-                    {
-                        "index": 2,
-                        "verdict": "unknown",
-                        "actualOutcome": "Too early to tell",
-                    },
-                ]
-            }
-        )
-
-    predictions = [
-        {
-            "prediction": "Recovered tomorrow",
-            "expected_outcome": "HR baseline",
-            "horizon": "tomorrow",
-        },
-        {
-            "prediction": "Hits VO2 targets",
-            "expected_outcome": "All reps at power",
-            "horizon": "next ride",
-        },
-        {
-            "prediction": "Easier week soon",
-            "expected_outcome": "TSS drop",
-            "horizon": "2 weeks",
-        },
-    ]
-
-    with patch.object(ai_service, "_chat", side_effect=fake_chat):
-        evaluations = await ai_service.evaluate_athlete_predictions(
-            "Recent activity history:\n  2026-05-11 | ...",
-            predictions,
-            provider="openai",
-        )
-
-    assert evaluations == [
-        {"index": 0, "correct": True, "actual_outcome": "HR back to baseline on 05-11"},
-        {
-            "index": 1,
-            "correct": False,
-            "actual_outcome": "Still fatigued, missed targets",
-        },
-    ]
-    # The predictions and their expected outcomes reach the model.
-    assert "Recovered tomorrow" in captured[0][1]
-    assert "HR baseline" in captured[0][1]
-
-
-@pytest.mark.asyncio
-async def test_evaluate_athlete_predictions_no_predictions_skips_model():
-    called = False
-
-    async def fake_chat(*args, **kwargs):
-        nonlocal called
-        called = True
-        return "{}"
-
-    with patch.object(ai_service, "_chat", side_effect=fake_chat):
-        evaluations = await ai_service.evaluate_athlete_predictions(
-            "history", [], provider="openai"
-        )
-
-    assert evaluations == []
-    assert called is False
-
-
-@pytest.mark.asyncio
-async def test_evaluate_athlete_predictions_drops_out_of_range_and_dupes():
-    async def fake_chat(provider, system_prompt, user_msg, json_mode=False, **kwargs):
-        return json.dumps(
-            {
-                "evaluations": [
-                    {"index": 0, "verdict": "correct", "actualOutcome": "ok"},
-                    {
-                        "index": 0,
-                        "verdict": "incorrect",
-                        "actualOutcome": "dupe ignored",
-                    },
-                    {"index": 9, "verdict": "correct", "actualOutcome": "out of range"},
-                ]
-            }
-        )
-
-    predictions = [
-        {"prediction": "p0", "expected_outcome": "o0", "horizon": ""},
-    ]
-
-    with patch.object(ai_service, "_chat", side_effect=fake_chat):
-        evaluations = await ai_service.evaluate_athlete_predictions(
-            "history", predictions, provider="openai"
-        )
-
-    assert evaluations == [{"index": 0, "correct": True, "actual_outcome": "ok"}]
-
-
-@pytest.mark.asyncio
-async def test_evaluate_athlete_predictions_handles_malformed_payload():
-    async def fake_chat(provider, system_prompt, user_msg, json_mode=False, **kwargs):
-        return json.dumps({"unexpected": "shape"})
-
-    predictions = [{"prediction": "p0", "expected_outcome": "o0", "horizon": ""}]
-
-    with patch.object(ai_service, "_chat", side_effect=fake_chat):
-        evaluations = await ai_service.evaluate_athlete_predictions(
-            "history", predictions, provider="openai"
-        )
-
-    assert evaluations == []
 
 
 # ---------------------------------------------------------------------------

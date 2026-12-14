@@ -6,7 +6,9 @@ paths, from the refresh and from processed ride feedback), the
 training-status badge, the next-session recommendation, the ride review and
 the generated insights. Since ai-trainer-ops#254 also the race review, the ride
 rating, the plan narration, the answer to an inquiry, the weekly hypotheses,
-inquiries, open questions, experiments and predictions, and extracted facts.
+inquiries, open questions and experiments, and extracted facts. A prediction is
+no longer the model's prose: the code writes its claim from checked fields
+(ai-trainer-ops#383).
 
 Each case drives the real service function with the LLM replaced by a reply
 that invents a number and asserts a condition, and checks the counters for its
@@ -174,10 +176,6 @@ async def _experiments():
     )
 
 
-async def _predictions():
-    return await ai_service.generate_athlete_predictions(_HISTORY)
-
-
 async def _facts():
     return await ai_service.extract_athlete_facts(
         "Athlete: I always fade in the last interval.\nCoach: Noted."
@@ -316,22 +314,6 @@ SURFACES = [
             ]
         },
         id="experiments",
-    ),
-    pytest.param(
-        "predictions",
-        _predictions,
-        {
-            "candidates": [
-                {
-                    "prediction": INVENTED,
-                    "expectedOutcome": "A drop in TSS",
-                    "horizon": "tomorrow",
-                    "confidence": 0.5,
-                    "category": "general",
-                }
-            ]
-        },
-        id="predictions",
     ),
     pytest.param(
         "facts",

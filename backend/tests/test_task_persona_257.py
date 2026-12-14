@@ -23,7 +23,6 @@ ANALYSIS = {
     "generate_athlete_hypotheses",
     "generate_open_questions",
     "generate_athlete_predictions",
-    "evaluate_athlete_predictions",
     "detect_contradictions",
     "match_observations",
 }

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import String, case, cast, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -519,6 +519,51 @@ async def get_latest_ride_metric(
         )
         .limit(1)
     )
+
+
+async def get_latest_ride_metric_on_or_before(
+    db: AsyncSession,
+    user_id: str,
+    day: date,
+) -> models.RideMetric | None:
+    """The newest RideMetric on ``day`` or before, ordered as
+    :func:`get_latest_ride_metric` orders them: the row whose stored ledger is
+    the athlete's fitness at the end of that day (ai-trainer-ops#383)."""
+    return await db.scalar(
+        select(models.RideMetric)
+        .where(
+            models.RideMetric.user_id == user_id,
+            # Before the next day, so a date stored with a time still counts.
+            models.RideMetric.activity_date < (day + timedelta(days=1)).isoformat(),
+        )
+        .order_by(
+            models.RideMetric.activity_date.desc(),
+            models.RideMetric.activity_start_datetime.desc().nulls_last(),
+            models.RideMetric.created_at.desc(),
+        )
+        .limit(1)
+    )
+
+
+async def get_ride_metrics_between(
+    db: AsyncSession,
+    user_id: str,
+    start: date,
+    end: date,
+) -> list[models.RideMetric]:
+    """The athlete's sessions from ``start`` to ``end``, both days included
+    (ai-trainer-ops#383). One row is one activity: the table's unique indexes
+    on the Strava id and on the source's own id keep a second copy out."""
+    result = await db.scalars(
+        select(models.RideMetric)
+        .where(
+            models.RideMetric.user_id == user_id,
+            models.RideMetric.activity_date >= start.isoformat(),
+            models.RideMetric.activity_date < (end + timedelta(days=1)).isoformat(),
+        )
+        .order_by(models.RideMetric.activity_date.asc(), models.RideMetric.id.asc())
+    )
+    return list(result)
 
 
 async def update_ride_metric_notes(

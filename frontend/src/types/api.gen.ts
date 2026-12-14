@@ -403,19 +403,27 @@ export type AthletePredictionAccuracy = {
   accuracy?: number | null
   correct: number
   evaluated: number
+  hitRateFrom?: number
 }
 
 export type AthletePredictionSchema = {
   actualOutcome?: string | null
+  actualValue?: number | null
   category: string
+  comparison?: string | null
   confidence: number
   createdAt: string
+  dueDate?: string | null
   evaluatedAt?: string | null
   expectedOutcome: string
   horizon?: string
   id: string
+  metric?: string | null
   prediction: string
-  status: "pending" | "correct" | "incorrect"
+  sport?: string | null
+  statedConfidence?: number | null
+  status: "pending" | "correct" | "incorrect" | "unverifiable"
+  targetValue?: number | null
   updatedAt: string
 }
 

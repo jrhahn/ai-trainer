@@ -65,6 +65,11 @@ EXEMPT = {
     "primary_objective_snippet": "the athlete's own words, shown as they wrote them",
     "first_observed_at": "a timestamp, not shown",
     "last_confirmed_at": "a timestamp, not shown",
+    # A checkable prediction (ai-trainer-ops#383) is shown from these keys,
+    # each named with t(); its stored English line is never shown.
+    "metric": "a key; the page names it with t()",
+    "sport": "a key; the page names it with t()",
+    "comparison": "a key; the page names it with t()",
 }
 
 
