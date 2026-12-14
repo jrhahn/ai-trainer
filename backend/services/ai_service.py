@@ -3012,6 +3012,49 @@ _TRANSLATED_REPLY_FIELDS = (
 )
 
 
+# The double quotes a translation wraps a whole field in: straight, English
+# and German typographic.
+_WRAPPING_QUOTES = (
+    ('"', '"'),
+    ("\u201c", "\u201d"),
+    ("\u201e", "\u201c"),
+    ("\u201e", "\u201d"),
+)
+
+
+def _quote_pair(text: str) -> tuple[str, str] | None:
+    """The pair of double quotes that wraps all of ``text``, or ``None``.
+
+    Only a pair that encloses the whole text counts: ``"a" or "b"`` starts and
+    ends with a quote but is two quotations, so a quote of the pair inside the
+    text means it is left alone.
+    """
+    if len(text) < 2:
+        return None
+    for opening, closing in _WRAPPING_QUOTES:
+        inner = text[1:-1]
+        if (
+            text[0] == opening
+            and text[-1] == closing
+            and opening not in inner
+            and closing not in inner
+        ):
+            return opening, closing
+    return None
+
+
+def _without_added_quotes(translated: str, original: str) -> str:
+    """``translated`` without the one pair of double quotes the translation
+    wrapped it in; a field the coach itself wrote in quotes keeps them.
+
+    A translated reply and its rationales were stored as ``"…"`` (weekly coach
+    review, ai-trainer-ops#143).
+    """
+    if _quote_pair(original.strip()) or not _quote_pair(translated):
+        return translated
+    return translated[1:-1].strip()
+
+
 async def _reply_translated(provider: str, reply: dict, language: str) -> dict:
     """``reply`` with its prose in ``language`` and all else as the coach wrote it.
 
@@ -3036,7 +3079,7 @@ async def _reply_translated(provider: str, reply: dict, language: str) -> dict:
     if not isinstance(parsed, dict) or not str(parsed.get("response") or "").strip():
         return reply
     translated = {
-        name: untrusted_text.unmark(text).strip()
+        name: _without_added_quotes(untrusted_text.unmark(text).strip(), fields[name])
         for name in fields
         if isinstance(text := parsed.get(name), str) and text.strip()
     }
