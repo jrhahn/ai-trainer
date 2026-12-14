@@ -236,6 +236,9 @@ def _focus(today: date) -> str:
 
 
 INDOOR_SPORT_TYPES = frozenset({"virtualride", "indoorride"})
+# How the indoor line opens; the chat prompt adds the indoor rule beside it
+# (ai-trainer-ops#382).
+INDOOR_LINE_PREFIX = "- Indoor: "
 
 
 def indoor_rides_line(rows: Iterable[object], today: date) -> str:
@@ -257,7 +260,7 @@ def indoor_rides_line(rows: Iterable[object], today: date) -> str:
         return ""
     indoor = sum(s in INDOOR_SPORT_TYPES for s in rides)
     return (
-        f"- Indoor: {indoor} of the {len(rides)} rides in the last 8 weeks were on a "
+        f"{INDOOR_LINE_PREFIX}{indoor} of the {len(rides)} rides in the last 8 weeks were on a "
         "trainer (VirtualRide/IndoorRide)."
     )
 
