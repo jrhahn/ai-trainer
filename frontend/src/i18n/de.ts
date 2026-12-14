@@ -56,6 +56,9 @@ export const DE: Record<string, string> = {
   Strength: 'Kraft',
   Race: 'Rennen',
   Session: 'Einheit',
+  // The week's day cards (owner, 2026-12-14): a word that fits 44 px.
+  Bike: 'Rad',
+  Off: 'Ruhe',
   Cycling: 'Radfahren',
   Running: 'Laufen',
   Walking: 'Gehen',
