@@ -36,7 +36,6 @@ EXEMPT = {
     "generate_open_questions": _KNOWLEDGE,
     "generate_validation_experiments": _KNOWLEDGE,
     "generate_athlete_predictions": _KNOWLEDGE,
-    "evaluate_athlete_predictions": "an analysis step: its answer is verdicts",
     "detect_contradictions": "an analysis step: its answer is indices and reasons",
     "match_observations": "an analysis step: its answer is indices",
 }

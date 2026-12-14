@@ -1,0 +1,128 @@
+{
+  "about": "The sources each planning prior in services/plan_priors.py rests on, and the Europe PMC search that looks for newer evidence on it (ai-trainer-ops#384). Every DOI is listed in sources.md; newest is the publication year of the newest source, or, for a prior with none, the year from which a search for evidence starts. A prior the athlete states has neither sources nor a search. tests/test_prior_sources.py keeps this file, sources.md and plan_priors.py in step.",
+  "priors": {
+    "stated-hours": {
+      "rule": "A week holds no more than the hours the athlete said they can give.",
+      "evidence": "athlete-stated",
+      "sources": [],
+      "newest": null,
+      "query": null
+    },
+    "training-days": {
+      "rule": "Sessions go only on the weekdays the athlete said they train on.",
+      "evidence": "athlete-stated",
+      "sources": [],
+      "newest": null,
+      "query": null
+    },
+    "reduced-day": {
+      "rule": "No intensity on a day the athlete said they will have less to give.",
+      "evidence": "athlete-stated",
+      "sources": [],
+      "newest": null,
+      "query": null
+    },
+    "taper-volume": {
+      "rule": "The last seven days before a race hold at most 80 % of the volume of the week before (a taper cuts volume by about 40-60 %).",
+      "evidence": "strong evidence",
+      "sources": [
+        "10.1249/mss.0b013e31806010e0",
+        "10.1249/01.MSS.0000074448.73931.11"
+      ],
+      "newest": 2007,
+      "query": "TITLE:(taper OR tapering OR peaking) AND TITLE_ABS:(athlete* OR endurance OR cycling OR cyclist* OR running OR runner* OR swimm* OR triathl*)"
+    },
+    "taper-intensity": {
+      "rule": "The ten days before a race keep some intensity; a taper cuts volume, not intensity.",
+      "evidence": "strong evidence",
+      "sources": [
+        "10.1249/mss.0b013e31806010e0",
+        "10.1249/01.MSS.0000074448.73931.11"
+      ],
+      "newest": 2007,
+      "query": "TITLE:(taper OR tapering OR peaking) AND TITLE_ABS:(athlete* OR endurance OR cycling OR cyclist* OR running OR runner* OR swimm* OR triathl*)"
+    },
+    "ramp": {
+      "rule": "The next seven days plan no more than 30 % above the average week of the last four (a wide outlier, not the 10 % rule).",
+      "evidence": "heuristic",
+      "sources": [
+        "10.1177/0363546507307505",
+        "10.2519/jospt.2014.5164",
+        "10.1123/ijspp.2019-0864"
+      ],
+      "newest": 2020,
+      "query": "TITLE_ABS:(\"training load\" OR workload OR \"acute:chronic\" OR \"load progression\" OR \"training volume\" OR \"weekly distance\" OR \"training error*\") AND TITLE_ABS:(injur*) AND TITLE:(running OR runner* OR cycling OR cyclist* OR endurance)"
+    },
+    "illness": {
+      "rule": "No intensity while ill, and easy for some days after, with a graded return.",
+      "evidence": "expert consensus",
+      "sources": [
+        "10.1136/bjsports-2016-096572"
+      ],
+      "newest": 2016,
+      "query": "TITLE_ABS:(illness OR infection OR respiratory OR fever) AND TITLE_ABS:(\"return to sport\" OR \"return to play\" OR \"return to training\" OR \"return to exercise\") AND TITLE:(athlete* OR sport*)"
+    },
+    "illness-fever": {
+      "rule": "No session at all while ill with fever or symptoms below the neck, then easy for at least as many days as it lasted.",
+      "evidence": "expert consensus",
+      "sources": [
+        "10.1136/bjsports-2016-096572"
+      ],
+      "newest": 2016,
+      "query": "TITLE_ABS:(illness OR infection OR respiratory OR fever) AND TITLE_ABS:(\"return to sport\" OR \"return to play\" OR \"return to training\" OR \"return to exercise\") AND TITLE:(athlete* OR sport*)"
+    },
+    "medical-clearance": {
+      "rule": "No session after a warning sign (chest pain, fainting, a racing heart, breathlessness, dizziness) until a doctor has checked it.",
+      "evidence": "expert consensus",
+      "sources": [],
+      "newest": 2025,
+      "query": "TITLE_ABS:(\"chest pain\" OR syncope OR palpitation* OR \"exercise-related symptoms\") AND TITLE_ABS:(athlete* OR \"sports cardiology\") AND TITLE_ABS:(evaluation OR \"return to play\" OR eligibility OR \"return to sport\")"
+    },
+    "lasting-tiredness": {
+      "rule": "No intensity for some days after the athlete says they have been tired for days; load comes down first.",
+      "evidence": "expert consensus",
+      "sources": [
+        "10.1249/MSS.0b013e318279a10a"
+      ],
+      "newest": 2013,
+      "query": "TITLE:(overtraining OR overreaching OR \"under-recovery\" OR underperformance) AND TITLE_ABS:(athlete* OR endurance)"
+    },
+    "injury-torque": {
+      "rule": "No low-cadence, big-gear or torque work while a knee or another joint hurts; cadence 85 rpm or more.",
+      "evidence": "expert consensus",
+      "sources": [],
+      "newest": 2025,
+      "query": "TITLE_ABS:(patellofemoral OR \"knee pain\" OR \"knee injur*\") AND TITLE_ABS:(cycling OR cyclist* OR pedalling OR pedaling OR cadence)"
+    },
+    "back-to-back-hard": {
+      "rule": "Two intensity days in a row only as a deliberate block, with a reason.",
+      "evidence": "heuristic",
+      "sources": [
+        "10.1111/j.1600-0838.2012.01485.x"
+      ],
+      "newest": 2014,
+      "query": "TITLE_ABS:(\"block periodization\" OR \"block periodisation\" OR \"training sequenc*\" OR \"consecutive days\" OR \"hard-easy\") AND TITLE_ABS:(endurance OR cycling OR cyclist* OR running OR athlete*)"
+    },
+    "ride-length": {
+      "rule": "No planned ride longer than 1.5 times the longest of the last eight weeks, and never below 90 minutes.",
+      "evidence": "heuristic",
+      "sources": [],
+      "newest": 2025,
+      "query": "TITLE_ABS:(\"long ride\" OR \"long rides\" OR \"session duration\" OR \"long-duration\" OR \"prolonged exercise\") AND TITLE_ABS:(cycling OR cyclist*) AND TITLE_ABS:(training)"
+    },
+    "race-eve": {
+      "rule": "Nothing over 90 minutes on the two days before a race; openers and short intensity stay free.",
+      "evidence": "heuristic",
+      "sources": [],
+      "newest": 2025,
+      "query": "TITLE_ABS:(\"pre-competition\" OR precompetition OR \"pre-race\" OR priming OR \"pre-load\" OR \"race week\") AND TITLE_ABS:(endurance OR cycling OR cyclist* OR running OR runner*)"
+    },
+    "race-week": {
+      "rule": "Nothing over three hours from seven to three days before a race.",
+      "evidence": "heuristic",
+      "sources": [],
+      "newest": 2025,
+      "query": "TITLE_ABS:(\"pre-competition\" OR precompetition OR \"pre-race\" OR priming OR \"pre-load\" OR \"race week\") AND TITLE_ABS:(endurance OR cycling OR cyclist* OR running OR runner*)"
+    }
+  }
+}

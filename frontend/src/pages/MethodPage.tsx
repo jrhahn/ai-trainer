@@ -49,7 +49,7 @@ function sourceGroups(): [string, typeof SOURCES][] {
 function Sources({ t }: { t: Translate }) {
   return (
     <Card>
-      <p>{t('Every work the knowledge base cites, by topic.')}</p>
+      <p>{t('Every work the knowledge base and the planning rules cite, by topic.')}</p>
       {sourceGroups().map(([group, sources]) => (
         <div key={group}>
           <h4 className="mt-5 font-semibold text-gray-900">{t(group)}</h4>
@@ -240,7 +240,7 @@ export default function MethodPage({ language }: { language: Language }) {
             </p>
             <p>
               {t(
-                'Once a week the language model makes concrete predictions and scores the earlier ones against the training data that has come in since. A hit raises a prediction’s confidence, a miss lowers it. The model does this scoring by reading the data, not a formula.',
+                'Once a week the language model proposes predictions about numbers the app computes: the fitness of a sport, the FTP or pace estimate, or the hours a week, each with a target and a due date. On the due date the app checks them itself; the model never grades its own predictions. Expert mode lists each one with what happened, and the hit rate from 20 checked predictions on.',
               )}
             </p>
           </Card>
@@ -289,7 +289,7 @@ export default function MethodPage({ language }: { language: Language }) {
                 t(
                   'The plan comes from a language model. The rules catch the errors they were written for, not every error.',
                 ),
-                t('Predictions are scored by the language model, not by a formula.'),
+                t('The language model picks what to predict, so the hit rate measures its calls, not the coaching as a whole.'),
                 t(
                   'The knowledge base holds summaries written for this app, partly drafted with an AI model, not the studies themselves. A summary can simplify or miss a nuance.',
                 ),

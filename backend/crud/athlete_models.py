@@ -319,3 +319,27 @@ async def get_athlete_performance_snapshots(
         .order_by(models.AthletePerformanceSnapshot.recorded_at.asc())
     )
     return list(result)
+
+
+async def get_latest_performance_snapshot_between(
+    db: AsyncSession,
+    user_id: str,
+    *,
+    start: datetime,
+    end: datetime,
+) -> models.AthletePerformanceSnapshot | None:
+    """The newest performance snapshot recorded at or after ``start`` and
+    before ``end`` (ai-trainer-ops#383): what the model estimated then."""
+    return await db.scalar(
+        select(models.AthletePerformanceSnapshot)
+        .where(
+            models.AthletePerformanceSnapshot.user_id == user_id,
+            models.AthletePerformanceSnapshot.recorded_at >= start,
+            models.AthletePerformanceSnapshot.recorded_at < end,
+        )
+        .order_by(
+            models.AthletePerformanceSnapshot.recorded_at.desc(),
+            models.AthletePerformanceSnapshot.id.desc(),
+        )
+        .limit(1)
+    )

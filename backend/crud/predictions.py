@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -72,14 +72,36 @@ async def list_athlete_predictions(
     return list(result)
 
 
+async def list_due_checkable_predictions(
+    db: AsyncSession, user_id: str, *, due_on_or_before: date
+) -> list[models.AthletePrediction]:
+    """Pending checkable predictions whose due date is ``due_on_or_before`` or
+    earlier, oldest due first (ai-trainer-ops#383)."""
+    result = await db.scalars(
+        select(models.AthletePrediction)
+        .where(
+            models.AthletePrediction.user_id == user_id,
+            models.AthletePrediction.status == "pending",
+            models.AthletePrediction.metric.is_not(None),
+            models.AthletePrediction.due_date <= due_on_or_before,
+        )
+        .order_by(
+            models.AthletePrediction.due_date.asc(),
+            models.AthletePrediction.id.asc(),
+        )
+    )
+    return list(result)
+
+
 async def get_athlete_prediction_accuracy(
     db: AsyncSession, user_id: str
 ) -> tuple[int, int]:
-    """Return ``(evaluated, correct)`` counts for a user's predictions.
+    """Return ``(checked, correct)`` counts for a user's checkable predictions.
 
-    This is the raw measure of coaching quality: how many predictions have been
-    checked against reality and how many of those turned out right. The caller
-    derives the hit-rate (``correct / evaluated``) from these counts.
+    Only predictions the code checked count (ai-trainer-ops#383): a free-text
+    prediction carries no ``metric`` and was graded by a model, and an
+    ``unverifiable`` one was neither a hit nor a miss. The caller derives the
+    hit rate from these counts, through ``domain.prediction_claims.hit_rate``.
     """
     rows = await db.execute(
         select(
@@ -88,6 +110,7 @@ async def get_athlete_prediction_accuracy(
         )
         .where(
             models.AthletePrediction.user_id == user_id,
+            models.AthletePrediction.metric.is_not(None),
             models.AthletePrediction.status.in_(_ATHLETE_PREDICTION_RESOLVED_STATUSES),
         )
         .group_by(models.AthletePrediction.status)
@@ -108,6 +131,11 @@ async def record_athlete_prediction(
     category: str = "general",
     confidence: float | None = None,
     observed_at: datetime | None = None,
+    metric: str | None = None,
+    sport: str | None = None,
+    comparison: str | None = None,
+    target_value: float | None = None,
+    due_date: date | None = None,
 ) -> models.AthletePrediction:
     """Store a new coach prediction or refresh a still-pending duplicate.
 
@@ -116,7 +144,19 @@ async def record_athlete_prediction(
     rather than creating a duplicate. A prediction that has already been
     evaluated (``correct``/``incorrect``) is left untouched — it is a historical
     record of a call the coach already got right or wrong.
+
+    A checkable prediction (ai-trainer-ops#383) passes ``metric``,
+    ``comparison``, ``target_value`` and ``due_date`` (and ``sport`` for a
+    per-sport metric); they are written once, with the row, like
+    ``stated_confidence``, because they are what the check reads.
     """
+    structured = (metric, comparison, target_value, due_date)
+    if any(part is not None for part in structured) and any(
+        part is None for part in structured
+    ):
+        raise ValueError(
+            "a checkable prediction needs metric, comparison, target and due date"
+        )
     cleaned = prediction.strip()
     if not cleaned:
         raise ValueError("prediction must not be empty")
@@ -151,6 +191,11 @@ async def record_athlete_prediction(
             # an evaluation and an athlete's edit all leave it alone (#27).
             stated_confidence=resolved_confidence,
             status="pending",
+            metric=metric,
+            sport=sport if metric is not None else None,
+            comparison=comparison,
+            target_value=target_value,
+            due_date=due_date,
             created_at=now,
             updated_at=now,
         )
@@ -170,16 +215,20 @@ async def evaluate_athlete_prediction(
     user_id: str,
     prediction_id: str,
     *,
-    correct: bool,
+    correct: bool | None,
     actual_outcome: str,
     evaluated_at: datetime | None = None,
+    actual_value: float | None = None,
 ) -> models.AthletePrediction | None:
     """Record the observed outcome of a pending prediction and adjust confidence.
 
     A correct call nudges the prediction's confidence up by
     :data:`ATHLETE_PREDICTION_CONFIDENCE_STEP`; a wrong one reduces it by the
-    same step ("Confidence reduced"). Already-evaluated predictions are returned
-    unchanged so a re-run never double-counts an outcome.
+    same step ("Confidence reduced"). ``correct=None`` marks a checkable
+    prediction ``unverifiable`` (ai-trainer-ops#383): its metric could not be
+    computed, which is neither a hit nor a miss, so the confidence stays.
+    Already-evaluated predictions are returned unchanged so a re-run never
+    double-counts an outcome.
     """
     existing = await get_athlete_prediction(db, user_id, prediction_id)
     if existing is None:
@@ -189,6 +238,13 @@ async def evaluate_athlete_prediction(
 
     now = evaluated_at or datetime.now(timezone.utc)
     existing.actual_outcome = actual_outcome.strip()
+    existing.actual_value = actual_value
+    existing.evaluated_at = now
+    if correct is None:
+        existing.status = "unverifiable"
+        existing.updated_at = now
+        await db.flush()
+        return existing
     existing.status = "correct" if correct else "incorrect"
     delta = (
         ATHLETE_PREDICTION_CONFIDENCE_STEP
@@ -196,7 +252,6 @@ async def evaluate_athlete_prediction(
         else -ATHLETE_PREDICTION_CONFIDENCE_STEP
     )
     existing.confidence = _clamp_confidence(existing.confidence + delta)
-    existing.evaluated_at = now
     existing.updated_at = now
     await db.flush()
     return existing
@@ -224,6 +279,11 @@ async def update_athlete_prediction(
     existing = await get_athlete_prediction(db, user_id, prediction_id)
     if existing is None:
         return None
+    if existing.metric is not None and status is not None and status != existing.status:
+        # The app checks a checkable prediction on its due date; a verdict by
+        # hand would put a judgement into the record that the code did not
+        # make (ai-trainer-ops#383).
+        raise ValueError("this prediction is checked by the app on its due date")
 
     now = datetime.now(timezone.utc)
     if prediction is not None:

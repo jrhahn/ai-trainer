@@ -768,7 +768,7 @@ describe('AthleteTraitsSettings', () => {
     expect(screen.queryByText('Suggested Experiments')).toBeNull()
   })
 
-  it('renders a prediction with its expected outcome and accuracy summary', async () => {
+  it('renders a free-text prediction with its expected outcome', async () => {
     mockFetch.mockResolvedValue([])
     mockFetchPredictions.mockResolvedValue(makePredictionsResult())
     renderComponent()
@@ -780,8 +780,54 @@ describe('AthleteTraitsSettings', () => {
     expect(
       screen.getByText(/Confirmed if: Resting HR back to baseline/),
     ).toBeInTheDocument()
-    expect(screen.getByText(/2 of 3/)).toBeInTheDocument()
-    expect(screen.getByText(/67% accuracy/)).toBeInTheDocument()
+    // A free-text prediction is not the app's record (ai-trainer-ops#383).
+    expect(screen.queryByText(/accuracy/)).toBeNull()
+    expect(screen.queryByText('Predicted → what happened')).toBeNull()
+  })
+
+  // A checkable prediction (ai-trainer-ops#383): the app checks it, so it has
+  // no right/wrong buttons, and expert mode lists what happened.
+  const checkable = (overrides: Partial<AthletePrediction> = {}) =>
+    makePrediction({
+      id: 'pred-c',
+      prediction: 'Cycling CTL at least 52.0 on 2026-07-01',
+      metric: 'ctl',
+      sport: 'cycling',
+      comparison: 'at_least',
+      targetValue: 52,
+      dueDate: '2026-07-01',
+      statedConfidence: 0.7,
+      ...overrides,
+    })
+
+  it('shows an open checkable prediction without buttons to grade it', async () => {
+    mockFetch.mockResolvedValue([])
+    mockFetchPredictions.mockResolvedValue(makePredictionsResult({ predictions: [checkable()] }))
+    renderComponent()
+
+    expect((await screen.findAllByText('Cycling CTL at least 52.0')).length).toBeGreaterThan(0)
+    expect(screen.getByText(/stated 70% · checked by the app on/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /mark prediction/i })).toBeNull()
+    expect(screen.getByRole('button', { name: /delete prediction/i })).toBeInTheDocument()
+  })
+
+  it('lists what happened in expert mode only', async () => {
+    mockFetch.mockResolvedValue([])
+    mockFetchPredictions.mockResolvedValue(
+      makePredictionsResult({
+        predictions: [checkable({ status: 'correct', actualValue: 53.4 })],
+        accuracy: { evaluated: 1, correct: 1, accuracy: null, hitRateFrom: 20 },
+      }),
+    )
+    const { unmount } = renderComponent()
+
+    expect(await screen.findByText('Predicted → what happened')).toBeInTheDocument()
+    unmount()
+
+    mockExpert.value = false
+    renderComponent()
+    await screen.findByText(/No learned traits yet/i)
+    expect(screen.queryByText('Predicted → what happened')).toBeNull()
   })
 
   // Every text of every kind of row, in German, so a test can leave out one.
@@ -990,8 +1036,9 @@ describe('AthleteTraitsSettings', () => {
 
     await waitFor(() => expect(mockClearAll).toHaveBeenCalledWith('test-token'))
     expect(await screen.findByText('All coaching memory cleared.')).toBeInTheDocument()
-    // Predictions are cleared too, so the card asks for them again.
-    await waitFor(() => expect(mockFetchPredictions).toHaveBeenCalledTimes(2))
+    // Predictions are cleared too, so the card asks for them again: the open
+    // ones and, for the record, the checked ones (ai-trainer-ops#383).
+    await waitFor(() => expect(mockFetchPredictions).toHaveBeenCalledTimes(4))
     confirmSpy.mockRestore()
   })
 
@@ -1080,7 +1127,7 @@ describe('AthleteTraitsSettings — the other side of each message (ai-trainer-o
     }
   })
 
-  it('leaves out the check date of a prediction without one, and an unknown accuracy reads 0%', async () => {
+  it('leaves out the check date of a prediction without one', async () => {
     mockFetchPredictions.mockResolvedValue(
       makePredictionsResult({
         predictions: [makePrediction({ horizon: undefined })],
@@ -1091,6 +1138,5 @@ describe('AthleteTraitsSettings — the other side of each message (ai-trainer-o
 
     expect(await screen.findByText('confidence 60%')).toBeInTheDocument()
     expect(screen.queryByText(/check by/)).not.toBeInTheDocument()
-    expect(screen.getByText(/\(0% accuracy\)/)).toBeInTheDocument()
   })
 })

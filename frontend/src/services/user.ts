@@ -937,7 +937,14 @@ export async function deleteValidationExperiment(
   })
 }
 
-export type AthletePredictionStatus = 'pending' | 'correct' | 'incorrect'
+/** `unverifiable`: the app could not compute the metric on the due date
+ * (ai-trainer-ops#383). Neither a hit nor a miss. */
+export type AthletePredictionStatus = 'pending' | 'correct' | 'incorrect' | 'unverifiable'
+/** What an athlete may set by hand, on a free-text prediction only. */
+export type AthletePredictionVerdict = 'pending' | 'correct' | 'incorrect'
+
+export type PredictionMetric = 'ctl' | 'ftp' | 'threshold_pace' | 'critical_speed' | 'weekly_hours'
+export type PredictionComparison = 'at_least' | 'at_most'
 
 export interface AthletePrediction {
   id: string
@@ -947,16 +954,28 @@ export interface AthletePrediction {
   horizon: string
   category: string
   confidence: number
+  /** The confidence the coach stated when it made the call; null before #27. */
+  statedConfidence?: number | null
   status: AthletePredictionStatus
+  /** A checkable prediction (ai-trainer-ops#383) carries these; a free-text one has none. */
+  metric?: PredictionMetric | null
+  sport?: string | null
+  comparison?: PredictionComparison | null
+  targetValue?: number | null
+  dueDate?: string | null
+  actualValue?: number | null
   createdAt: string
   evaluatedAt: string | null
   updatedAt: string
 }
 
 export interface AthletePredictionAccuracy {
+  /** Checkable predictions the app has checked; free-text ones never count. */
   evaluated: number
   correct: number
+  /** The hit rate, null until `hitRateFrom` predictions are checked. */
   accuracy: number | null
+  hitRateFrom?: number
 }
 
 export interface AthletePredictionsResult {
@@ -981,7 +1000,7 @@ export async function updateAthletePrediction(
     actualOutcome?: string
     horizon?: string
     category?: string
-    status?: AthletePredictionStatus
+    status?: AthletePredictionVerdict
   }
 ): Promise<AthletePrediction> {
   return apiFetch<AthletePrediction>(`/users/me/predictions/${predictionId}`, {

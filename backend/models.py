@@ -1434,8 +1434,20 @@ class AthletePrediction(Base):
     # The athlete may edit it too. NULL means the row predates this column —
     # the original value is not recoverable without assuming nobody edited it.
     stated_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
-    # pending (awaiting outcome) -> correct | incorrect.
+    # pending (awaiting outcome) -> correct | incorrect, or unverifiable when
+    # the app could not compute a checkable prediction's metric (#383).
     status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
+    # A checkable prediction (ai-trainer-ops#383): a metric the app computes,
+    # with its sport for a per-sport CTL, a comparison, a target and the day it
+    # is checked on. Code checks it on ``due_date`` and stores ``actual_value``;
+    # no model decides. All NULL on a free-text prediction, which no hit rate
+    # counts.
+    metric: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    sport: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    comparison: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    target_value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    actual_value: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )

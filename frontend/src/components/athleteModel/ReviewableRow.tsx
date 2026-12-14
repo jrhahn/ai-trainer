@@ -16,7 +16,8 @@ export interface RowAnswer {
  * A row the athlete answers: a hypothesis, an open question, an experiment or a
  * prediction (ai-trainer-ops#274: four copies of it became this). Yes, no and
  * delete, which asks first. Each refreshes the lists in `refresh`, and a failure
- * says why under the row.
+ * says why under the row. A row without `yes` and `no` can only be deleted: a
+ * checkable prediction, which the app checks itself (ai-trainer-ops#383).
  */
 export default function ReviewableRow({
   refresh,
@@ -26,8 +27,8 @@ export default function ReviewableRow({
   children,
 }: {
   refresh: readonly string[]
-  yes: RowAnswer
-  no: RowAnswer
+  yes?: RowAnswer
+  no?: RowAnswer
   remove: RowAnswer & { confirm: string }
   children: ReactNode
 }) {
@@ -42,8 +43,9 @@ export default function ReviewableRow({
     },
     onError: (e: unknown) => setError(e instanceof Error ? e.message : answer.failure),
   })
-  const yesMutation = useMutation(answering(yes))
-  const noMutation = useMutation(answering(no))
+  // Hooks run on every render; without `yes` and `no` these two never fire.
+  const yesMutation = useMutation(answering(yes ?? remove))
+  const noMutation = useMutation(answering(no ?? remove))
   const removeMutation = useMutation(answering(remove))
   const isBusy = yesMutation.isPending || noMutation.isPending || removeMutation.isPending
 
@@ -57,24 +59,28 @@ export default function ReviewableRow({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">{children}</div>
         <div className="flex items-center gap-1 shrink-0">
-          <button
-            onClick={() => yesMutation.mutate()}
-            disabled={isBusy}
-            title={yes.title}
-            aria-label={yes.label}
-            className="p-1.5 text-gray-400 hover:text-gray-900 disabled:opacity-50"
-          >
-            <CheckCircle2 size={15} />
-          </button>
-          <button
-            onClick={() => noMutation.mutate()}
-            disabled={isBusy}
-            title={no.title}
-            aria-label={no.label}
-            className="p-1.5 text-gray-400 hover:text-gray-900 disabled:opacity-50"
-          >
-            <ThumbsDown size={15} />
-          </button>
+          {yes && no && (
+            <>
+              <button
+                onClick={() => yesMutation.mutate()}
+                disabled={isBusy}
+                title={yes.title}
+                aria-label={yes.label}
+                className="p-1.5 text-gray-400 hover:text-gray-900 disabled:opacity-50"
+              >
+                <CheckCircle2 size={15} />
+              </button>
+              <button
+                onClick={() => noMutation.mutate()}
+                disabled={isBusy}
+                title={no.title}
+                aria-label={no.label}
+                className="p-1.5 text-gray-400 hover:text-gray-900 disabled:opacity-50"
+              >
+                <ThumbsDown size={15} />
+              </button>
+            </>
+          )}
           <button
             onClick={handleDelete}
             disabled={isBusy}

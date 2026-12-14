@@ -112,8 +112,6 @@ from .prompts import (
     generate_validation_experiments_user,
     generate_athlete_predictions_system,
     generate_athlete_predictions_user,
-    evaluate_athlete_predictions_system,
-    evaluate_athlete_predictions_user,
     match_observations_system,
     match_observations_user,
     rate_workout_system,
@@ -3959,59 +3957,56 @@ async def generate_validation_experiments(
     return candidates
 
 
-def _normalise_prediction_candidate(raw: object) -> dict | None:
-    """Validate one generated prediction; return a clean dict or ``None``."""
+def _prediction_candidate(
+    raw: object, *, today: datetime.date, available: dict[str, float]
+) -> schemas.PredictionCandidate | None:
+    """One proposed prediction through the schema, or ``None`` when it fails.
+
+    The schema is the gate (ai-trainer-ops#383): an unknown metric, a CTL with
+    no sport, a target out of range, a due date outside the window or a metric
+    the app has no value for drops the proposal instead of storing something
+    the code could not check.
+    """
     if not isinstance(raw, dict):
         return None
-    prediction = raw.get("prediction")
-    if not isinstance(prediction, str) or not prediction.strip():
-        return None
-    expected = raw.get("expectedOutcome") or raw.get("expected_outcome")
-    if not isinstance(expected, str) or not expected.strip():
-        return None
-    horizon = raw.get("horizon")
-    horizon = horizon.strip()[:60] if isinstance(horizon, str) else ""
-    category = raw.get("category")
-    category = (
-        category.strip()
-        if isinstance(category, str) and category.strip()
-        else "general"
-    )
     try:
-        confidence = float(raw.get("confidence"))
-    except (TypeError, ValueError):
-        confidence = 0.5
-    confidence = max(0.0, min(1.0, confidence))
-    return {
-        "prediction": prediction.strip()[:240],
-        "expected_outcome": expected.strip()[:240],
-        "horizon": horizon,
-        "confidence": round(confidence, 2),
-        "category": category,
-    }
+        return schemas.PredictionCandidate.model_validate(
+            raw, context={"today": today, "metrics": available}
+        )
+    except ValidationError:
+        return None
 
 
 async def generate_athlete_predictions(
     metrics_section: str,
+    *,
+    current_values: dict[str, float],
+    today: datetime.date,
     existing_predictions: list[str] | None = None,
     provider: str = "openai",
-) -> list[dict]:
-    """Make explicit, checkable predictions from a training-history context block.
+    limit: int = MAX_GENERATED_PREDICTIONS,
+) -> list[schemas.PredictionCandidate]:
+    """Propose checkable predictions from a training-history context block.
 
     ``metrics_section`` is a structured-text summary of recent activities (see
-    :func:`services.prompts.ride_metrics_context_section`). ``existing_predictions``
-    are the claims already on file, passed so the model avoids repeating them.
+    :func:`services.prompts.ride_metrics_context_section`). ``current_values``
+    are the metrics the app computes for the athlete today
+    (:func:`services.prediction_checks.current_values`), the only ones a
+    prediction may be about. ``existing_predictions`` are the claims already on
+    file, passed so the model avoids repeating them.
 
-    Returns a list of candidate dicts (``prediction``, ``expected_outcome``,
-    ``horizon``, ``confidence``, ``category``), deduplicated on the prediction
-    text and capped. Candidates are NOT persisted — the caller decides how to
-    store them.
+    Returns validated :class:`schemas.PredictionCandidate` objects, one per
+    metric and due date, at most ``limit``. Nothing is persisted, and nothing
+    here or anywhere decides later whether a prediction came true: the code
+    does that on the due date (ai-trainer-ops#383).
     """
-    if not metrics_section.strip():
+    if not metrics_section.strip() or not current_values or limit <= 0:
         return []
 
     system_prompt = generate_athlete_predictions_system()
-    user_msg = generate_athlete_predictions_user(metrics_section, existing_predictions)
+    user_msg = generate_athlete_predictions_user(
+        metrics_section, current_values, today, existing_predictions
+    )
     raw = await _chat(
         provider, system_prompt, user_msg, json_mode=True, task=TASK_CLASSIFY
     )
@@ -4021,98 +4016,23 @@ async def generate_athlete_predictions(
     if not isinstance(candidates_raw, list):
         return []
 
-    candidates: list[dict] = []
-    seen: set[str] = set()
+    candidates: list[schemas.PredictionCandidate] = []
+    seen: set[tuple[str, datetime.date]] = set()
     for item in candidates_raw:
-        candidate = _normalise_prediction_candidate(item)
+        candidate = _prediction_candidate(item, today=today, available=current_values)
         if candidate is None:
             continue
-        dedupe_key = candidate["prediction"].casefold()
-        if dedupe_key in seen:
+        key = (
+            schemas.metric_key(candidate.metric, candidate.sport),
+            candidate.due_date,
+        )
+        if key in seen:
             continue
-        seen.add(dedupe_key)
+        seen.add(key)
         candidates.append(candidate)
-        if len(candidates) >= MAX_GENERATED_PREDICTIONS:
+        if len(candidates) >= limit:
             break
-    # What survived normalisation is what the athlete can be shown (#254).
-    _audit_prose(
-        "\n".join(candidate["prediction"] for candidate in candidates),
-        system_prompt,
-        user_msg,
-        surface="predictions",
-    )
     return candidates
-
-
-def _normalise_prediction_evaluation(raw: object) -> dict | None:
-    """Validate one prediction verdict; return a clean dict or ``None``.
-
-    Verdicts other than ``correct``/``incorrect`` (e.g. ``unknown``) are dropped
-    so an un-scorable prediction is simply left pending.
-    """
-    if not isinstance(raw, dict):
-        return None
-    try:
-        index = int(raw.get("index"))
-    except (TypeError, ValueError):
-        return None
-    if index < 0:
-        return None
-    verdict = raw.get("verdict")
-    if not isinstance(verdict, str):
-        return None
-    verdict = verdict.strip().lower()
-    if verdict not in ("correct", "incorrect"):
-        return None
-    actual = raw.get("actualOutcome") or raw.get("actual_outcome") or ""
-    actual = actual.strip()[:240] if isinstance(actual, str) else ""
-    return {
-        "index": index,
-        "correct": verdict == "correct",
-        "actual_outcome": actual,
-    }
-
-
-async def evaluate_athlete_predictions(
-    metrics_section: str,
-    predictions: list[dict[str, str]],
-    provider: str = "openai",
-) -> list[dict]:
-    """Score pending predictions against recent training data.
-
-    ``predictions`` is the ordered list of pending predictions (each a dict with
-    ``prediction``, ``expected_outcome`` and ``horizon``); the returned verdicts
-    reference them by zero-based ``index``. Only predictions the evidence can
-    actually settle are returned — each as ``index``, ``correct`` (bool) and
-    ``actual_outcome``. Verdicts are NOT persisted; the caller applies them.
-    """
-    if not metrics_section.strip() or not predictions:
-        return []
-
-    system_prompt = evaluate_athlete_predictions_system()
-    user_msg = evaluate_athlete_predictions_user(metrics_section, predictions)
-    raw = await _chat(
-        provider, system_prompt, user_msg, json_mode=True, task=TASK_CLASSIFY
-    )
-    parsed = _parse_ai_json(raw)
-
-    evaluations_raw = parsed.get("evaluations") if isinstance(parsed, dict) else None
-    if not isinstance(evaluations_raw, list):
-        return []
-
-    evaluations: list[dict] = []
-    seen: set[int] = set()
-    for item in evaluations_raw:
-        evaluation = _normalise_prediction_evaluation(item)
-        if evaluation is None:
-            continue
-        if evaluation["index"] >= len(predictions):
-            continue
-        if evaluation["index"] in seen:
-            continue
-        seen.add(evaluation["index"])
-        evaluations.append(evaluation)
-    return evaluations
 
 
 async def detect_athlete_fact_contradictions(

@@ -13,15 +13,23 @@ vi.mock('../services/user', async (importOriginal) => ({
   fetchAthletePredictions: mockFetch,
 }))
 
+/** A checkable prediction (ai-trainer-ops#383): estimated FTP at least 255 W. */
 function prediction(overrides: Partial<AthletePrediction>): AthletePrediction {
   return {
     id: 'p',
-    prediction: 'You will be fresh on Saturday',
-    expectedOutcome: 'Legs rated fresh on Saturday',
+    prediction: 'Estimated FTP at least 255 W on 2026-10-03',
+    expectedOutcome: 'Estimated FTP at least 255 W on 2026-10-03',
     actualOutcome: null,
-    horizon: 'Saturday',
-    category: 'recovery',
+    horizon: '2026-10-03',
+    category: 'general',
     confidence: 0.5,
+    statedConfidence: 0.5,
+    metric: 'ftp',
+    sport: null,
+    comparison: 'at_least',
+    targetValue: 255,
+    dueDate: '2026-10-03',
+    actualValue: 262,
     status: 'correct',
     createdAt: '2026-10-01T00:00:00Z',
     evaluatedAt: '2026-10-04T00:00:00Z',
@@ -47,151 +55,67 @@ describe('PredictionScoreboard (ai-trainer-ops#16)', () => {
     useAppStore.setState({ authToken: 'tok', uiLanguage: 'auto', planTranslations: {} })
   })
 
-  it("shows a miss in the coach's words in the interface language (ai-trainer-ops#258)", async () => {
-    const translations = {
-      'Your FTP will rise by 5 W': 'Deine FTP steigt um 5 W',
-      'FTP estimate at least 255 W': 'FTP-Schätzung mindestens 255 W',
-      'FTP estimate stayed at 250 W': 'FTP-Schätzung blieb bei 250 W',
-    }
-    useAppStore.setState({ uiLanguage: 'de', planTranslations: translations })
+  it('shows the hit rate and lists every checked miss with what the app measured', async () => {
     renderCard({
-      accuracy: { evaluated: 1, correct: 0, accuracy: 0 },
+      accuracy: { evaluated: 24, correct: 18, accuracy: 0.75, hitRateFrom: 20 },
       predictions: [
+        prediction({ id: 'a', status: 'correct' }),
+        prediction({ id: 'b', status: 'incorrect', actualValue: 250 }),
         prediction({
-          id: 'b',
+          id: 'c',
           status: 'incorrect',
-          prediction: 'Your FTP will rise by 5 W',
-          expectedOutcome: 'FTP estimate at least 255 W',
-          actualOutcome: 'FTP estimate stayed at 250 W',
+          metric: 'ctl',
+          sport: 'running',
+          comparison: 'at_most',
+          targetValue: 30,
+          actualValue: null,
+        }),
+        prediction({ id: 'd', status: 'unverifiable', actualValue: null }),
+        prediction({ id: 'e', status: 'pending', actualValue: null }),
+        // An old free-text miss, graded by a model: not the app's record.
+        prediction({
+          id: 'f',
+          status: 'incorrect',
+          prediction: 'You will be fresh on Saturday',
+          metric: null,
+          comparison: null,
+          targetValue: null,
+          dueDate: null,
         }),
       ],
     })
 
-    expect(await screen.findByText('Deine FTP steigt um 5 W')).toBeInTheDocument()
-    expect(screen.getByText(/FTP-Schätzung mindestens 255 W/)).toBeInTheDocument()
-    expect(screen.getByText(/FTP-Schätzung blieb bei 250 W/)).toBeInTheDocument()
-    for (const english of Object.keys(translations)) {
-      expect(screen.queryByText(english, { exact: false })).toBeNull()
-    }
-  })
+    expect(await screen.findByText('18 came true (75%)')).toBeInTheDocument()
+    expect(screen.getByText(/made 24 checkable predictions/)).toBeInTheDocument()
+    expect(mockFetch).toHaveBeenCalledWith('tok', { includeResolved: true })
 
-  it("dims a miss whose German is still being written, and says it follows (ai-trainer-ops#258)", async () => {
-    useAppStore.setState({
-      uiLanguage: 'de',
-      planTranslationsPending: true,
-      planTranslations: { 'Your FTP will rise by 5 W': 'Deine FTP steigt um 5 W' },
-    })
-    try {
-      renderCard({
-        accuracy: { evaluated: 1, correct: 0, accuracy: 0 },
-        predictions: [
-          prediction({
-            id: 'b',
-            status: 'incorrect',
-            prediction: 'Your FTP will rise by 5 W',
-            expectedOutcome: 'FTP estimate at least 255 W',
-            actualOutcome: 'FTP estimate stayed at 250 W',
-          }),
-        ],
-      })
-
-      const miss = await screen.findByText('Deine FTP steigt um 5 W')
-      expect(miss.closest('.opacity-60')).not.toBeNull()
-      expect(screen.getByText('Übersetzung folgt …')).toBeInTheDocument()
-    } finally {
-      useAppStore.setState({ planTranslationsPending: false })
-    }
-  })
-
-  it('shows a miss as before once its German is in place', async () => {
-    useAppStore.setState({
-      uiLanguage: 'de',
-      planTranslationsPending: true,
-      planTranslations: {
-        'Your FTP will rise by 5 W': 'Deine FTP steigt um 5 W',
-        'FTP estimate at least 255 W': 'FTP-Schätzung mindestens 255 W',
-        'FTP estimate stayed at 250 W': 'FTP-Schätzung blieb bei 250 W',
-      },
-    })
-    try {
-      renderCard({
-        accuracy: { evaluated: 1, correct: 0, accuracy: 0 },
-        predictions: [
-          prediction({
-            id: 'b',
-            status: 'incorrect',
-            prediction: 'Your FTP will rise by 5 W',
-            expectedOutcome: 'FTP estimate at least 255 W',
-            actualOutcome: 'FTP estimate stayed at 250 W',
-          }),
-        ],
-      })
-
-      const miss = await screen.findByText('Deine FTP steigt um 5 W')
-      expect(miss.closest('.opacity-60')).toBeNull()
-      expect(screen.queryByText('Übersetzung folgt …')).toBeNull()
-    } finally {
-      useAppStore.setState({ planTranslationsPending: false })
-    }
+    await userEvent.click(screen.getByText('The 2 it got wrong'))
+    expect(screen.getByText('Estimated FTP at least 255 W')).toBeVisible()
+    expect(screen.getByText('What happened instead: 250 W')).toBeVisible()
+    expect(screen.getByText('Running CTL at most 30.0')).toBeVisible()
+    expect(screen.getByText('What happened instead: not recorded')).toBeVisible()
+    expect(screen.queryByText('You will be fresh on Saturday')).toBeNull()
+    // No confidence figure until ai-trainer-ops#39 Q4 says what it means.
+    expect(screen.queryByText(/confidence/i)).toBeNull()
   })
 
   it('reads German when the interface is German (ai-trainer-ops#104)', async () => {
     useAppStore.setState({ uiLanguage: 'de' })
     renderCard({
-      accuracy: { evaluated: 1, correct: 1, accuracy: 1 },
+      accuracy: { evaluated: 20, correct: 20, accuracy: 1, hitRateFrom: 20 },
       predictions: [prediction({ id: 'a', status: 'correct' })],
     })
 
-    expect(await screen.findByText('Eingetroffen: 1 (100 %)')).toBeInTheDocument()
-    expect(screen.getByText(/Dein Coach hat 1 überprüfbare Vorhersage über dich gemacht\./)).toBeInTheDocument()
+    expect(await screen.findByText('Eingetroffen: 20 (100 %)')).toBeInTheDocument()
+    expect(screen.getByText(/Dein Coach hat 20 überprüfbare Vorhersagen über dich gemacht\./)).toBeInTheDocument()
     expect(screen.getByText(/bisher keine daneben/)).toBeInTheDocument()
   })
 
-  it('shows the hit rate and lists every miss with what happened instead', async () => {
-    renderCard({
-      accuracy: { evaluated: 7, correct: 5, accuracy: 5 / 7 },
-      predictions: [
-        prediction({ id: 'a', status: 'correct' }),
-        prediction({
-          id: 'b',
-          status: 'incorrect',
-          prediction: 'Your FTP will rise by 5 W',
-          expectedOutcome: 'FTP estimate at least 255 W',
-          actualOutcome: 'FTP estimate stayed at 250 W',
-        }),
-        prediction({ id: 'c', status: 'incorrect', prediction: 'You will ride Sunday' }),
-        prediction({ id: 'd', status: 'pending', prediction: 'Still open' }),
-      ],
-    })
-
-    expect(await screen.findByText('5 came true (71%)')).toBeInTheDocument()
-    expect(screen.getByText(/made 7 checkable predictions/)).toBeInTheDocument()
-    expect(mockFetch).toHaveBeenCalledWith('tok', { includeResolved: true })
-
-    await userEvent.click(screen.getByText('The 2 it got wrong'))
-    expect(screen.getByText('Your FTP will rise by 5 W')).toBeVisible()
-    expect(screen.getByText('What happened instead: FTP estimate stayed at 250 W')).toBeVisible()
-    expect(screen.getByText('What happened instead: not recorded')).toBeVisible()
-    expect(screen.queryByText('Still open')).toBeNull()
-    // No confidence figure until ai-trainer-ops#39 Q4 says what it means.
-    expect(screen.queryByText(/confidence/i)).toBeNull()
-  })
-
-  it('says so when nothing was missed', async () => {
-    renderCard({
-      accuracy: { evaluated: 1, correct: 1, accuracy: 1 },
-      predictions: [prediction({ id: 'a' })],
-    })
-
-    expect(await screen.findByText(/made 1 checkable prediction about you/)).toBeInTheDocument()
-    expect(screen.getByText(/none missed so far/)).toBeInTheDocument()
-    expect(screen.queryByText(/got wrong/)).toBeNull()
-  })
-
-  it('renders nothing before a prediction has been scored', async () => {
+  it('renders nothing while there is no hit rate, even with checked predictions', async () => {
+    // 19 checked: the backend sends no rate below 20 (ai-trainer-ops#383).
     const { container, queryClient } = renderCard({
-      accuracy: { evaluated: 0, correct: 0, accuracy: null },
-      predictions: [prediction({ status: 'pending' })],
+      accuracy: { evaluated: 19, correct: 19, accuracy: null, hitRateFrom: 20 },
+      predictions: [prediction({ status: 'correct' })],
     })
 
     // Settled, not merely started: before the data arrives the card is empty
