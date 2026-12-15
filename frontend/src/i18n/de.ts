@@ -1915,6 +1915,7 @@ export const DE: Record<string, string> = {
   'Periodization': 'Periodisierung',
   'Load Progression and Injury': 'Belastungssteigerung und Verletzungen',
   'Illness and Overreaching': 'Krankheit und Überlastung',
+  'Warning Signs and Medical Clearance': 'Warnzeichen und ärztliche Abklärung',
   'Sleep and Athletic Performance': 'Schlaf und Leistungsfähigkeit',
   'Strength Training for Endurance': 'Krafttraining für Ausdauersportler',
   'Tapering and Peaking': 'Tapering und Formaufbau',

@@ -35,6 +35,23 @@ The priors and their evidence:
   of 2026-12-15 on ai-trainer-ops#384): a fever rests every session, and an
   illness without one takes the intensity out, in every write but the
   athlete's own. The easy days after stay a prior.
+* **Medical clearance** (expert consensus). After a warning sign (chest pain,
+  fainting, a racing heart, breathlessness, dizziness): no session until a
+  doctor has checked it. The ESC 2020 guidelines on sports cardiology
+  (Pelliccia et al. 2021, doi:10.1093/eurheartj/ehaa605): new symptoms should
+  prompt interruption of exercise and re-evaluation. The ACSM preparticipation
+  screening consensus (Riebe et al. 2015, doi:10.1249/MSS.0000000000000664):
+  symptomatic people seek medical clearance before they continue to exercise.
+  The hold itself is a guard (``clearance_hold``).
+* **Joint pain** (practice). While a knee or another joint hurts: no
+  low-cadence, big-gear or torque work, cadence 85 rpm or more. Coaching
+  practice, not evidence: the search of 2026-12-15 (ai-trainer-ops#384) found
+  no consensus, guideline or review that supports it. The 2026 Delphi on
+  patellofemoral pain in cyclists says nothing about cadence or gearing, the
+  reviews of knee pain in cyclists (Bini & Flores Bini 2018, Johnston et al.
+  2017) find no link to cadence, and the primary studies are mixed: knee load
+  rises with workload and crank torque (Ericson & Nisell 1987), but not with
+  a lower pedalling rate.
 * **A day with less to give** (athlete-stated). After a party, on a long work
   day: no intensity that day.
 * **Lasting tiredness** (expert consensus). The consensus on overreaching
@@ -91,6 +108,9 @@ EVIDENCE_ATHLETE = "athlete-stated"
 EVIDENCE_STRONG = "strong evidence"
 EVIDENCE_HEURISTIC = "heuristic"
 EVIDENCE_CONSENSUS = "expert consensus"
+# Coaching practice with no consensus, guideline or review behind it: the
+# search for one found none (ai-trainer-ops#384, 2026-12-15).
+EVIDENCE_PRACTICE = "practice"
 
 PRIOR_STATED_HOURS = "stated-hours"
 PRIOR_TRAINING_DAYS = "training-days"
@@ -606,7 +626,7 @@ def _states(plan, today, states) -> list[PriorDeparture]:
                 found.append(
                     PriorDeparture(
                         PRIOR_INJURY,
-                        EVIDENCE_CONSENSUS,
+                        EVIDENCE_PRACTICE,
                         f"Low-cadence or big-gear work on "
                         f"{', '.join(d.isoformat() for d in heavy)}; the athlete "
                         "has pain in a knee or another joint. Keep the cadence at "

@@ -180,6 +180,18 @@ export const SOURCES: readonly Source[] = [
     doi: '10.1136/bjsports-2016-096572',
   },
   {
+    group: 'Warning Signs and Medical Clearance',
+    citation:
+      'Pelliccia A, Sharma S, Gati S, et al. (2021). 2020 ESC Guidelines on sports cardiology and exercise in patients with cardiovascular disease. European Heart Journal, 42(1), 17–96.',
+    doi: '10.1093/eurheartj/ehaa605',
+  },
+  {
+    group: 'Warning Signs and Medical Clearance',
+    citation:
+      "Riebe D, Franklin BA, Thompson PD, et al. (2015). Updating ACSM's recommendations for exercise preparticipation health screening. Medicine & Science in Sports & Exercise, 47(11), 2473–2479.",
+    doi: '10.1249/MSS.0000000000000664',
+  },
+  {
     group: 'Nutrition and Fuelling',
     citation:
       'Burke LM, van Loon LJC, Hawley JA (2017). Postexercise muscle glycogen resynthesis in humans. Journal of Applied Physiology, 122(5), 1055–1067.',
