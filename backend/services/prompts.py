@@ -331,17 +331,23 @@ def named_language(reply_language: str | None, fields: str) -> str:
     return f" The athlete writes {reply_language}: write {fields} in {reply_language}."
 
 
-# One sentence for the plan writer and the chat coach alike: the chat coach saw
+# One rule for the plan writer and the chat coach alike: the chat coach saw
 # the indoor line but not this rule, and kept a two-hour zone-2 ride on the
-# trainer (ai-trainer-ops#382).
+# trainer (ai-trainer-ops#382). With the rule it shortened the ride but kept it
+# one steady zone-2 block, so the rule names the blocks; an ill or tired
+# athlete gets an easy spin, never intervals (ai-trainer-ops#382, #384).
 INDOOR_SESSION_RULE = (
     "Indoor sessions (#1382): when the athlete rides on a trainer (see the training "
     "phase block's indoor line) or weather or season sends a session inside, make it "
-    "time-efficient instead of copying the outdoor length: about 45-90 minutes, "
-    "structured (sweet spot, threshold or tempo blocks, cadence drills), little easy "
-    "filler. Keep the long zone-2 ride outdoors when it can be. Indoors in base, ride "
-    'upper zone 2 unless it is the week\'s one quality session. Say "indoor" in the '
-    "title. Without trainer rides on record, do not assume the athlete has one."
+    "time-efficient instead of copying the outdoor length: about 45-90 minutes of "
+    "structured work, named as concrete blocks fitted to the phase and the week, e.g. "
+    '"3x10 min sweet spot, 5 min easy between", "3x15 min tempo", cadence drills, or '
+    "over-unders when the week has room for quality. A steady zone-2 ride alone is "
+    "not an indoor session. Keep the long zone-2 ride outdoors when it can be. When "
+    "the athlete is ill, tired or due a recovery day, no intervals or blocks: a short "
+    "easy spin of 60 minutes at most, or rest (fever always means rest). Say "
+    '"indoor" in the title. Without trainer rides on record, do not assume the '
+    "athlete has one."
 )
 
 
