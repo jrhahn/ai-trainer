@@ -1901,6 +1901,9 @@ class _Findings:
     # Days up to the reply's own ``affectedUntil`` that still hold a session
     # the reply neither changes nor names (ai-trainer-ops#344).
     left_in_span: tuple[datetime.date, ...] = ()
+    # What the fields say about such a span, where the span check applies:
+    # not a finding, the count beside it (ai-trainer-ops#266).
+    span_fields: str | None = None
 
     def __bool__(self) -> bool:
         return bool(
@@ -2355,17 +2358,14 @@ def _announced_span(text: str) -> str | None:
     return None
 
 
-def _left_in_span(
-    response: str,
+def _unchanged_in_span(
     updates: list[dict],
     plan: list[dict] | None,
     today: datetime.date | None,
     until: datetime.date | None,
 ) -> tuple[datetime.date, ...]:
-    """The days from today to ``until`` that hold a session the reply neither
-    changes nor names (ai-trainer-ops#344). The coach says how long the reported
-    situation affects the plan; every session in that span is its decision,
-    and one it does not mention it has not made. Only the days it can see."""
+    """The days from today to ``until`` that hold a session the reply's updates
+    leave alone, read from the fields only. Only the days the coach can see."""
     if plan is None or today is None or until is None or until < today:
         return ()
     last = min(until, today + datetime.timedelta(days=MAX_PLAN_DAYS_AHEAD - 1))
@@ -2383,10 +2383,49 @@ def _left_in_span(
         kind = str(day.get("workoutType") or "").strip().lower()
         if kind in {"rest", "off"} or not (_planned_minutes(day) or (0, 0))[1]:
             continue
-        if _mentions_day(response, when, today):
-            continue
         left.append(when)
     return tuple(sorted(set(left)))
+
+
+def _left_in_span(
+    response: str,
+    updates: list[dict],
+    plan: list[dict] | None,
+    today: datetime.date | None,
+    until: datetime.date | None,
+) -> tuple[datetime.date, ...]:
+    """The days from today to ``until`` that hold a session the reply neither
+    changes nor names (ai-trainer-ops#344). The coach says how long the reported
+    situation affects the plan; every session in that span is its decision,
+    and one it does not mention it has not made."""
+    return tuple(
+        when
+        for when in _unchanged_in_span(updates, plan, today, until)
+        if not _mentions_day(response, when, today)
+    )
+
+
+def _span_fields(
+    updates: list[dict],
+    plan: list[dict] | None,
+    today: datetime.date | None,
+    until: datetime.date | None,
+) -> str | None:
+    """What the fields say about a change over several days, for the count
+    beside ``_announced_span`` (ai-trainer-ops#266); ``None`` when they cannot
+    say, without a plan or a date.
+
+    ``found``: the reply's own ``affectedUntil`` reaches past today and a
+    session up to it is left as it was, the case the prose check looks for in
+    the wording. ``clean``: no such span, or every session in it changed. A
+    reply without ``affectedUntil`` counts as clean: the field is optional and
+    empty means nothing lasts.
+    """
+    if plan is None or today is None:
+        return None
+    if until is None or until <= today:
+        return "clean"
+    return "found" if _unchanged_in_span(updates, plan, today, until) else "clean"
 
 
 def _reply_findings(
@@ -2436,11 +2475,11 @@ def _reply_findings(
         if in_other_language(result["response"], reply_language)
         else None
     )
-    span_claim = (
-        _announced_span(result["response"])
-        if len({str(u.get("date")) for u in ridden if isinstance(u, dict)}) <= 1
-        else None
+    # The span check applies to a reply that changes one day or none.
+    one_day_at_most = (
+        len({str(u.get("date")) for u in ridden if isinstance(u, dict)}) <= 1
     )
+    span_claim = _announced_span(result["response"]) if one_day_at_most else None
     left_in_span = _left_in_span(
         result["response"], updates, plan, today, result.get("affected_until")
     )
@@ -2468,6 +2507,9 @@ def _reply_findings(
         ),
         span_claim=span_claim,
         left_in_span=left_in_span,
+        span_fields=_span_fields(updates, plan, today, result.get("affected_until"))
+        if one_day_at_most
+        else None,
     )
 
 
@@ -2508,6 +2550,12 @@ def _count_prose_checks(result: dict, findings: _Findings) -> None:
             prose=bool(findings.unmentioned),
             # A changed day the athlete would not see named under the reply.
             fields="found" if set(findings.ridden_dates) - summarised else "clean",
+        )
+    if findings.span_fields is not None:
+        metrics.record_prose_check(
+            check="span_claim",
+            prose=findings.span_claim is not None,
+            fields=findings.span_fields,
         )
 
 
