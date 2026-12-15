@@ -130,3 +130,24 @@ def test_the_dois_are_written_as_bare_dois():
     for entry in _priors().values():
         for doi in entry["sources"]:
             assert re.fullmatch(r"10\.\d{4,9}/\S+", doi), doi
+
+
+def test_the_clearance_cites_its_sources_in_the_code():
+    """The ESC 2020 guideline and the ACSM screening consensus (ai-trainer-ops#384,
+    the owner's "such für beides quellen" of 2026-12-15)."""
+    code = Path(plan_priors.__file__).read_text(encoding="utf-8")
+    sources = _priors()[plan_priors.PRIOR_CLEARANCE]["sources"]
+
+    assert sources == ["10.1093/eurheartj/ehaa605", "10.1249/MSS.0000000000000664"]
+    assert all(f"doi:{doi}" in code for doi in sources)
+
+
+def test_joint_pain_is_practice_and_cites_nothing():
+    """The search of 2026-12-15 found no consensus, guideline or review behind
+    the cadence rule, so it is labelled practice rather than given a source
+    that does not say it (ai-trainer-ops#384)."""
+    entry = _priors()[plan_priors.PRIOR_INJURY]
+
+    assert entry["evidence"] == plan_priors.EVIDENCE_PRACTICE == "practice"
+    assert entry["sources"] == []
+    assert entry["query"]

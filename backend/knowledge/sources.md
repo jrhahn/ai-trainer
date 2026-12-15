@@ -136,6 +136,16 @@ here.** Keep entries sorted by topic group and then alphabetically by first auth
   and risk of illness. *British Journal of Sports Medicine*, 50(17), 1043–1052.
   doi:10.1136/bjsports-2016-096572
 
+## Warning Signs and Medical Clearance
+
+- Pelliccia A, Sharma S, Gati S, et al. (2021). 2020 ESC Guidelines on sports
+  cardiology and exercise in patients with cardiovascular disease. *European
+  Heart Journal*, 42(1), 17–96. doi:10.1093/eurheartj/ehaa605
+- Riebe D, Franklin BA, Thompson PD, et al. (2015). Updating ACSM's
+  recommendations for exercise preparticipation health screening. *Medicine &
+  Science in Sports & Exercise*, 47(11), 2473–2479.
+  doi:10.1249/MSS.0000000000000664
+
 ## Nutrition and Fuelling
 
 - Burke LM, van Loon LJC, Hawley JA (2017). Postexercise muscle glycogen

@@ -1,5 +1,5 @@
 {
-  "about": "The sources each planning prior in services/plan_priors.py rests on, and the Europe PMC search that looks for newer evidence on it (ai-trainer-ops#384). Every DOI is listed in sources.md; newest is the publication year of the newest source, or, for a prior with none, the year from which a search for evidence starts. A prior the athlete states has neither sources nor a search. tests/test_prior_sources.py keeps this file, sources.md and plan_priors.py in step.",
+  "about": "The sources each planning prior in services/plan_priors.py rests on, and the Europe PMC search that looks for newer evidence on it (ai-trainer-ops#384). Every DOI is listed in sources.md; newest is the publication year of the newest source, or, for a prior with none, the year from which a search for evidence starts. A prior the athlete states has neither sources nor a search; a prior from coaching practice cites none but is searched. tests/test_prior_sources.py keeps this file, sources.md and plan_priors.py in step.",
   "priors": {
     "stated-hours": {
       "rule": "A week holds no more than the hours the athlete said they can give.",
@@ -74,8 +74,11 @@
     "medical-clearance": {
       "rule": "No session after a warning sign (chest pain, fainting, a racing heart, breathlessness, dizziness) until a doctor has checked it.",
       "evidence": "expert consensus",
-      "sources": [],
-      "newest": 2025,
+      "sources": [
+        "10.1093/eurheartj/ehaa605",
+        "10.1249/MSS.0000000000000664"
+      ],
+      "newest": 2021,
       "query": "TITLE_ABS:(\"chest pain\" OR syncope OR palpitation* OR \"exercise-related symptoms\") AND TITLE_ABS:(athlete* OR \"sports cardiology\") AND TITLE_ABS:(evaluation OR \"return to play\" OR eligibility OR \"return to sport\")"
     },
     "lasting-tiredness": {
@@ -89,7 +92,7 @@
     },
     "injury-torque": {
       "rule": "No low-cadence, big-gear or torque work while a knee or another joint hurts; cadence 85 rpm or more.",
-      "evidence": "expert consensus",
+      "evidence": "practice",
       "sources": [],
       "newest": 2025,
       "query": "TITLE_ABS:(patellofemoral OR \"knee pain\" OR \"knee injur*\") AND TITLE_ABS:(cycling OR cyclist* OR pedalling OR pedaling OR cadence)"
