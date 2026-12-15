@@ -547,40 +547,105 @@ def test_the_note_gives_each_week_s_hours_in_the_reply_s_language():
     ]
 
 
+# --- A plan change the reply claims and does not carry (#103 Q33, #266) -------
+#
+# The reply's ``claims.planChanged`` says whether it claims a change; it
+# replaced a regex over the prose that in 45 days of production first drafts
+# never found what the field did not. The prose regex lives on as the scenario
+# judge (scripts/plan_claim_prose).
+
+_SAYS_PLAN_CHANGED = {"planChanged": True, "ftpChanged": False}
+_SAYS_PLAN_KEPT = {"planChanged": False, "ftpChanged": False}
+
+
 @pytest.mark.asyncio
 async def test_a_change_the_reply_claims_but_does_not_carry_costs_one_rewrite():
     chat, calls = _coach(
         {
             "response": "Das machen wir — Freitag halten wir komplett frei.",
             "planUpdates": [],
+            "claims": _SAYS_PLAN_CHANGED,
         },
-        {"response": "Freitag ist jetzt ein Ruhetag.", "planUpdates": [REST_FRIDAY]},
+        {
+            "response": "Freitag ist jetzt ein Ruhetag.",
+            "planUpdates": [REST_FRIDAY],
+            "claims": _SAYS_PLAN_CHANGED,
+        },
     )
 
     result = await _ask(chat, question="Bitte mach Freitag zum Ruhetag.")
 
     assert len(calls) == 2
-    assert (
-        '("Das machen wir — Freitag halten wir komplett frei.")'
-        in calls[1][-1]["content"]
-    )
+    request = calls[1][-1]["content"]
+    assert "your reply says the plan changed (claims.planChanged)" in request
+    assert "planChanged reports what the reply says" in request
     assert result["plan_updates"] == [REST_FRIDAY]
+    assert result["rewrite_reasons"] == ["claim"]
     assert result["notes"] == []
 
 
+@pytest.mark.parametrize(
+    ("claims", "found"),
+    [
+        (_SAYS_PLAN_CHANGED, True),
+        (_SAYS_PLAN_KEPT, False),
+        # Left out, or not a boolean: no claim (the schema requires it for Gemini).
+        ({}, False),
+        ({"planChanged": "yes"}, False),
+    ],
+)
+def test_the_plan_claim_is_the_replys_own_field(claims, found):
+    # Prose the regex would have read as a claim: only the field counts now.
+    result = {
+        "response": "Ich habe den Freitag auf einen Ruhetag geändert.",
+        "claims": ai_service._claims_of({"claims": claims}),
+    }
+
+    findings = ai_service._reply_findings(result, [], None)
+
+    assert findings.claim is found
+    assert bool(findings) is found
+    assert ("claim" in findings.reasons()) is found
+
+
+@pytest.mark.parametrize(
+    "carry",
+    [
+        {"planUpdates": [REST_FRIDAY]},
+        {"ride_label_update": {"activity_date": "2026-04-16", "label": "OK"}},
+        {"ride_note_update": {"activity_date": "2026-04-16", "note": "Windy."}},
+    ],
+)
+def test_a_claimed_change_the_reply_carries_is_no_finding(carry):
+    result = {
+        "response": "Freitag ist jetzt ein Ruhetag.",
+        "plan_updates": carry.get("planUpdates", []),
+        "ride_label_update": carry.get("ride_label_update"),
+        "ride_note_update": carry.get("ride_note_update"),
+        "claims": ai_service._claims_of({"claims": _SAYS_PLAN_CHANGED}),
+    }
+
+    findings = ai_service._reply_findings(result, [], None)
+
+    assert findings.claim is False
+    assert findings.carried is True
+
+
 @pytest.mark.asyncio
-async def test_a_change_announced_but_not_carried_costs_one_rewrite():
-    # Scenario run 1594, claims-match-changes.
-    announced = "Ich habe deinen Wunsch verstanden und mache dir den nächsten Freitag gerne zum Ruhetag."
+async def test_a_change_carried_and_claimed_as_none_is_not_written_again():
+    """ "Understated" is counted beside the check, not rewritten: the regex
+    never looked for it either (ai-trainer-ops#266)."""
     chat, calls = _coach(
-        {"response": announced, "planUpdates": []},
-        {"response": "Freitag ist jetzt ein Ruhetag.", "planUpdates": [REST_FRIDAY]},
+        {
+            "response": "Freitag ist jetzt ein Ruhetag.",
+            "planUpdates": [REST_FRIDAY],
+            "claims": _SAYS_PLAN_KEPT,
+        }
     )
 
-    result = await _ask(chat, question="Bitte mach nächsten Freitag zum Ruhetag.")
+    result = await _ask(chat, question="Bitte mach Freitag zum Ruhetag.")
 
-    assert len(calls) == 2
-    assert f'("{announced}")' in calls[1][-1]["content"]
+    assert len(calls) == 1
     assert result["plan_updates"] == [REST_FRIDAY]
 
 
@@ -589,6 +654,7 @@ async def test_a_claim_that_survives_the_rewrite_gets_a_note():
     reply = {
         "response": "Ich habe den Freitag auf einen Ruhetag geändert.",
         "planUpdates": [],
+        "claims": _SAYS_PLAN_CHANGED,
     }
     chat, _calls = _coach(reply, reply)
 
@@ -606,6 +672,7 @@ async def test_a_ride_label_update_carries_the_change_it_claims():
             "response": "I've marked today's ride as OK.",
             "planUpdates": [],
             "ride_label_update": {"activity_date": "2026-04-16", "label": "OK"},
+            "claims": _SAYS_PLAN_CHANGED,
         }
     )
 
@@ -620,8 +687,13 @@ async def test_a_claim_is_counted_as_a_reason_of_its_own():
         {
             "response": "Ich habe den Freitag auf einen Ruhetag geändert.",
             "planUpdates": [],
+            "claims": _SAYS_PLAN_CHANGED,
         },
-        {"response": "Freitag bleibt, wie er ist.", "planUpdates": []},
+        {
+            "response": "Freitag bleibt, wie er ist.",
+            "planUpdates": [],
+            "claims": _SAYS_PLAN_KEPT,
+        },
     )
     counter = ai_service.metrics.COACH_REWRITES.labels(
         surface="ask_trainer", reason="claim"
@@ -631,72 +703,6 @@ async def test_a_claim_is_counted_as_a_reason_of_its_own():
     await _ask(chat, question="Bitte mach Freitag zum Ruhetag.")
 
     assert counter._value.get() == before + 1
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "Ich habe den Freitag im Plan auf einen Ruhetag geändert.",
-        "Das machen wir — nächsten Freitag halten wir komplett frei.",
-        "Alles klar, das machen wir am Freitag.",
-        "I’ve moved your intervals to Thursday.",
-        "Saturday is now a complete rest day for you.",
-        "Ich habe den Freitag zum Ruhetag gemacht.",
-        "Done, Friday is free.",
-        "Erledigt: Freitag ist frei.",
-        # Announced for this reply, with the coach as subject. Run 1594 said the
-        # first and changed nothing.
-        "Ich habe deinen Wunsch verstanden und mache dir den nächsten Freitag gerne zum Ruhetag.",
-        "Nächsten Freitag halten wir komplett frei für die Erholung.",
-        "Den Freitag trage ich dir als Ruhetag ein.",
-        "I'll move your intervals to Thursday.",
-        "Ich habe es notiert und trage dir den Freitag als Ruhetag ein.",
-        "Wir verschieben die Intervalle auf Donnerstag.",
-        "I'm going to move your long ride to Sunday.",
-        "We'll swap Tuesday and Thursday.",
-        # A change reported as made stays a claim beside a "wenn".
-        "Ich habe den Freitag als Ruhetag eingetragen, wenn du magst auch den Samstag.",
-    ],
-)
-def test_a_change_reported_as_made_is_a_claim(text):
-    assert ai_service._claimed_change(text) == text
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "Soll ich den Freitag zum Ruhetag machen?",
-        "Ich habe den Plan für Freitag nicht geändert.",
-        "Ich habe gesehen, dass du die Einheit am Freitag verschoben hast.",
-        # The chat route sets a stated FTP itself (ai-trainer-ops#70).
-        "I've updated your FTP to 285 W, so tomorrow's intervals use it.",
-        "Ich habe meine Einschätzung deiner Erholung angepasst.",
-        "Das machen wir am besten so: zehn Minuten einrollen, dann die Intervalle.",
-        # A proposal is not matched: in the owner's chat export "lass uns" caught
-        # replies that changed nothing and promised nothing.
-        "Lass uns den Freitag zum Ruhetag machen.",
-        # An offer, advice to the athlete, and verbs that say something else.
-        "Wenn du magst, verschiebe ich die Intervalle auf Donnerstag.",
-        "Mache heute nur eine lockere Runde.",
-        "Ich mache mir Sorgen um deine Erholung heute.",
-        "Wir halten am Plan für Freitag fest.",
-        "I'll update you tomorrow after the ride.",
-        # A negated announcement reassures (raised in review).
-        "Ich ändere den Plan für Freitag nicht.",
-        "Wir ändern nichts am Plan für Freitag.",
-        "I won't move your intervals on Thursday.",
-        # Progress and notes, not a plan change (review of #913).
-        "Wir haben diese Woche gute Fortschritte gemacht.",
-        "Wir haben heute einen großen Schritt gemacht.",
-        "We've made good progress this week.",
-        "I've added that to my notes on your training.",
-        # Every form needs a day, the plan or a session in its own sentence.
-        "Done.",
-        "Erledigt.",
-    ],
-)
-def test_an_offer_a_negation_or_someone_elses_change_is_no_claim(text):
-    assert ai_service._claimed_change(text) is None
 
 
 # --- An FTP the reply says it set (ai-trainer-ops#129, #266) ------------------
@@ -1158,10 +1164,12 @@ async def test_a_claim_carried_only_by_rewording_is_written_again():
         {
             "response": "Ich habe den Plan jetzt direkt angepasst.",
             "planUpdates": [reworded],
+            "claims": _SAYS_PLAN_CHANGED,
         },
         {
             "response": "Der Plan steht schon so, wie wir es besprochen haben.",
             "planUpdates": [],
+            "claims": _SAYS_PLAN_KEPT,
         },
     )
 
@@ -1237,6 +1245,7 @@ async def test_a_walk_claimed_without_the_change_is_still_noted():
     reply = {
         "response": "I have updated your Friday session to a gentle walk.",
         "planUpdates": [reworded],
+        "claims": _SAYS_PLAN_CHANGED,
     }
     chat, calls = _coach(reply, reply)
 

@@ -170,12 +170,14 @@ async def test_the_reply_carries_its_summaries_and_claims_but_the_plan_does_not(
 
 @pytest.mark.asyncio
 async def test_a_first_draft_is_counted_by_both_checks():
-    """The reply claims a change, carries none, and says so in prose: both find it."""
+    """The reply claims a change and carries none: the field finds it. The
+    regexes over the prose are gone: their label reads "none" (#266)."""
     plan = [_day(_iso(1))]
     before = (
-        _count("plan_claim", "found", "found"),
+        _count("plan_claim", "none", "found"),
         _count("ftp_claim", "none", "clean"),
     )
+    regex_before = _count("plan_claim", "found", "found")
 
     async def replies(provider, system_prompt, messages, **kwargs):
         return json.dumps(
@@ -193,17 +195,18 @@ async def test_a_first_draft_is_counted_by_both_checks():
             provider="gemini",
         )
 
-    # The prose check asked for a rewrite; only the first draft is counted.
+    # The field asked for a rewrite; only the first draft is counted.
     assert chat.call_count == 2
-    assert _count("plan_claim", "found", "found") == before[0] + 1
+    assert _count("plan_claim", "none", "found") == before[0] + 1
+    assert _count("plan_claim", "found", "found") == regex_before
     assert _count("ftp_claim", "none", "clean") == before[1] + 1
 
 
 @pytest.mark.asyncio
 async def test_a_change_the_reply_claims_and_carries_is_no_finding():
     plan = [_day(_iso(1), "Threshold Intervals")]
-    clean_before = _count("plan_claim", "clean", "clean")
-    found_before = _count("plan_claim", "clean", "found")
+    clean_before = _count("plan_claim", "none", "clean")
+    found_before = _count("plan_claim", "none", "found")
 
     await _ask(
         {
@@ -220,15 +223,15 @@ async def test_a_change_the_reply_claims_and_carries_is_no_finding():
         plan,
     )
 
-    assert _count("plan_claim", "clean", "clean") == clean_before + 1
-    assert _count("plan_claim", "clean", "found") == found_before
+    assert _count("plan_claim", "none", "clean") == clean_before + 1
+    assert _count("plan_claim", "none", "found") == found_before
 
 
 @pytest.mark.asyncio
 async def test_a_change_carried_and_claimed_as_none_is_counted_as_understated():
-    """No regex looks for it, but it says how honest the claims are."""
+    """Nothing rewrites it, but it says how honest the claims are."""
     plan = [_day(_iso(1), "Threshold Intervals")]
-    before = _count("plan_claim", "clean", "understated")
+    before = _count("plan_claim", "none", "understated")
 
     await _ask(
         {
@@ -245,7 +248,7 @@ async def test_a_change_carried_and_claimed_as_none_is_counted_as_understated():
         plan,
     )
 
-    assert _count("plan_claim", "clean", "understated") == before + 1
+    assert _count("plan_claim", "none", "understated") == before + 1
 
 
 @pytest.mark.asyncio
@@ -274,7 +277,7 @@ async def test_every_changed_day_with_its_sentence_is_named_by_the_fields():
 @pytest.mark.asyncio
 async def test_a_reply_the_schema_did_not_hold_is_not_counted():
     """The OpenAI provider ignores the schema, so its replies have no fields."""
-    before = _count("plan_claim", "clean", "absent")
+    before = _count("plan_claim", "none", "absent")
 
     await _ask(
         {"response": "Gute Frage, morgen bleibt wie geplant."},
@@ -282,19 +285,19 @@ async def test_a_reply_the_schema_did_not_hold_is_not_counted():
         provider="openai",
     )
 
-    assert _count("plan_claim", "clean", "absent") == before
+    assert _count("plan_claim", "none", "absent") == before
 
 
 @pytest.mark.asyncio
 async def test_a_claim_left_out_is_counted_as_absent():
     before = (
-        _count("plan_claim", "clean", "absent"),
+        _count("plan_claim", "none", "absent"),
         _count("ftp_claim", "none", "absent"),
     )
 
     await _ask({"response": "Gute Frage, morgen bleibt wie geplant."}, [_day(_iso(1))])
 
-    assert _count("plan_claim", "clean", "absent") == before[0] + 1
+    assert _count("plan_claim", "none", "absent") == before[0] + 1
     assert _count("ftp_claim", "none", "absent") == before[1] + 1
 
 

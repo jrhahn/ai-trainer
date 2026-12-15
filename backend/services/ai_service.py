@@ -1648,151 +1648,16 @@ def _with_plan_change(audited_context: list, plan_updates) -> list:
     return [*audited_context, minutes, [m / 60 for m in minutes]]
 
 
-# A reply that says the plan changed while it carries no change: the chat of
-# 2026-06-24 ("Saturday is now a complete rest day", and nothing moved) and "Das
-# machen wir" in the scenarios (ai-trainer-ops#103 Q33). The forms that report
-# a change as made, and the ones that announce it for this reply with the coach
-# as subject (``_ANNOUNCED_CHANGE``). "Lass uns … tauschen" is a proposal and
-# stays out: in the owner's chat export it matched replies that changed
-# nothing and promised nothing.
-# "Made", "set" and a bare "gemacht" report progress as often as a change: "Wir
-# haben heute einen großen Schritt gemacht". In the owner's chat export no claim
-# needed them.
-_CHANGED_DE = (
-    r"(?:geändert|angepasst|verschoben|getauscht|gestrichen|eingetragen|umgestellt|"
-    r"ersetzt|gekürzt|verkürzt|reduziert|umgeplant|aktualisiert|freigehalten|"
-    r"herausgenommen|rausgenommen|gelöscht|hinzugefügt|eingeplant|umgewandelt|"
-    r"markiert|verlegt|korrigiert|berichtigt|behoben|richtiggestellt|"
-    r"(?:zu[mr]|zu\s+ein(?:em|er))\s+\w+\s+gemacht|frei\s*gemacht)"
-)
-_CHANGED_EN = (
-    r"(?:changed|moved|swapped|updated|adjusted|replaced|removed|added|turned|"
-    r"marked|scheduled|rescheduled|cleared|shortened|cut|converted|switched|"
-    r"dropped|reduced|trimmed|shifted|pushed|lowered|capped|corrected|fixed)"
-)
-# A participle followed by another auxiliary belongs to someone else's clause:
-# "dass du die Einheit verschoben hast".
-_OWN_PARTICIPLE = r"\b(?!\s+(?:hast|hat|habt|hattest|hatte|hatten|wurde|wurden|worden))"
-_CLAIMED_CHANGE = re.compile(
-    rf"\b(?:ich|wir)\s+(?:habe|haben|hab)\b(?P<gap>[^.!?\n]{{0,80}}?)\b{_CHANGED_DE}{_OWN_PARTICIPLE}"
-    rf"|\b(?:habe|haben|hab)\s+(?:ich|wir)\b(?P<gap2>[^.!?\n]{{0,80}}?)\b{_CHANGED_DE}{_OWN_PARTICIPLE}"
-    r"|\b(?:i|we)(?:['’]ve|\s+have)\s+(?:now\s+|just\s+|also\s+|already\s+|gone\s+ahead\s+and\s+)?"
-    rf"{_CHANGED_EN}\b"
-    r"|\b(?:ist|sind|steht|stehen)\s+(?:jetzt|nun|ab\s+sofort)\b[^.!?\n]{0,50}?"
-    r"\b(?:ruhetag|frei|eingetragen|verschoben|gestrichen|im\s+plan)\b"
-    r"|\b(?:is|are)\s+now\b[^.!?\n]{0,40}?"
-    r"\b(?:rest\s+day|off|in\s+(?:the|your)\s+plan|scheduled|moved|swapped|set)\b"
-    r"|(?:^|[,;:—–-]\s*)(?:das|so)\s+machen\s+wir\b(?!\s+am\s+besten)"
-    r"|^machen\s+wir\b|\bmachen\s+wir\s+(?:es\s+)?so\b|^erledigt\b|^done\b",
-    re.IGNORECASE,
-)
-# A change the coach announces for this reply, with itself as the subject: "Ich
-# trage dir Freitag als Ruhetag ein", "… und mache dir den nächsten Freitag zum
-# Ruhetag" (scenario run 1594, with no change), "I'll move your intervals".
-# Without the subject "Mache heute …" is advice to the athlete. Verbs that also
-# say something else ("Ich stelle fest", "Ich mache mir Sorgen") count only with
-# a change after them. In the owner's chat export this matched 1 of 270 replies
-# without a plan change, and that one announced a ride-log entry.
-# Each verb with the particle it needs to be a change, if any: "Ich mache mir
-# Sorgen" and "Wir halten am Plan fest" are none.
-_TO_REST = r"zu[mr]|zu\s+ein(?:em|er)|frei"
-_ANNOUNCE_SINGULAR = (
-    ("mache", _TO_REST),
-    ("trage", "ein"),
-    ("verschiebe", ""),
-    ("streiche", ""),
-    ("tausche", ""),
-    ("ersetze", ""),
-    ("kürze", ""),
-    ("ändere", ""),
-    ("wandle", "um"),
-    ("halte", "frei"),
-)
-_ANNOUNCE_PLURAL = (
-    ("machen", _TO_REST),
-    ("tragen", "ein"),
-    ("verschieben", ""),
-    ("streichen", ""),
-    ("tauschen", ""),
-    ("ersetzen", ""),
-    ("kürzen", ""),
-    ("ändern", ""),
-    ("halten", "frei"),
-)
-
-
-def _announcements(verbs, subject: str, coordinated: bool = False) -> list[str]:
-    """ "ich trage … ein", "trage ich … ein", and "ich …, und trage … ein"."""
-    forms = []
-    for verb, particle in verbs:
-        tail = rf"[^.!?\n]{{0,40}}?\b(?:{particle})\b" if particle else ""
-        forms += [rf"\b{subject}\s+{verb}\b{tail}", rf"\b{verb}\s+{subject}\b{tail}"]
-        if coordinated:
-            forms.append(rf"\b{subject}\b[^.!?\n]{{0,60}}?\bund\s+{verb}\b{tail}")
-    return forms
-
-
-_ANNOUNCED_CHANGE = re.compile(
-    "|".join(
-        [
-            *_announcements(_ANNOUNCE_SINGULAR, "ich", coordinated=True),
-            *_announcements(_ANNOUNCE_PLURAL, "wir"),
-            r"\b(?:i['’]ll|i\s+will|we['’]ll|we\s+will|i['’]m\s+going\s+to|i\s+am\s+going\s+to)\s+"
-            r"(?:now\s+|just\s+|also\s+)?(?:make|move|swap|switch|shift|replace|cut|shorten|drop|"
-            r"turn|mark|change|update|adjust|clear|reschedule|convert|push|lower)\b"
-            r"(?!\s+(?:sure|you)\b)",
-        ]
-    ),
-    re.IGNORECASE,
-)
-# An offer, a condition or a negation is no announcement: "Wenn du magst,
+# An offer, a condition or a negation states nothing: "Wenn du magst,
 # verschiebe ich …", "I can move …", "Ich ändere den Plan für Freitag nicht".
-# Only announcements are read this way; a change reported as made stays a claim
-# beside a "wenn".
+# The FTP and span checks skip such sentences; the scenario judge of a claimed
+# plan change reads its announcements the same way (scripts/plan_claim_prose).
 _OFFER = re.compile(
     r"\b(?:wenn|falls|if|would|could|can|kann|kannst|könnte|könnten|würde|würden|möchtest|"
     r"willst|want|shall|should|soll|sollen|sollten|vielleicht|maybe|perhaps"
     r"|nicht|nichts|kein\w*|nie|not|no|never|nothing|won['’]t)\b",
     re.IGNORECASE,
 )
-# Between the auxiliary and the participle: a negation ("Ich habe nichts
-# geändert") or the start of a clause of its own ("Ich habe gesehen, dass …").
-_GAP_BREAK = re.compile(
-    r"\b(?:nicht|nichts|kein\w*|nie|dass|ob|weil|wenn|falls)\b", re.IGNORECASE
-)
-# The sentence has to name a day, the plan or a session. "I've updated my
-# picture of your recovery" and "We've made good progress this week" change
-# nothing the athlete would look for, so the week and "training" do not count.
-_PLAN_WORDS = re.compile(
-    r"\b(?:heute|morgen|übermorgen|montag|dienstag|mittwoch|donnerstag|freitag|"
-    r"samstag|sonntag|today|tomorrow|monday|tuesday|wednesday|thursday|friday|"
-    r"saturday|sunday|\w*plan|plan\w*|ruhetag\w*|einheit\w*|ausfahrt\w*|"
-    r"intervall\w*|session\w*|rest\s+day|day\s+off|rides?|workout\w*|interval\w*)\b",
-    re.IGNORECASE,
-)
-
-
-def _claimed_change(text: str) -> str | None:
-    """The first sentence of ``text`` that says the plan was or is being changed,
-    or ``None``.
-
-    A question is an offer, and a negated change ("Ich habe nichts geändert")
-    is none. A sentence naming the FTP is skipped: the chat route sets a stated
-    FTP before the coach answers (ai-trainer-ops#70), so "I've updated your FTP"
-    can be true without any plan change.
-    """
-    for sentence in re.split(r"(?<=[.!?])\s+|\n+", text or ""):
-        sentence = sentence.strip(" \t*-•\"'„“»«")
-        if not sentence or sentence.endswith("?") or "ftp" in sentence.casefold():
-            continue
-        if not _PLAN_WORDS.search(sentence):
-            continue
-        for match in _CLAIMED_CHANGE.finditer(sentence):
-            if not _GAP_BREAK.search(match.group("gap") or match.group("gap2") or ""):
-                return sentence[:160]
-        if _ANNOUNCED_CHANGE.search(sentence) and not _OFFER.search(sentence):
-            return sentence[:160]
-    return None
 
 
 def _profile_watts(current_ftp: object) -> int | None:
@@ -1852,8 +1717,9 @@ class _Findings:
     departures: list[PriorDeparture]
     # Race and state priors broken in the coming week, on days the reply leaves alone.
     standing: list[PriorDeparture]
-    # The sentence that says the plan changed, in a reply that carries no change.
-    claim: str | None
+    # The reply's own claim that the plan changed (``claims.planChanged``), in
+    # a reply that carries no change the athlete sees (ai-trainer-ops#266).
+    claim: bool = False
     # The reply's own claim that the FTP was set (``claims.ftpChanged``):
     # nothing in a chat turn sets it (ai-trainer-ops#129, #266).
     ftp_claim: bool = False
@@ -2445,12 +2311,17 @@ def _reply_findings(
         else ()
     )
     durations = tuple(_duration_mismatches(result["response"], ridden, today))
-    claim = None if carried else _claimed_change(result["response"])
+    # The field replaced a regex over the prose, which in 45 days of first
+    # drafts never found what the field did not (ai-trainer-ops#266). A change
+    # carried and claimed as none ("understated") is counted, not rewritten:
+    # the regex never looked for it either.
+    claims = result.get("claims") or {}
+    claim = not carried and claims.get("plan_changed") is True
     # Nothing in a chat turn sets the FTP: it changes when the athlete confirms
     # the offer under the reply, or in Settings. The field replaced a regex over
     # the prose, which in 45 days of first drafts never found what the field
     # did not (ai-trainer-ops#266).
-    ftp_claim = (result.get("claims") or {}).get("ftp_changed") is True
+    ftp_claim = claims.get("ftp_changed") is True
     ftp_stated = _stated_other_ftp(result["response"], current_ftp, question)
     # Named in the prompt since #78, and the model still answered German in
     # English (ai-trainer-ops#149).
@@ -2514,9 +2385,8 @@ def _count_prose_checks(result: dict, findings: _Findings) -> None:
         plan_fields = "understated"
     else:
         plan_fields = "clean"
-    metrics.record_prose_check(
-        check="plan_claim", prose=findings.claim is not None, fields=plan_fields
-    )
+    # No regex any more: the field is the check (ai-trainer-ops#266).
+    metrics.record_prose_check(check="plan_claim", prose=None, fields=plan_fields)
     ftp_changed = claims.get("ftp_changed")
     metrics.record_prose_check(
         check="ftp_claim",
@@ -2573,12 +2443,13 @@ def _rewrite_request(findings: _Findings) -> str:
         parts.append(_standing_request(findings.standing))
     if findings.claim:
         parts.append(
-            f'your reply says the plan changed ("{findings.claim}"), but it carries no '
-            "change to what the athlete rides (an update that only rewords a day is "
-            "none), no ride label and no ride note, so nothing changes for the athlete. "
-            "If you meant to make that change, carry it: planUpdates for the plan, "
-            "ride_label_update or ride_note_update for a ride. If not, write the reply "
-            "so it does not say anything changed."
+            "your reply says the plan changed (claims.planChanged), but it carries "
+            "no change to what the athlete rides (an update that only rewords a day "
+            "is none), no ride label and no ride note, so nothing changes for the "
+            "athlete. If you meant to make that change, carry it: planUpdates for the "
+            "plan, ride_label_update or ride_note_update for a ride. If not, write the "
+            "reply so it does not say anything changed; planChanged reports what the "
+            "reply says."
         )
     if findings.ftp_claim:
         parts.append(

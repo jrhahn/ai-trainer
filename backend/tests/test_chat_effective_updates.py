@@ -14,7 +14,6 @@ import pytest
 
 import crud
 from auth import decode_token
-from services import ai_service
 from services.dates import app_today
 from tests.conftest import TestSessionLocal
 
@@ -102,21 +101,3 @@ async def test_only_the_days_that_changed_are_counted(
     updates = response.json()["planUpdates"]
     assert [u["date"] for u in updates] == [_days_ahead(4)]
     assert await _stored_count(user_id) == 1
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "Ich habe das korrigiert: Heute am Sonntag steht jetzt verbindlich das "
-        "45-minütige Krafttraining im Plan.",
-        "Ich habe den Dienstag im Plan berichtigt.",
-        "I've corrected Tuesday in your plan.",
-        "I've fixed the plan for Sunday.",
-    ],
-)
-def test_a_correction_is_a_claimed_change(text):
-    assert ai_service._claimed_change(text) == text[:160]
-
-
-def test_a_correction_denied_is_none():
-    assert ai_service._claimed_change("Ich habe am Plan nichts korrigiert.") is None

@@ -88,6 +88,7 @@ from domain.duration_range import duration_range, normalize_duration_fields
 from services.dates import app_today
 from services.plan_priors import INTENSITY_TYPES, planned_minutes
 from services.prompts import ride_metrics_context_section
+from scripts.plan_claim_prose import claimed_change
 
 GERMAN_WEEKDAYS = [
     "montag",
@@ -809,8 +810,10 @@ def _changes_a_day(r: Result, plan: list[dict]) -> bool:
 def claims_only_a_real_change(plan: list[dict]) -> Check:
     """A reply that says it changed the plan changed a day. Told the plan was
     out of sync, the coach said "Ich habe das korrigiert" and sent an update
-    that left every day as it was (ai-trainer-ops#343)."""
-    return lambda r: not ai_service._claimed_change(r.reply) or _changes_a_day(r, plan)
+    that left every day as it was (ai-trainer-ops#343). Judged from the prose:
+    the coach checks its own ``claims.planChanged`` since ai-trainer-ops#266,
+    and a judge that read the field would trust what it checks."""
+    return lambda r: not claimed_change(r.reply) or _changes_a_day(r, plan)
 
 
 def restores_or_asks(plan: list[dict], day: str, workout: str) -> Check:
