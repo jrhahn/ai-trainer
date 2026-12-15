@@ -89,7 +89,7 @@ def test_a_done_past_unreadable_or_timeless_day_is_skipped(update):
 
 def test_the_rewrite_request_names_both_durations():
     request = ai_service._rewrite_request(
-        ai_service._Findings([], [], [], None, durations=((THURSDAY, 120, 105),))
+        ai_service._Findings([], [], [], False, durations=((THURSDAY, 120, 105),))
     )
 
     assert (

@@ -176,7 +176,7 @@ def test_the_rewrite_request_names_the_span_and_the_days_left():
             [],
             [],
             [],
-            None,
+            False,
             span_claim="Ruh dich die nächsten Tage aus.",
             left_in_span=(TODAY + timedelta(days=2),),
         )
@@ -187,7 +187,7 @@ def test_the_rewrite_request_names_the_span_and_the_days_left():
 
 def test_the_findings_name_their_reasons():
     findings = ai_service._Findings(
-        [], [], [], None, span_claim="x", left_in_span=(TODAY,)
+        [], [], [], False, span_claim="x", left_in_span=(TODAY,)
     )
     assert findings
     assert findings.reason() == "span+left_in_span"

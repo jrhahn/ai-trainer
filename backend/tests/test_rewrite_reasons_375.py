@@ -125,7 +125,7 @@ async def _store(db, user, result: dict):
 
 def test_the_reasons_are_the_checks_that_failed_in_a_fixed_order():
     findings = ai_service._Findings(
-        ["98765"], [], [], None, span_claim="x", left_in_span=(date(2026, 12, 4),)
+        ["98765"], [], [], False, span_claim="x", left_in_span=(date(2026, 12, 4),)
     )
     assert findings.reasons() == ["numbers", "span", "left_in_span"]
     # The counter's label is the same list, joined.
