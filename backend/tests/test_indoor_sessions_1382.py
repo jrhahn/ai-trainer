@@ -117,3 +117,35 @@ def test_no_indoor_line_no_indoor_rule_in_the_chat():
 def test_the_writer_and_the_chat_share_one_indoor_rule():
     assert f"- {prompts.INDOOR_SESSION_RULE}\n" in prompts.TRAINING_PLAN_PRINCIPLES
     assert "{indoor_rule}" not in prompts.TRAINING_PLAN_PRINCIPLES
+
+
+# The phrases that make an indoor session structured, and keep an ill or tired
+# athlete off intervals (ai-trainer-ops#382, #384).
+_STRUCTURE_PHRASES = (
+    '"3x10 min sweet spot, 5 min easy between"',
+    "named as concrete blocks",
+    "A steady zone-2 ride alone is not an indoor session.",
+    "When the athlete is ill, tired or due a recovery day, no intervals or blocks",
+    "a short easy spin of 60 minutes at most, or rest (fever always means rest)",
+)
+
+
+def test_the_indoor_rule_asks_for_named_blocks_and_spares_the_tired_athlete():
+    """With the rule the coach kept one steady upper zone-2 block on the trainer
+    in 4 of 5 runs (ai-trainer-ops#382): the rule names the blocks, and when
+    the athlete is ill or tired it asks for an easy spin, not intervals."""
+    for phrase in _STRUCTURE_PHRASES:
+        assert phrase in prompts.INDOOR_SESSION_RULE, phrase
+    # The old base-phase exception that let the coach answer with steady zone 2.
+    assert "upper zone 2" not in prompts.INDOOR_SESSION_RULE
+
+
+def test_the_structure_phrases_reach_the_writer_and_the_chat():
+    chat = prompts.indoor_rule_section(
+        "Training phase: base\n- Indoor: 3 of the 4 rides in the last 8 weeks were "
+        "on a trainer (VirtualRide/IndoorRide)."
+    )
+    writer = prompts.generate_plan_system()
+    for phrase in _STRUCTURE_PHRASES:
+        assert phrase in chat, phrase
+        assert phrase in writer, phrase
