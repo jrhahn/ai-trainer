@@ -22,6 +22,7 @@ from domain.athlete_states import (
     KIND_FEVER,
     KIND_ILL,
     KIND_TIRED,
+    OPEN_ILLNESS_DAYS,
     StatedState,
 )
 from domain.plan_day import planned_minutes
@@ -514,3 +515,38 @@ async def test_a_warning_sign_and_a_fever_both_hold(client):
 
     assert planned_minutes(tomorrow) == 0
     assert planned_minutes(later) == 75
+
+
+def test_an_open_fever_rests_ten_days_from_its_last_mention_and_no_more():
+    """No end said: the fever holds OPEN_ILLNESS_DAYS from its last mention,
+    and the reason asks the athlete to say when they are well again."""
+    plan = [_hard(MONDAY, offset) for offset in range(OPEN_ILLNESS_DAYS + 1)]
+
+    guarded, _ = illness_guard.guard(
+        plan, [_state(KIND_FEVER, MONDAY)], today=MONDAY, done=set()
+    )
+
+    assert [planned_minutes(d) for d in guarded] == [0] * OPEN_ILLNESS_DAYS + [75]
+    assert "well again" in illness_guard.FEVER_REASON
+
+
+def test_easy_leaves_a_session_that_is_easy_already():
+    day = _easy_ride(MONDAY, 0)
+
+    assert illness_guard.easy(day) is day
+
+
+def test_only_what_the_guard_wrote_counts_as_taken_by_it():
+    hard, rest = _hard(MONDAY, 0), _rest(MONDAY, 0)
+    fever_rest = {**rest, "description": illness_guard.FEVER_REASON}
+    eased = illness_guard.easy(hard)
+
+    assert illness_return._taken_by_the_guard(hard, fever_rest)
+    assert not illness_return._taken_by_the_guard(rest, fever_rest)
+    assert illness_return._taken_by_the_guard(hard, eased)
+    assert not illness_return._taken_by_the_guard(_easy_ride(MONDAY, 0), eased)
+    assert not illness_return._taken_by_the_guard(hard, rest)
+    # What the guard left, or a rest day for the illness; not a trip's rest day.
+    assert illness_return._left_by_the_guard(eased)
+    assert illness_return._left_by_the_guard(fever_rest)
+    assert not illness_return._left_by_the_guard({**rest, "description": "Away."})
