@@ -25,6 +25,8 @@ describe('sourceLabel', () => {
     expect(sourceLabel('illness_return')).toBe('Sessions back after the illness')
     expect(sourceLabel('clearance_hold')).toBe('Paused until a doctor has checked it')
     expect(sourceLabel('clearance_return')).toBe("Sessions back after the doctor's all-clear")
+    // An illness guards the plan at once (ai-trainer-ops#384).
+    expect(sourceLabel('illness_hold')).toBe('Eased or paused while you are ill')
     // The coach's one look after an intervals.icu connect (ai-trainer-ops#306).
     expect(sourceLabel('history_review')).toBe('Look at your imported rides')
     // The rebuild that replaced it (ai-trainer-ops#306, the owner's (c)).

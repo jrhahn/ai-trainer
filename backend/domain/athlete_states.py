@@ -5,7 +5,9 @@ a plan against it. These states are captured from the message the same way
 availability constraints are, and they expire on their own. They are priors,
 not a guard (#39 Q1): ``plan_priors`` reports a plan that puts hard work into
 an illness or its return, and the coach either brings the plan back or says why
-not. Nothing is reverted.
+not. Two exceptions hold by code: a warning sign (``clearance_hold``), and an
+illness while it lasts (``illness_guard``, ai-trainer-ops#384): a fever rests
+every session, an illness without one takes the intensity out.
 
 Only the kind and the dates are stored, never the athlete's sentence: an illness
 is health data (Art. 9 GDPR), and the planner needs no more than the dates.

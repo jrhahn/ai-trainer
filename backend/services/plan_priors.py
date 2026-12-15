@@ -31,6 +31,10 @@ The priors and their evidence:
   intensity while ill and for ``athlete_states.RETURN_EASY_DAYS`` days after.
   With fever or symptoms below the neck (``athlete_states.KIND_FEVER``): no
   session at all while ill, and easy for at least as many days as it lasted.
+  Two halves of it are guards as well (``illness_guard``, the owner's decision
+  of 2026-12-15 on ai-trainer-ops#384): a fever rests every session, and an
+  illness without one takes the intensity out, in every write but the
+  athlete's own. The easy days after stay a prior.
 * **A day with less to give** (athlete-stated). After a party, on a long work
   day: no intensity that day.
 * **Lasting tiredness** (expert consensus). The consensus on overreaching

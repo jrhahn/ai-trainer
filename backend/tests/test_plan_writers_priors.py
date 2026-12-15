@@ -19,6 +19,7 @@ import models
 from domain.passwords import hash_password
 from services import (
     ai_service,
+    illness_guard,
     plan_constraints,
     plan_maintenance,
     plan_pipeline,
@@ -467,24 +468,33 @@ async def test_a_new_plan_over_the_stated_hours_is_written_again_with_the_sum():
     ]
 
 
-async def _ill_from_today(user_id: str) -> None:
+async def _ill_from_today(
+    user_id: str, kind: str = athlete_states.KIND_ILL, ends_on: date | None = None
+) -> None:
     async with TestSessionLocal() as db:
         await crud.record_state(
             db,
             user_id,
-            athlete_states.StatedState(athlete_states.KIND_ILL, date.today(), None),
+            athlete_states.StatedState(kind, date.today(), ends_on),
             date.today(),
         )
         await db.commit()
 
 
 @pytest.mark.asyncio
-async def test_intensity_in_a_stated_illness_carries_a_note():
-    first = date.today() + timedelta(days=2)
+async def test_intensity_in_a_stated_state_carries_a_note():
+    """Lasting tiredness: intensity in an illness is guarded by code since
+    ai-trainer-ops#384 (``illness_guard``), so the note is shown on a state
+    that is still a prior only."""
+    first = date.today() + timedelta(days=1)
     user_id = await _user_with(
-        [_day(first, "endurance"), _day(first + timedelta(days=1), "endurance")]
+        [_day(first, "endurance"), _day(first + timedelta(days=3), "endurance")]
     )
-    await _ill_from_today(user_id)
+    await _ill_from_today(
+        user_id,
+        athlete_states.KIND_TIRED,
+        date.today() + timedelta(days=athlete_states.TIRED_EASY_DAYS - 1),
+    )
 
     async with TestSessionLocal() as db:
         user = await crud.get_user_by_id(db, user_id)
@@ -499,8 +509,8 @@ async def test_intensity_in_a_stated_illness_carries_a_note():
         await db.commit()
 
     by_date = {d["date"]: d for d in written.plan}
-    assert by_date[first.isoformat()]["priorNotes"] == [plan_priors.PRIOR_ILLNESS]
-    assert "priorNotes" not in by_date[(first + timedelta(days=1)).isoformat()]
+    assert by_date[first.isoformat()]["priorNotes"] == [plan_priors.PRIOR_TIREDNESS]
+    assert "priorNotes" not in by_date[(first + timedelta(days=3)).isoformat()]
 
 
 @pytest.mark.asyncio
@@ -551,9 +561,12 @@ async def test_the_nightly_job_is_told_when_it_reschedules_into_an_illness(monke
 
     assert plan_priors.PRIOR_ILLNESS in seen["held"]
     stored = {d["date"]: d for d in (await _plan_of(user_id))}
-    assert stored[(today + timedelta(days=2)).isoformat()]["priorNotes"] == [
-        plan_priors.PRIOR_ILLNESS
-    ]
+    # Since ai-trainer-ops#384 the illness guard takes the intensity out of the
+    # moved session, so it reaches the athlete easy, with no note to explain.
+    moved = stored[(today + timedelta(days=2)).isoformat()]
+    assert moved["workoutType"] == "recovery"
+    assert moved["description"] == illness_guard.EASY_DESCRIPTION
+    assert "priorNotes" not in moved
 
 
 async def _plan_of(user_id: str) -> list[dict]:
