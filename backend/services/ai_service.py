@@ -1795,17 +1795,6 @@ def _claimed_change(text: str) -> str | None:
     return None
 
 
-# The coach saying it set the athlete's FTP (ai-trainer-ops#129). The chat route
-# sets a stated FTP before the reply (#70), so a sentence naming the profile's
-# FTP is true; one naming another figure claims a change nobody made, as when
-# "I think my FTP is 300 W" is no statement to store.
-_FTP_SET = re.compile(
-    r"\b(?:updated?|set|changed?|adjusted|saved|entered|stored|recorded|aktualisiert|"
-    r"gesetzt|geändert|angepasst|eingetragen|gespeichert|übernommen|hinterlegt)\b",
-    re.IGNORECASE,
-)
-
-
 def _profile_watts(current_ftp: object) -> int | None:
     try:
         return round(float(current_ftp)) if current_ftp else None
@@ -1825,19 +1814,6 @@ def _ftp_sentences(text: str):
         yield sentence
 
 
-def _claimed_ftp_change(text: str, current_ftp: object) -> str | None:
-    """The first sentence of ``text`` that says the FTP was set to a figure the
-    profile does not hold, or ``None``."""
-    current = _profile_watts(current_ftp)
-    for sentence in _ftp_sentences(text):
-        if not _FTP_SET.search(sentence):
-            continue
-        watts = ftp_figures(sentence)
-        if watts and current not in watts:
-            return sentence[:160]
-    return None
-
-
 def _stated_other_ftp(text: str, current_ftp: object, question: str = "") -> str | None:
     """The first sentence of ``text`` that gives the athlete's FTP as a figure
     the profile does not hold, or ``None`` (ai-trainer-ops#147).
@@ -1845,18 +1821,21 @@ def _stated_other_ftp(text: str, current_ftp: object, question: str = "") -> str
     Every target the app computes comes from the profile's FTP, so "your FTP of
     320 W" beside targets worked out from 300 W tells the athlete two different
     things. The coach review found an FTP of 320 W in six actions in three
-    weeks, a figure the plan text had carried for months. A sentence that says
-    the FTP was set is :func:`_claimed_ftp_change`'s, and a figure the athlete
+    weeks, a figure the plan text had carried for months. A figure the athlete
     gave in ``question`` is theirs to talk about.
+
+    A sentence that says the FTP was set to another figure is found here too:
+    the regex that looked for such claims is gone (ai-trainer-ops#266), and
+    the reply's ``claims.ftpChanged`` field says whether it claims a change.
     """
     current = _profile_watts(current_ftp)
     if current is None:
         return None
     given = {int(n) for n in re.findall(r"\d{2,4}", question or "")}
     for sentence in _ftp_sentences(text):
-        # A set-claim is #129's; a past, a target or a hypothetical FTP is meant
-        # as written (reviews of #968).
-        if _FTP_SET.search(sentence) or NOT_CURRENT_FTP.search(sentence):
+        # A past, a target or a hypothetical FTP is meant as written (reviews
+        # of #968).
+        if NOT_CURRENT_FTP.search(sentence):
             continue
         watts = ftp_figures(sentence)
         if watts - given and current not in watts:
@@ -1875,8 +1854,9 @@ class _Findings:
     standing: list[PriorDeparture]
     # The sentence that says the plan changed, in a reply that carries no change.
     claim: str | None
-    # The sentence that says the FTP was set to a figure the profile does not hold.
-    ftp_claim: str | None = None
+    # The reply's own claim that the FTP was set (``claims.ftpChanged``):
+    # nothing in a chat turn sets it (ai-trainer-ops#129, #266).
+    ftp_claim: bool = False
     # The sentence that gives the athlete's FTP as another figure (#147), and the
     # profile's, which every target is computed from.
     ftp_stated: str | None = None
@@ -2466,7 +2446,11 @@ def _reply_findings(
     )
     durations = tuple(_duration_mismatches(result["response"], ridden, today))
     claim = None if carried else _claimed_change(result["response"])
-    ftp_claim = _claimed_ftp_change(result["response"], current_ftp)
+    # Nothing in a chat turn sets the FTP: it changes when the athlete confirms
+    # the offer under the reply, or in Settings. The field replaced a regex over
+    # the prose, which in 45 days of first drafts never found what the field
+    # did not (ai-trainer-ops#266).
+    ftp_claim = (result.get("claims") or {}).get("ftp_changed") is True
     ftp_stated = _stated_other_ftp(result["response"], current_ftp, question)
     # Named in the prompt since #78, and the model still answered German in
     # English (ai-trainer-ops#149).
@@ -2536,9 +2520,8 @@ def _count_prose_checks(result: dict, findings: _Findings) -> None:
     ftp_changed = claims.get("ftp_changed")
     metrics.record_prose_check(
         check="ftp_claim",
-        prose=findings.ftp_claim is not None,
-        # Nothing in a chat turn sets the FTP: it changes when the athlete
-        # confirms the offer under the reply, or in Settings.
+        # No regex any more: the field is the check (ai-trainer-ops#266).
+        prose=None,
         fields="absent"
         if ftp_changed is None
         else ("found" if ftp_changed else "clean"),
@@ -2599,10 +2582,11 @@ def _rewrite_request(findings: _Findings) -> str:
         )
     if findings.ftp_claim:
         parts.append(
-            f'your reply says the FTP was set ("{findings.ftp_claim}"), but nothing in '
-            "this turn changed the athlete's FTP. Do not say it changed. An FTP the "
-            "athlete states in the chat is offered below your reply and changes only "
-            "when they confirm it; they can also set it in Settings."
+            "your reply says the athlete's FTP was set or changed (claims.ftpChanged), "
+            "but nothing in this turn changed the athlete's FTP. Write the reply so "
+            "it does not say the FTP changed; ftpChanged reports what the reply says. "
+            "An FTP the athlete states in the chat is offered below your reply and "
+            "changes only when they confirm it; they can also set it in Settings."
         )
     if findings.ftp_stated:
         parts.append(

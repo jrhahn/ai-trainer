@@ -183,7 +183,7 @@ def record_output_audit(*, surface: str, counts: dict[str, int]) -> None:
             OUTPUT_AUDIT_FINDINGS.labels(surface=surface, check=check).inc(count)
 
 
-def record_prose_check(*, check: str, prose: bool, fields: str) -> None:
+def record_prose_check(*, check: str, prose: bool | None, fields: str) -> None:
     """Count one first draft by what the regex and the fields each found
     (ai-trainer-ops#266).
 
@@ -194,9 +194,15 @@ def record_prose_check(*, check: str, prose: bool, fields: str) -> None:
     the field out, and for the plan claim ``understated``, a change carried and
     claimed as none. A regex whose ``found`` rows the fields also find, and that
     finds nothing the fields miss, can go.
+
+    A check whose regex is gone passes ``prose=None`` and is counted as
+    ``prose="none"``: the fields are then the check itself, and their counts go
+    on (the FTP claim since ai-trainer-ops#266).
     """
     COACH_PROSE_CHECKS.labels(
-        check=check, prose="found" if prose else "clean", fields=fields
+        check=check,
+        prose="none" if prose is None else ("found" if prose else "clean"),
+        fields=fields,
     ).inc()
 
 

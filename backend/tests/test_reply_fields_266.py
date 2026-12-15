@@ -174,7 +174,7 @@ async def test_a_first_draft_is_counted_by_both_checks():
     plan = [_day(_iso(1))]
     before = (
         _count("plan_claim", "found", "found"),
-        _count("ftp_claim", "clean", "clean"),
+        _count("ftp_claim", "none", "clean"),
     )
 
     async def replies(provider, system_prompt, messages, **kwargs):
@@ -196,7 +196,7 @@ async def test_a_first_draft_is_counted_by_both_checks():
     # The prose check asked for a rewrite; only the first draft is counted.
     assert chat.call_count == 2
     assert _count("plan_claim", "found", "found") == before[0] + 1
-    assert _count("ftp_claim", "clean", "clean") == before[1] + 1
+    assert _count("ftp_claim", "none", "clean") == before[1] + 1
 
 
 @pytest.mark.asyncio
@@ -289,19 +289,21 @@ async def test_a_reply_the_schema_did_not_hold_is_not_counted():
 async def test_a_claim_left_out_is_counted_as_absent():
     before = (
         _count("plan_claim", "clean", "absent"),
-        _count("ftp_claim", "clean", "absent"),
+        _count("ftp_claim", "none", "absent"),
     )
 
     await _ask({"response": "Gute Frage, morgen bleibt wie geplant."}, [_day(_iso(1))])
 
     assert _count("plan_claim", "clean", "absent") == before[0] + 1
-    assert _count("ftp_claim", "clean", "absent") == before[1] + 1
+    assert _count("ftp_claim", "none", "absent") == before[1] + 1
 
 
 @pytest.mark.asyncio
-async def test_an_ftp_claimed_as_set_is_found_by_both_checks():
-    """Nothing in a chat turn sets the FTP, so a reply that says it did is wrong."""
-    before = _count("ftp_claim", "found", "found")
+async def test_an_ftp_claimed_as_set_is_found_by_the_field_alone():
+    """Nothing in a chat turn sets the FTP, so a reply that says it did is wrong.
+    The regex over the prose is gone: its label reads "none" (#266)."""
+    before = _count("ftp_claim", "none", "found")
+    regex_before = _count("ftp_claim", "found", "found")
 
     await _ask(
         {
@@ -311,7 +313,8 @@ async def test_an_ftp_claimed_as_set_is_found_by_both_checks():
         [_day(_iso(1))],
     )
 
-    assert _count("ftp_claim", "found", "found") == before + 1
+    assert _count("ftp_claim", "none", "found") == before + 1
+    assert _count("ftp_claim", "found", "found") == regex_before
 
 
 @pytest.mark.asyncio
