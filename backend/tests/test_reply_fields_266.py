@@ -340,6 +340,143 @@ async def test_a_changed_day_without_its_sentence_is_counted_by_the_fields():
     assert _count("day_named", "clean", "clean") == clean_before
 
 
+# --- a change over several days: the span check beside affectedUntil -----------
+
+
+def _week() -> list[dict]:
+    return [_day(_iso(n), "Threshold Intervals") for n in range(0, 4)]
+
+
+def _rest_today() -> dict:
+    return {
+        **_day(_iso(0), "Ruhetag"),
+        "workoutType": "rest",
+        "durationMinutes": 0,
+        "summary": "Heute Ruhetag.",
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_span_announced_and_left_in_the_plan_is_found_by_both_checks():
+    """ "Den Rest der Woche" over a one-day change, with an affectedUntil that
+    leaves the sessions after it as they were."""
+    before = _count("span_claim", "found", "found")
+
+    await _ask(
+        {
+            "response": "Heute Ruhetag, und den Rest der Woche lassen wir ruhig.",
+            "claims": {"planChanged": True, "ftpChanged": False},
+            "affectedUntil": _iso(3),
+            "planUpdates": [_rest_today()],
+        },
+        _week(),
+    )
+
+    assert _count("span_claim", "found", "found") == before + 1
+
+
+@pytest.mark.asyncio
+async def test_a_span_the_reply_never_dates_is_found_by_the_prose_alone():
+    before = (
+        _count("span_claim", "found", "clean"),
+        _count("span_claim", "found", "found"),
+    )
+
+    await _ask(
+        {
+            "response": "Heute Ruhetag, und den Rest der Woche lassen wir ruhig.",
+            "claims": {"planChanged": True, "ftpChanged": False},
+            "affectedUntil": "",
+            "planUpdates": [_rest_today()],
+        },
+        _week(),
+    )
+
+    assert _count("span_claim", "found", "clean") == before[0] + 1
+    assert _count("span_claim", "found", "found") == before[1]
+
+
+@pytest.mark.asyncio
+async def test_a_dated_span_the_prose_does_not_announce_is_found_by_the_fields():
+    """The wording the regex knows is not the only way to leave a span open."""
+    before = _count("span_claim", "clean", "found")
+
+    await _ask(
+        {
+            "response": "Heute machst du Pause.",
+            "claims": {"planChanged": True, "ftpChanged": False},
+            "affectedUntil": _iso(2),
+            "planUpdates": [_rest_today()],
+        },
+        _week(),
+    )
+
+    assert _count("span_claim", "clean", "found") == before + 1
+
+
+@pytest.mark.asyncio
+async def test_a_span_whose_every_session_changed_is_clean():
+    plan = [
+        _day(_iso(0), "Threshold Intervals"),
+        {**_day(_iso(1)), "workoutType": "rest", "durationMinutes": 0},
+    ]
+    before = _count("span_claim", "clean", "clean")
+
+    await _ask(
+        {
+            "response": "Heute fährst du nur locker.",
+            "claims": {"planChanged": True, "ftpChanged": False},
+            "affectedUntil": _iso(1),
+            "planUpdates": [
+                {
+                    **_day(_iso(0), "Lockere Runde"),
+                    "durationMinutes": 45,
+                    "summary": "Heute locker 45 Minuten.",
+                }
+            ],
+        },
+        plan,
+    )
+
+    assert _count("span_claim", "clean", "clean") == before + 1
+
+
+@pytest.mark.asyncio
+async def test_a_reply_that_changes_several_days_is_not_counted_for_the_span():
+    """The span check applies to a change of one day or none, and so does its count."""
+    labels = [
+        (prose, fields) for prose in ("found", "clean") for fields in ("found", "clean")
+    ]
+    before = [_count("span_claim", *label) for label in labels]
+
+    await _ask(
+        {
+            "response": "Heute und morgen fährst du locker, den Rest der Woche ruhig.",
+            "claims": {"planChanged": True, "ftpChanged": False},
+            "affectedUntil": _iso(3),
+            "planUpdates": [
+                {
+                    **_day(_iso(n), "Lockere Runde"),
+                    "durationMinutes": 45,
+                    "summary": "Locker 45 Minuten.",
+                }
+                for n in (0, 1)
+            ],
+        },
+        _week(),
+    )
+
+    assert [_count("span_claim", *label) for label in labels] == before
+
+
+def test_without_a_plan_or_a_date_the_fields_say_nothing_about_a_span():
+    today = app_today()
+    assert ai_service._span_fields([], None, today, today + timedelta(days=2)) is None
+    assert ai_service._span_fields([], _week(), None, today) is None
+    # A span that ends today leaves no day after the one the reply changes.
+    assert ai_service._span_fields([], _week(), today, today) == "clean"
+
+
 # --- what the athlete gets ------------------------------------------------------
 
 
