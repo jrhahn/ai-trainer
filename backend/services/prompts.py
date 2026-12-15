@@ -5216,6 +5216,10 @@ _PLAN_CHANGE_TRIGGER_WORDING = {
         "a warning sign the athlete named, which holds every session until a "
         "doctor has checked it"
     ),
+    "illness_hold": (
+        "an illness the athlete named, which rests every session while they have "
+        "a fever and takes the intensity out while they are ill without one"
+    ),
     "clearance_return": (
         "the doctor's all-clear, which gave back the sessions the warning sign held"
     ),

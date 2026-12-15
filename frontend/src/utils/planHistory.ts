@@ -30,6 +30,9 @@ const SOURCE_LABELS: Record<string, string> = {
   // A warning sign holds every session until a doctor has checked it (ai-trainer-ops#338).
   clearance_hold: 'Paused until a doctor has checked it',
   clearance_return: "Sessions back after the doctor's all-clear",
+  // An illness rests every session while there is a fever and takes the intensity out
+  // without one (ai-trainer-ops#384).
+  illness_hold: 'Eased or paused while you are ill',
 }
 
 /** Title-case an unknown snake_case trigger key as a readable fallback. */

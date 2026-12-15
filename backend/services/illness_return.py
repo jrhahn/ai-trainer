@@ -15,7 +15,9 @@ after the illness was recorded, by a writer that answers an illness (the chat or
 an automatic run, never the athlete's own edit), that made a session a rest day
 which names the illness. A rest day the athlete asked for while ill, for a trip
 say, is theirs and stays (review of #1057), and so does a day that is no
-training day.
+training day. What the illness guard took (``illness_guard``, ai-trainer-ops#384)
+comes back too, whichever write ran it: a session a fever turned into rest, and
+a hard session an illness without fever made easy.
 """
 
 from __future__ import annotations
@@ -28,11 +30,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import models
 import schemas
-from services import plan_priors, rest_days
+from services import illness_guard, plan_priors, rest_days
 
 # An intense session inside the easy days comes back as one of these, by sport.
-EASY_TITLES = {"cycling": "Easy ride", "running": "Easy run", "walking": "Easy walk"}
-EASY_TITLE = "Easy session"
+EASY_TITLES = illness_guard.EASY_TITLES
+EASY_TITLE = illness_guard.EASY_TITLE
 EASY_DESCRIPTION = (
     "Easy, as you come back from the illness: an effort you could talk through."
 )
@@ -79,26 +81,29 @@ def _names_the_illness(day: dict) -> bool:
     )
 
 
-# What an easy session leaves out of an intense one: its targets, and the words
-# that describe the hard work.
-_INTENSE_KEYS = frozenset(
-    {"intervals", "targetPower", "targetHeartRate", "workoutPurpose", "keyFocusPoints"}
-)
-
-
 def _easy(day: dict) -> dict:
     """``day`` as an easy session, no longer than it was. A session already easy
     stays as it was."""
-    if plan_priors._workout_type(
-        day
-    ) not in plan_priors.INTENSITY_TYPES and not day.get("intervals"):
-        return day
-    return {
-        **{key: value for key, value in day.items() if key not in _INTENSE_KEYS},
-        "workoutType": "recovery",
-        "title": EASY_TITLES.get(schemas.day_sport(day), EASY_TITLE),
-        "description": EASY_DESCRIPTION,
-    }
+    return illness_guard.easy(day, EASY_DESCRIPTION)
+
+
+def _taken_by_the_guard(old: dict, new: dict) -> bool:
+    """A session the illness guard turned into rest (fever) or made easy (ill
+    without fever), whichever writer's write ran it (ai-trainer-ops#384)."""
+    if new.get("description") == illness_guard.FEVER_REASON:
+        return not rest_days.is_rest(old)
+    return new.get("description") == illness_guard.EASY_DESCRIPTION and (
+        illness_guard.is_intense(old)
+    )
+
+
+def _left_by_the_guard(day: dict) -> bool:
+    """The day is still what the guard, or a rest day for the illness, left
+    there: a day the athlete or the coach has since given something else, a
+    trip's rest day say, stays theirs."""
+    if day.get("description") == illness_guard.EASY_DESCRIPTION:
+        return True
+    return rest_days.is_rest(day) and _names_the_illness(day)
 
 
 async def restored_sessions(
@@ -132,25 +137,35 @@ async def restored_sessions(
     ).all()
     current = {schemas.session_key(day): day for day in plan if isinstance(day, dict)}
     training_days = {d.lower() for d in user.training_days or [] if isinstance(d, str)}
-    taken: dict[tuple, dict] = {}
+    # The session as it was before the illness, and whether the guard took it.
+    taken: dict[tuple, tuple[dict, bool]] = {}
     for row in rows:
         old, new = row.old_day, row.new_day
         if not isinstance(old, dict) or not isinstance(new, dict):
             continue
-        if rest_days.is_rest(old) or not rest_days.is_rest(new):
-            continue
-        if row.source not in _ILLNESS_WRITERS or not _names_the_illness(new):
-            continue
+        by_guard = _taken_by_the_guard(old, new)
+        if not by_guard:
+            if rest_days.is_rest(old) or not rest_days.is_rest(new):
+                continue
+            if row.source not in _ILLNESS_WRITERS or not _names_the_illness(new):
+                continue
         key = (row.date, row.slot or 0)
         # The first such write holds the session as it was before the illness.
-        taken.setdefault(key, old)
+        taken.setdefault(key, (old, by_guard))
     restored: dict[tuple[str, int], dict] = {}
-    for key, session in sorted(taken.items()):
+    for key, (session, by_guard) in sorted(taken.items()):
         day = current.get(key)
-        if day is None or not rest_days.is_rest(day) or day.get("completed"):
+        if day is None or day.get("completed"):
+            continue
+        if not (_left_by_the_guard(day) if by_guard else rest_days.is_rest(day)):
             continue
         when = date.fromisoformat(key[0])
         if training_days and plan_priors.WEEKDAYS[when.weekday()] not in training_days:
             continue
-        restored[key] = _easy(session) if when <= easy_until else session
+        if when <= easy_until:
+            # A session the guard made easy is easy already: nothing comes back.
+            if day.get("description") == illness_guard.EASY_DESCRIPTION:
+                continue
+            session = _easy(session)
+        restored[key] = session
     return restored

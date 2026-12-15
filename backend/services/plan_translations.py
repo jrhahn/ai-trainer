@@ -27,6 +27,7 @@ import schemas
 from services import (
     ai_service,
     clearance_hold,
+    illness_guard,
     illness_return,
     plan_constraints,
     rest_days,
@@ -50,6 +51,7 @@ FIXED = {
         **rest_days.GERMAN,
         **illness_return.GERMAN,
         **clearance_hold.GERMAN,
+        **illness_guard.GERMAN,
         **workout_curiosity.GERMAN,
         **plan_constraints.GERMAN,
     }

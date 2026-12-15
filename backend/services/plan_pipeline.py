@@ -31,7 +31,7 @@ import crud
 import models
 import schemas
 from domain import athlete_states
-from services import clearance_hold
+from services import clearance_hold, illness_guard
 from services import heart_rate_caution
 from services import interference
 from services import plan_inputs
@@ -178,6 +178,10 @@ _SOURCE_POLICY: dict[str, tuple[str, bool]] = {
     # stands is held at once, pinned days included, before the coach answers
     # (ai-trainer-ops#338, A1). The hold itself runs in every write.
     "clearance_hold": ("clearance_hold", False),
+    # The athlete said they are ill: the plan as it stands is guarded at once
+    # (ai-trainer-ops#384), pinned days included, like the warning sign's hold:
+    # a fever rests every session, an illness without one takes the intensity out.
+    "illness_hold": ("illness_hold", False),
     # The doctor's all-clear: the sessions the hold took come back (ai-trainer-ops#338).
     # The hold's rest days are no pins of the athlete's, and the hold ignored pins.
     "clearance_return": ("clearance_return", False),
@@ -1312,17 +1316,24 @@ def _to_canonical_day(day: dict) -> dict:
     return schemas.canonical_plan_day(day)
 
 
-async def _held_for_clearance(
+async def _held_for_health(
     db: AsyncSession, user: models.User, plan: list[dict], today: str
 ) -> tuple[list[dict], dict[tuple[str, int], str]]:
-    """``clearance_hold.hold`` over the athlete's states, with the days done or
-    ridden left as they are. One query when no warning sign is open."""
-    states = await crud.list_relevant_states(db, user.id, date.fromisoformat(today))
-    if not any(s.kind == athlete_states.KIND_CLEARANCE for s in states):
+    """``clearance_hold.hold``, then ``illness_guard.guard``, over the athlete's
+    states, with the days done or ridden left as they are. One query when no
+    warning sign or illness is open."""
+    day = date.fromisoformat(today)
+    states = await crud.list_relevant_states(db, user.id, day)
+    if not any(
+        s.kind == athlete_states.KIND_CLEARANCE or athlete_states.is_ill(s.kind)
+        for s in states
+    ):
         return plan, {}
     dates = [str(d.get("date")) for d in plan if d.get("date")]
     done = set(await crud.get_recorded_activity_dates(db, user.id, dates))
-    return clearance_hold.hold(plan, states, today=date.fromisoformat(today), done=done)
+    plan, reasons = clearance_hold.hold(plan, states, today=day, done=done)
+    plan, ill_reasons = illness_guard.guard(plan, states, today=day, done=done)
+    return plan, {**reasons, **ill_reasons}
 
 
 async def _enforce_and_persist(
@@ -1514,9 +1525,12 @@ async def _enforce_and_persist(
         ]
     # A warning sign holds every session until a doctor has checked it, whoever
     # writes, but the athlete's own edit (ai-trainer-ops#338, A1, the owner's
-    # decision of 2026-11-02). Last, so no guard above hands a session back.
+    # decision of 2026-11-02). A fever rests every session and an illness
+    # without one takes the intensity out, the same way (ai-trainer-ops#384, the
+    # owner's decision of 2026-12-15). Last, so no guard above hands a session
+    # back.
     if source.trigger != "user_edit":
-        merged, hold_reasons = await _held_for_clearance(db, user, merged, today)
+        merged, hold_reasons = await _held_for_health(db, user, merged, today)
         guard_reasons.update(hold_reasons)
     # A sentence that points at a session the plan no longer has is struck
     # (ai-trainer-ops#235, the owner's decision of 2026-10-31). The days the

@@ -219,10 +219,10 @@
     },
     {
      "date": "2026-11-04",
-     "description": "Threshold Intervals as planned.",
+     "description": "Easy while you are ill: an effort you could talk through, or rest if you feel worse. The hard work comes back when you are well again.",
      "durationMinutes": 75,
-     "title": "Threshold Intervals",
-     "workoutType": "intervals"
+     "title": "Easy ride",
+     "workoutType": "recovery"
     },
     {
      "date": "2026-11-05",
@@ -340,10 +340,10 @@
     },
     {
      "date": "2026-11-04",
-     "description": "Threshold Intervals as planned.",
+     "description": "Easy while you are ill: an effort you could talk through, or rest if you feel worse. The hard work comes back when you are well again.",
      "durationMinutes": 75,
-     "title": "Threshold Intervals",
-     "workoutType": "intervals"
+     "title": "Easy ride",
+     "workoutType": "recovery"
     },
     {
      "date": "2026-11-05",
@@ -459,10 +459,10 @@
     },
     {
      "date": "2026-11-04",
-     "description": "Threshold Intervals as planned.",
+     "description": "Easy while you are ill: an effort you could talk through, or rest if you feel worse. The hard work comes back when you are well again.",
      "durationMinutes": 75,
-     "title": "Threshold Intervals",
-     "workoutType": "intervals"
+     "title": "Easy ride",
+     "workoutType": "recovery"
     },
     {
      "date": "2026-11-05",
@@ -575,10 +575,10 @@
     },
     {
      "date": "2026-11-04",
-     "description": "Threshold Intervals as planned.",
+     "description": "Easy while you are ill: an effort you could talk through, or rest if you feel worse. The hard work comes back when you are well again.",
      "durationMinutes": 75,
-     "title": "Threshold Intervals",
-     "workoutType": "intervals"
+     "title": "Easy ride",
+     "workoutType": "recovery"
     },
     {
      "date": "2026-11-05",
@@ -704,10 +704,10 @@
     },
     {
      "date": "2026-11-04",
-     "description": "Threshold Intervals as planned.",
+     "description": "Easy while you are ill: an effort you could talk through, or rest if you feel worse. The hard work comes back when you are well again.",
      "durationMinutes": 75,
-     "title": "Threshold Intervals",
-     "workoutType": "intervals"
+     "title": "Easy ride",
+     "workoutType": "recovery"
     },
     {
      "date": "2026-11-05",
@@ -839,10 +839,10 @@
     },
     {
      "date": "2026-11-04",
-     "description": "Threshold Intervals as planned.",
+     "description": "Easy while you are ill: an effort you could talk through, or rest if you feel worse. The hard work comes back when you are well again.",
      "durationMinutes": 75,
-     "title": "Threshold Intervals",
-     "workoutType": "intervals"
+     "title": "Easy ride",
+     "workoutType": "recovery"
     },
     {
      "date": "2026-11-05",
@@ -978,13 +978,10 @@
     },
     {
      "date": "2026-11-04",
-     "description": "Threshold Intervals as planned.",
+     "description": "Easy while you are ill: an effort you could talk through, or rest if you feel worse. The hard work comes back when you are well again.",
      "durationMinutes": 75,
-     "priorNotes": [
-      "illness"
-     ],
-     "title": "Threshold Intervals",
-     "workoutType": "intervals"
+     "title": "Easy ride",
+     "workoutType": "recovery"
     },
     {
      "date": "2026-11-05",

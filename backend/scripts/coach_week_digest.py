@@ -106,6 +106,7 @@ CONTEXT_SOURCES = frozenset(
         "heart_rate_caution",
         "illness_return",
         "clearance_hold",
+        "illness_hold",
         "clearance_return",
     }
 )

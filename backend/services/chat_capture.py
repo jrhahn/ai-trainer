@@ -470,8 +470,10 @@ async def _capture_athlete_states(
 ) -> tuple[list[dict], models.AthleteState | None, models.AthleteState | None]:
     """Store what the athlete says about being ill or tired, for the reply to show (#18).
 
-    Before the prompt is built, so this turn's plan already sees it. Kept as a
-    prior, never a guard (#39 Q1): ``plan_priors`` reports, the coach decides.
+    Before the prompt is built, so this turn's plan already sees it. Mostly a
+    prior (#39 Q1): ``plan_priors`` reports, the coach decides; an illness while
+    it lasts and a warning sign are guarded by code (``illness_guard``,
+    ``clearance_hold``).
     Best-effort like the captures above: a failed write costs the state only.
     Returns the chips, the illness this message ended, if any: its rest
     days come back (ai-trainer-ops#232), and the warning sign a doctor's
@@ -635,6 +637,15 @@ async def _restore_held_days(
         return plan, {}
 
 
+def _says_ill_now(message: str, today: _date) -> bool:
+    """The message states an illness that still holds today."""
+    return any(
+        athlete_states.is_ill(state.kind)
+        and athlete_states.effective_end(state) >= today
+        for state in athlete_states.extract_states(message, today)
+    )
+
+
 async def _hold_for_warning_sign(
     db: AsyncSession,
     user: models.User,
@@ -644,10 +655,18 @@ async def _hold_for_warning_sign(
 ) -> list[dict]:
     """A warning sign holds the plan as it stands, before the coach answers
     (ai-trainer-ops#338, A1): the write runs ``clearance_hold`` like every
-    write, so a reply that changes nothing leaves no session in the hold.
+    write, so a reply that changes nothing leaves no session in the hold. An
+    illness said now does the same through ``illness_guard`` (ai-trainer-ops#384):
+    a fever rests the sessions, an illness without one takes the intensity out.
     Best-effort like the restore above: a failed write costs the hold now, and
     the next write holds the days."""
-    if not plan or not red_flags.red_flag(question):
+    if not plan:
+        return plan
+    if red_flags.red_flag(question):
+        source = "clearance_hold"
+    elif _says_ill_now(question, app_today(timezone_name=timezone_name)):
+        source = "illness_hold"
+    else:
         return plan
     try:
         async with db.begin_nested():
@@ -656,12 +675,12 @@ async def _hold_for_warning_sign(
                 user,
                 plan,
                 base_plan=plan,
-                source="clearance_hold",
+                source=source,
                 timezone_name=timezone_name,
             )
         return commit.plan
     except Exception:
-        logger.warning("The warning sign's hold could not be written", exc_info=True)
+        logger.warning("The health hold could not be written", exc_info=True)
         return plan
 
 
