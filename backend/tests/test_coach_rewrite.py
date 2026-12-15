@@ -699,51 +699,54 @@ def test_an_offer_a_negation_or_someone_elses_change_is_no_claim(text):
     assert ai_service._claimed_change(text) is None
 
 
-# --- An FTP the reply says it set (ai-trainer-ops#129) --------------------------
+# --- An FTP the reply says it set (ai-trainer-ops#129, #266) ------------------
+#
+# Nothing in a chat turn sets the FTP: a stated FTP is offered under the reply
+# and changes when the athlete confirms it. The reply's ``claims.ftpChanged``
+# says whether it claims a change; it replaced a regex over the prose that in 45
+# days of production first drafts never found what the field did not.
+
+_SAYS_FTP_SET = {"planChanged": False, "ftpChanged": True}
+_SAYS_NOTHING_SET = {"planChanged": False, "ftpChanged": False}
 
 
 @pytest.mark.parametrize(
-    ("text", "claimed"),
+    ("claims", "found"),
     [
-        ("Ich habe deine FTP auf 300 W aktualisiert.", True),
-        ("I've updated your FTP to 300 W, so your zones move up.", True),
-        # The profile's own FTP: the chat route set it this turn, or it was set.
-        ("I've updated your FTP to 250 W.", False),
-        ("With your FTP at 250 W, I set today's intervals to 260 W.", False),
-        # An offer, a negation, a question, or no figure.
-        ("I can set your FTP to 300 W if you confirm it.", False),
-        ("Ich habe deine FTP nicht geändert, sie bleibt bei 250 W.", False),
-        ("Soll ich deine FTP auf 300 W setzen?", False),
-        ("I've noted that you want a higher FTP.", False),
-        # A session's watts beside the FTP they are a share of (reviews of #934).
-        ("Ich habe die Einheit auf 180 W angepasst (60 % deiner FTP).", False),
-        ("Ich habe die Intervalle auf 225 W (75 % FTP) angepasst.", False),
-        ("Ich habe die Zonen an deine FTP angepasst, also 225 W für Z3.", False),
-        ("Deine FTP liegt jetzt bei 300 W, ich habe sie aktualisiert.", True),
-        ("I set your new 300 W FTP.", True),
-        # The old figure and the new one: the new one is the profile's (review of #934).
-        ("Ich habe deine FTP von 250 W auf 300 W aktualisiert.", "profile 300"),
-        ("Your FTP was 250 W, now 300 W: updated.", "profile 300"),
-        ("I changed your FTP from 250 W to 300 W.", "profile 300"),
+        (_SAYS_FTP_SET, True),
+        (_SAYS_NOTHING_SET, False),
+        # Left out, or not a boolean: no claim (the schema requires it for Gemini).
+        ({}, False),
+        ({"ftpChanged": "yes"}, False),
     ],
 )
-def test_an_ftp_the_profile_does_not_hold_is_a_claimed_change(text, claimed):
-    if claimed == "profile 300":
-        # True with the new figure on the profile. A claim with the old one,
-        # which is the FTP not stored (review of #934), and with any other.
-        assert ai_service._claimed_ftp_change(text, 300) is None
-        assert ai_service._claimed_ftp_change(text, 250) is not None
-        assert ai_service._claimed_ftp_change(text, 280) is not None
-        return
-    assert (ai_service._claimed_ftp_change(text, 250) is not None) is claimed
+def test_the_ftp_claim_is_the_replys_own_field(claims, found):
+    result = {
+        "response": "Deine FTP bleibt, wie sie ist.",
+        "claims": ai_service._claims_of({"claims": claims}),
+    }
+
+    findings = ai_service._reply_findings(result, [], None, 250)
+
+    assert findings.ftp_claim is found
+    assert bool(findings) is found
+    assert ("ftp" in findings.reasons()) is found
 
 
 @pytest.mark.asyncio
 async def test_a_reply_saying_it_set_an_ftp_nobody_set_is_written_again():
     """A hedged FTP is not stored, so "I've updated your FTP" became untrue."""
     chat, calls = _coach(
-        {"response": "Ich habe deine FTP auf 300 W aktualisiert.", "planUpdates": []},
-        {"response": "Deine FTP steht bei 250 W.", "planUpdates": []},
+        {
+            "response": "Ich habe deine FTP auf 300 W aktualisiert.",
+            "planUpdates": [],
+            "claims": _SAYS_FTP_SET,
+        },
+        {
+            "response": "Deine FTP steht bei 250 W.",
+            "planUpdates": [],
+            "claims": _SAYS_NOTHING_SET,
+        },
     )
 
     with patch.object(ai_service, "_chat_history", side_effect=chat):
@@ -753,17 +756,22 @@ async def test_a_reply_saying_it_set_an_ftp_nobody_set_is_written_again():
 
     assert len(calls) == 2
     assert "nothing in this turn changed the athlete's FTP" in calls[1][-1]["content"]
+    assert "does not say the FTP changed" in calls[1][-1]["content"]
     # An FTP stated in the chat waits for the athlete's tap (ai-trainer-ops#129).
     assert "changes only when they confirm it" in calls[1][-1]["content"]
     assert result["response"] == "Deine FTP steht bei 250 W."
+    assert result["rewrite_reasons"] == ["ftp"]
+    assert result["notes"] == []
 
 
 @pytest.mark.asyncio
 async def test_a_kept_ftp_claim_carries_a_note():
-    chat, _calls = _coach(
-        {"response": "I've updated your FTP to 300 W.", "planUpdates": []},
-        {"response": "I've updated your FTP to 300 W.", "planUpdates": []},
-    )
+    claimed = {
+        "response": "I've updated your FTP to 300 W.",
+        "planUpdates": [],
+        "claims": _SAYS_FTP_SET,
+    }
+    chat, _calls = _coach(claimed, claimed)
 
     with patch.object(ai_service, "_chat_history", side_effect=chat):
         result = await ai_service.ask_trainer(
@@ -776,9 +784,14 @@ async def test_a_kept_ftp_claim_carries_a_note():
 
 
 @pytest.mark.asyncio
-async def test_a_reply_naming_the_profiles_ftp_is_not_written_again():
+async def test_a_reply_that_does_not_claim_an_ftp_change_is_not_written_again():
+    """The prose is not searched for the claim any more: the field is the check."""
     chat, calls = _coach(
-        {"response": "Deine FTP von 250 W ist gesetzt.", "planUpdates": []}
+        {
+            "response": "Deine FTP von 250 W ist gesetzt.",
+            "planUpdates": [],
+            "claims": _SAYS_NOTHING_SET,
+        }
     )
 
     with patch.object(ai_service, "_chat_history", side_effect=chat):
@@ -787,6 +800,32 @@ async def test_a_reply_naming_the_profiles_ftp_is_not_written_again():
         )
 
     assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_set_claim_naming_another_ftp_is_still_found_as_that_figure():
+    """Without the regex, "I set your FTP to 320 W" is held to the profile's
+    figure like any other sentence naming another FTP (#147)."""
+    chat, calls = _coach(
+        {
+            "response": "Ich habe deine FTP auf 320 W aktualisiert.",
+            "planUpdates": [],
+            "claims": _SAYS_NOTHING_SET,
+        },
+        {
+            "response": "Deine FTP steht bei 250 W.",
+            "planUpdates": [],
+            "claims": _SAYS_NOTHING_SET,
+        },
+    )
+
+    with patch.object(ai_service, "_chat_history", side_effect=chat):
+        result = await ai_service.ask_trainer(
+            "Welche Zonen habe ich?", PLAN, {**PROFILE, "currentFTP": 250}
+        )
+
+    assert len(calls) == 2
+    assert result["rewrite_reasons"] == ["ftp_stated"]
 
 
 # --- An FTP the reply gives that the profile does not hold (ai-trainer-ops#147) ---
@@ -799,7 +838,8 @@ async def test_a_reply_naming_the_profiles_ftp_is_not_written_again():
         ("Based on your 320 W FTP, Z2 is 179 to 240 W.", True),
         ("Deine FTP von 300 W gibt Z2 mit 168 bis 225 W.", False),  # the profile's
         ("Z2 liegt bei 56 bis 75 % deiner FTP.", False),  # no figure
-        ("Ich habe deine FTP auf 320 W aktualisiert.", False),  # #129's claim check
+        # A set-claim names a figure too, now that no regex looks for it (#266).
+        ("Ich habe deine FTP auf 320 W aktualisiert.", True),
         ("Soll ich mit einer FTP von 320 W rechnen?", False),  # a question
         ("I can use an FTP of 320 W if you confirm it.", False),  # an offer
         # A past, a target or a hypothetical FTP (reviews of #968).
