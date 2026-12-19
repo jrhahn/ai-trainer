@@ -4,6 +4,13 @@ name: Dependabot auto-merge
 # check passes; GitHub's auto-merge waits for them. Majors stay manual: they
 # need reading. Docker digest-only bumps report no update type and stay manual
 # as well. The cooldown in .github/dependabot.yml keeps fresh releases out.
+#
+# The merge runs with a short-lived GitHub App token, not GITHUB_TOKEN: a push
+# made with GITHUB_TOKEN starts no workflows, so CI never ran on the develop
+# head an auto-merge created and the deploy, which waits for green CI on that
+# head, stalled until someone merged by hand. The App's ID and key are
+# Dependabot secrets (a Dependabot-triggered run reads only those); the token
+# is limited to this repository and revoked when the job ends.
 
 on:
   pull_request:
@@ -16,17 +23,29 @@ jobs:
     if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # fetch-metadata reads the PR; the merge itself uses the App token.
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
+      pull-requests: read
     steps:
       # fetch-metadata fails unless the run was triggered by Dependabot itself
       # (github.actor); the login check above is the one zizmor accepts.
       - id: meta
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
-      - name: Merge patch and minor updates once the checks pass
+      - id: app-token
         if: steps.meta.outputs.update-type == 'version-update:semver-patch' || steps.meta.outputs.update-type == 'version-update:semver-minor'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.AUTOMERGE_APP_ID }}
+          private-key: ${{ secrets.AUTOMERGE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+      - name: Merge patch and minor updates once the checks pass
+        if: steps.app-token.outcome == 'success'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: gh pr merge --auto --merge "$PR_URL"
