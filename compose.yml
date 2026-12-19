@@ -504,7 +504,7 @@ services:
   # scan target, and this deployment has exactly one human who needs it.
   prometheus:
     logging: *logging
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     restart: unless-stopped
     depends_on:
       backend:
