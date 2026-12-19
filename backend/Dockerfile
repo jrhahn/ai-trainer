@@ -3,7 +3,7 @@
 # Every image by tag and digest (ai-trainer-ops#360): a tag can be moved under
 # the same name, a digest cannot. Dependabot's docker entry moves both, and it
 # reads FROM lines only, which is why uv comes in as a stage of its own.
-FROM ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
