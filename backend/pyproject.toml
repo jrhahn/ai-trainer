@@ -4,7 +4,7 @@ version = "0.180.3"
 description = "AI Trainer backend – auth, user data, AI proxy, Strava OAuth"
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi==0.166.0",
+    "fastapi==0.168.0",
     "httpx==0.29.0",
     "email-validator>=2.2.0",
     "python-dotenv==1.2.4",
