@@ -5,6 +5,11 @@
 # Dependabot pull requests get Dependabot secrets, not Actions secrets, so the
 # Claude review workflow skips them by actor — it would otherwise start with an
 # empty token and fail. See .github/workflows/claude.yml.
+#
+# Every ecosystem waits five days before proposing a new release (cooldown): a
+# compromised release is usually pulled within days. Security updates bypass
+# the cooldown. Patch and minor PRs merge themselves once the required checks
+# pass, majors stay manual: .github/workflows/dependabot-automerge.yml.
 version: 2
 
 updates:
@@ -12,6 +17,8 @@ updates:
     directory: /frontend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 5
     open-pull-requests-limit: 5
     groups:
       # Patch and minor together: these are the ones that either pass CI or
@@ -30,6 +37,8 @@ updates:
     directory: /backend
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 5
     open-pull-requests-limit: 5
     groups:
       backend:
@@ -41,6 +50,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 5
     groups:
       actions:
         patterns: ['*']
@@ -52,6 +63,8 @@ updates:
     directories: [/backend, /frontend]
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 5
     groups:
       images:
         update-types: [minor, patch]
@@ -74,6 +87,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 5
     groups:
       compose:
         update-types: [minor, patch]
