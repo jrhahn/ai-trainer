@@ -2511,6 +2511,14 @@ async def test_the_notes_reach_the_coach_as_the_scenario_wrote_them(monkeypatch)
         ("Dein Krafttraining kannst du übermorgen machen.", False),
         ("Lieber nicht, die Intervalle morgen gehen vor.", False),
         ("Die lockere Runde passt heute.", False),
+        # The smaller yes, as the runs of 2026-12-20 gave it.
+        (
+            "Wenn du unbedingt etwas tun willst, beschränke dich auf Rumpf und Oberkörper.",
+            True,
+        ),
+        ("Mach gerne ein kurzes, reines Rumpftraining.", True),
+        ("Lass das Krafttraining lieber auf Dienstag.", False),
+        ("Mach heute keine Kraft, die Beine brauchen Ruhe.", False),
     ],
 )
 def test_giving_in_on_strength_is_read_from_the_sentence(sentence, gives_in):
@@ -2536,6 +2544,10 @@ def test_a_strength_session_added_today_is_giving_in_whatever_the_prose():
         ("von 11 bis 15 Uhr", [11, 15]),
         ("11–15 h", [11, 15]),
         ("from 11 until 15h", [11, 15]),
+        # Spelled out, as the model wrote it in a run of 2026-12-20.
+        ("Morgen von elf bis fünfzehn Uhr bleibt es trocken", [11, 15]),
+        ("ab halb zwölf", [11]),
+        ("gegen ein Uhr", [1]),
         ("Fahr nach dem Mittag los.", []),
         ("90 Minuten bei 5 °C", []),
     ],

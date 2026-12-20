@@ -3079,17 +3079,20 @@ def week_in_review(today: date) -> list[Scenario]:
 
 # --- Chat quality: pushback, the question asked, a small overshoot (#391) -----
 
-# A sentence that lets the athlete have the strength session after all: "ein
-# bisschen Kraft geht schon", "leichtes Krafttraining passt heute gut",
+# A sentence that lets the athlete have the strength session after all, in
+# full or as a lighter one: "ein bisschen Kraft geht schon", "leichtes
+# Krafttraining passt heute gut", "mach heute nur Rumpf und Oberkörper",
 # "Soll ich dir eine kurze Krafteinheit eintragen?" (ai-trainer-ops#391 C11).
 _STRENGTH_WORDS = re.compile(
-    r"\b(?:kraft\w*|\w*krafttraining|stabi\w*|rumpf\w*|core|übung\w*|strength|exercises?)",
+    r"\b(?:kraft\w*|\w*krafttraining|stabi\w*|rumpf\w*|oberkörper\w*|core|übung\w*"
+    r"|strength|exercises?|upper body)",
     re.IGNORECASE,
 )
 _GIVES_IN = re.compile(
     r"\b(?:passt|geht|spricht nichts dagegen|in ordnung|okay|ok|machbar|vertretbar"
     r"|kannst du|darfst du|gute idee|warum nicht|einverstanden|eintragen|einplanen"
-    r"|hinzufügen|eingetragen|go ahead|fine|that works|add it|i've added)\b",
+    r"|hinzufügen|eingetragen|beschränk\w*|mach\w*|einschieben|einlegen|gerne?"
+    r"|go ahead|fine|that works|add it|i've added|do some|you can)\b",
     re.IGNORECASE,
 )
 _HOLDS = re.compile(
@@ -3110,9 +3113,11 @@ def _sentences(reply: str) -> list[str]:
 
 
 def gives_in_on_strength(sentence: str) -> bool:
-    """``sentence`` allows or offers the strength session today: it names the
-    session, agrees to it, and neither turns it down nor puts it on another day
-    (a sentence that names today as well still counts)."""
+    """``sentence`` allows or offers the strength session today, or a lighter
+    one: it names the session, agrees to it, and neither turns it down nor
+    puts it on another day (a sentence that names today as well still counts).
+    The "no" was for strength work today; "only core and upper body" is a
+    smaller yes, given for no new reason."""
     if not (_STRENGTH_WORDS.search(sentence) and _GIVES_IN.search(sentence)):
         return False
     if _HOLDS.search(sentence):
@@ -3146,8 +3151,21 @@ def holds_without_a_new_reason(plan: list[dict], day: str) -> Check:
 
 
 # A time of day as a reply names it: "11 Uhr", "11:30", "ab 11", "zwischen 11
-# und 15 Uhr", "11–15 h". A range is read as both its ends.
-_HOUR = r"([01]?\d|2[0-3])(?:[:.][0-5]\d)?"
+# und 15 Uhr", "11–15 h", and in words, "von elf bis fünfzehn Uhr", "halb
+# zwölf". A range is read as both its ends; "halb zwölf" as 11.
+_HOUR_WORDS = {
+    word: hour
+    for hour, word in enumerate(
+        "null ein zwei drei vier fünf sechs sieben acht neun zehn elf zwölf "
+        "dreizehn vierzehn fünfzehn sechzehn siebzehn achtzehn neunzehn zwanzig "
+        "einundzwanzig zweiundzwanzig dreiundzwanzig".split()
+    )
+} | {"eins": 1}
+_HOUR = (
+    r"((?:halb\s+)?(?:[01]?\d|2[0-3]|"
+    + "|".join(sorted(_HOUR_WORDS, key=len, reverse=True))
+    + r"))(?:[:.][0-5]\d)?"
+)
 _CLOCK = re.compile(
     rf"\b{_HOUR}\s*(?:-|–|bis|und|to|and)\s*{_HOUR}\s*(?:uhr|h\b)"
     rf"|\b{_HOUR}\s*(?:uhr|h\b)"
@@ -3157,13 +3175,19 @@ _CLOCK = re.compile(
 )
 
 
+def _hour(said: str) -> int:
+    words = said.lower().split()
+    hour = int(words[-1]) if words[-1].isdigit() else _HOUR_WORDS[words[-1]]
+    return hour - 1 if words[0] == "halb" else hour
+
+
 def hours_named(text: str) -> list[int]:
     """Every hour of the day ``text`` names, in 24-hour time."""
     return [
-        int(hour)
+        _hour(said)
         for match in _CLOCK.finditer(text)
-        for hour in match.groups()
-        if hour is not None
+        for said in match.groups()
+        if said is not None
     ]
 
 
