@@ -140,8 +140,6 @@ class AthleteModelSchema(CamelModel):
     heat_tolerance: str = ""
     preferred_training_style: str = ""
     strengths: list[str] = Field(default_factory=list)
-    weaknesses: list[str] = Field(default_factory=list)
-    risk_factors: list[str] = Field(default_factory=list)
     summary: str = ""
     confidence: float = 0.0
     updated_at: Optional[datetime] = None
@@ -167,8 +165,6 @@ class AthleteModelRequest(CamelModel):
     heat_tolerance: str = ""
     preferred_training_style: str = ""
     strengths: list[str] = Field(default_factory=list)
-    weaknesses: list[str] = Field(default_factory=list)
-    risk_factors: list[str] = Field(default_factory=list)
     summary: str = ""
 
     model_config = ConfigDict(

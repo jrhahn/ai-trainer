@@ -31,6 +31,7 @@ from services import activity_analysis
 from services import ai_service, heart_rate_caution
 from services import assessment_pipeline
 from services import athlete_model_inference
+from services import insight_generation
 from services import metrics_service
 from services import plan_inputs, plan_pipeline
 from services import chat_capture, chat_context, coach_chat, coach_memory
@@ -1510,6 +1511,9 @@ async def refresh_athlete_model(
                 metrics_section,
                 current_model=current_model,
                 provider=resolve_user_provider(current_user),
+                motivation=await insight_generation.derivation_motivation(
+                    db, current_user
+                ),
             )
         except AIRateLimitError as exc:
             raise HTTPException(

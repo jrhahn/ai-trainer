@@ -40,8 +40,6 @@ async def test_put_persists_and_roundtrips(client, auth_headers):
         "pacingQuality": "even pacing",
         "thresholdDurability": "holds 30 min",
         "strengths": ["threshold", "consistency"],
-        "weaknesses": ["sprint"],
-        "riskFactors": ["ramps quickly"],
         "preferredTrainingStyle": "structured",
         "summary": "Durable threshold rider.",
     }
@@ -92,8 +90,6 @@ _DERIVED = {
     "heat_tolerance": "",
     "preferred_training_style": "intervals",
     "strengths": ["threshold"],
-    "weaknesses": [],
-    "risk_factors": [],
     "summary": "Durable rider.",
     "confidence": 0.65,
 }
@@ -101,7 +97,9 @@ _DERIVED = {
 
 @pytest.mark.asyncio
 async def test_refresh_persists_derived_model(client, auth_headers, monkeypatch):
-    async def fake_derive(metrics_section, *, current_model=None, provider="openai"):
+    async def fake_derive(
+        metrics_section, *, current_model=None, provider="openai", **_
+    ):
         return dict(_DERIVED)
 
     monkeypatch.setattr(ai_service, "derive_athlete_model", fake_derive)
@@ -129,7 +127,9 @@ async def test_refresh_returns_existing_when_derive_yields_nothing(
         await crud.upsert_athlete_model(db, user_id, summary="prior", confidence=0.4)
         await db.commit()
 
-    async def fake_derive(metrics_section, *, current_model=None, provider="openai"):
+    async def fake_derive(
+        metrics_section, *, current_model=None, provider="openai", **_
+    ):
         # The existing model should be handed to the deriver.
         assert current_model is not None and current_model["summary"] == "prior"
         return None
@@ -147,7 +147,9 @@ async def test_refresh_returns_existing_when_derive_yields_nothing(
 async def test_refresh_returns_empty_when_no_model_and_no_derivation(
     client, auth_headers, monkeypatch
 ):
-    async def fake_derive(metrics_section, *, current_model=None, provider="openai"):
+    async def fake_derive(
+        metrics_section, *, current_model=None, provider="openai", **_
+    ):
         return None
 
     monkeypatch.setattr(ai_service, "derive_athlete_model", fake_derive)
@@ -162,7 +164,7 @@ async def test_refresh_returns_empty_when_no_model_and_no_derivation(
 
 @pytest.mark.asyncio
 async def test_refresh_503_on_rate_limit(client, auth_headers, monkeypatch):
-    async def boom(metrics_section, *, current_model=None, provider="openai"):
+    async def boom(metrics_section, *, current_model=None, provider="openai", **_):
         raise AIRateLimitError("rate limited")
 
     monkeypatch.setattr(ai_service, "derive_athlete_model", boom)
@@ -185,8 +187,7 @@ async def test_derive_normalises_llm_payload(monkeypatch):
             '{"ftpWatts": "271", "vo2max": null, "pacingQuality": "  even  ", '
             '"recoveryAbility": "", "thresholdDurability": "holds well", '
             '"heatTolerance": "", "preferredTrainingStyle": "intervals", '
-            '"strengths": ["climbing", 5, "   "], "weaknesses": [], '
-            '"riskFactors": ["overreaches"], "summary": "Strong climber.", '
+            '"strengths": ["climbing", 5, "   "], "summary": "Strong climber.", '
             '"confidence": 1.5}'
         )
 
@@ -198,7 +199,6 @@ async def test_derive_normalises_llm_payload(monkeypatch):
     assert result["vo2max"] is None
     assert result["pacing_quality"] == "even"  # trimmed
     assert result["strengths"] == ["climbing"]  # non-strings / blanks dropped
-    assert result["risk_factors"] == ["overreaches"]
     assert result["confidence"] == 0.9  # clamped to the 0.9 ceiling
 
 
@@ -247,7 +247,6 @@ def test_athlete_model_section_omits_empty_and_metadata():
             "pacingQuality": "",
             "thresholdDurability": "holds 30 min",
             "strengths": ["threshold"],
-            "weaknesses": [],
             "confidence": 0.7,
             "updatedAt": "2026-07-10T00:00:00Z",
         }

@@ -1306,8 +1306,6 @@ export const DE: Record<string, string> = {
   'Preferred training style': 'Bevorzugter Trainingsstil',
   'e.g. structured intervals': 'z. B. strukturierte Intervalle',
   Strengths: 'Stärken',
-  Weaknesses: 'Schwächen',
-  'Risk factors': 'Risikofaktoren',
   '(one per line)': '(einer pro Zeile)',
   'Could not save the athlete model.': 'Das Athletenmodell ließ sich nicht speichern.',
   'Could not refresh from training history.': 'Die Aktualisierung aus dem Trainingsverlauf ist fehlgeschlagen.',

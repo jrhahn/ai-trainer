@@ -175,9 +175,7 @@ async def test_every_owed_field_is_in_the_pipeline(db, user):
         db,
         user.id,
         **{
-            field: [text(a, field)]
-            if field in ("strengths", "weaknesses", "risk_factors")
-            else text(a, field)
+            field: [text(a, field)] if field == "strengths" else text(a, field)
             for field in OWED[a]
         },
     )

@@ -1006,8 +1006,6 @@ class AthleteModel(Base):
         Text, default="", nullable=False
     )
     strengths: Mapped[Any] = mapped_column(JSON, default=list, nullable=False)
-    weaknesses: Mapped[Any] = mapped_column(JSON, default=list, nullable=False)
-    risk_factors: Mapped[Any] = mapped_column(JSON, default=list, nullable=False)
     # Short narrative overview and the coach's confidence in the current model.
     summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
     confidence: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)

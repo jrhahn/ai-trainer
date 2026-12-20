@@ -127,8 +127,6 @@ ATHLETE_MODEL_TEXTS = (
     "heat_tolerance",
     "preferred_training_style",
     "strengths",
-    "weaknesses",
-    "risk_factors",
     "summary",
 )
 

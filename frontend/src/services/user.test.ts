@@ -343,8 +343,6 @@ describe('athlete model (#384)', () => {
       heatTolerance: '',
       preferredTrainingStyle: 'intervals',
       strengths: ['threshold'],
-      weaknesses: [],
-      riskFactors: [],
       summary: 'Durable rider.',
       confidence: 0.7,
       updatedAt: '2026-07-10T00:00:00Z',
@@ -369,8 +367,6 @@ describe('athlete model (#384)', () => {
       heatTolerance: '',
       preferredTrainingStyle: '',
       strengths: ['climbing'],
-      weaknesses: [],
-      riskFactors: [],
       summary: 'edited',
     }
     mockApiFetch.mockResolvedValue({ ...edit, confidence: 0.5, updatedAt: null })

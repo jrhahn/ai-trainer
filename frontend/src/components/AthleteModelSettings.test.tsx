@@ -49,8 +49,6 @@ function makeModel(overrides: Partial<AthleteModel> = {}): AthleteModel {
     heatTolerance: '',
     preferredTrainingStyle: 'intervals',
     strengths: ['threshold'],
-    weaknesses: ['sprint'],
-    riskFactors: [],
     summary: 'Durable threshold rider.',
     confidence: 0.7,
     updatedAt: '2026-07-10T00:00:00Z',
@@ -110,6 +108,31 @@ describe('AthleteModelSettings', () => {
     // Coach-owned fields are never part of the edit payload.
     expect(payload).not.toHaveProperty('confidence')
     expect(payload).not.toHaveProperty('updatedAt')
+  })
+
+  it('neither shows nor sends weaknesses or risk factors (ai-trainer-ops#391)', async () => {
+    // A stale response that still carries the dropped lists.
+    const stale = {
+      ...makeModel(),
+      weaknesses: ['poor adherence'],
+      riskFactors: ['overtraining'],
+    } as AthleteModel
+    mockFetch.mockResolvedValue(stale)
+    mockSave.mockResolvedValue(makeModel())
+    renderComponent()
+
+    const summary = await screen.findByDisplayValue('Durable threshold rider.')
+    expect(screen.queryByText(/weaknesses/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/risk factors/i)).not.toBeInTheDocument()
+    expect(screen.queryByDisplayValue('poor adherence')).not.toBeInTheDocument()
+
+    await userEvent.type(summary, ' Likes trails.')
+    await leave()
+
+    await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
+    const [, payload] = mockSave.mock.calls[0]
+    expect(payload).not.toHaveProperty('weaknesses')
+    expect(payload).not.toHaveProperty('riskFactors')
   })
 
   it('sends nothing when the form is left unchanged', async () => {

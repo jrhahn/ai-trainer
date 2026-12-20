@@ -4037,26 +4037,39 @@ def derive_athlete_model_system() -> str:
         "preferredTrainingStyle: short qualitative descriptors (<=120 chars each), "
         "e.g. 'holds threshold well up to ~30 min', 'recovers fast after hard days', "
         "'fades in heat above 28C'. Use '' when there is no evidence.\n"
-        "- strengths, weaknesses, riskFactors: arrays of short phrases (each <=80 "
-        "chars); [] when unknown.\n"
+        "- strengths: array of short phrases (each <=80 chars); [] when unknown.\n"
         "- summary: one to three sentences capturing the athlete's durable profile; "
         "'' when there is nothing durable to say.\n"
         "- confidence: number 0.0-0.9 for how well the history supports the model as a "
         "whole. Never exceed 0.9 — this is inferred, not measured.\n"
+        "Describe how the athlete rides, never what is wrong with them: riding "
+        "easy days harder or more than planned is a preference, not a failing, "
+        "poor adherence or a risk. Do not infer overtraining; load is judged "
+        "elsewhere. Read the history against what they enjoy and train for when "
+        "given, and rewrite any judgemental wording in the current model.\n"
         "Carry forward well-supported values already in the current model when new "
         "history does not contradict them; only change a field when the evidence "
         "warrants it. Prefer keeping a field empty over guessing.\n"
         "ALWAYS respond with a single valid JSON object with exactly these keys: "
         '{"ftpWatts": int|null, "vo2max": number|null, "pacingQuality": str, '
         '"recoveryAbility": str, "thresholdDurability": str, "heatTolerance": str, '
-        '"preferredTrainingStyle": str, "strengths": [str], "weaknesses": [str], '
-        '"riskFactors": [str], "summary": str, "confidence": number}.'
+        '"preferredTrainingStyle": str, "strengths": [str], "summary": str, '
+        '"confidence": number}.'
     )
 
 
 def derive_athlete_model_user(
-    metrics_section: str, current_model: dict | None = None
+    metrics_section: str,
+    current_model: dict | None = None,
+    motivation: dict | None = None,
 ) -> str:
+    """The history, the current model and what the athlete rides for.
+
+    The motivation model is passed so the profile is read against what the
+    athlete enjoys and trains for (ai-trainer-ops#391). Without it the
+    derivation measured every ride against a generic plan and filed the
+    athlete's own preferences as weaknesses.
+    """
     current = current_model or {}
     if current:
         current_section = (
@@ -4065,11 +4078,57 @@ def derive_athlete_model_user(
         )
     else:
         current_section = "No athlete model exists yet; build one from the history."
+    motivation_section = _derivation_motivation_section(motivation)
     return (
         f"{metrics_section}\n\n"
         f"{current_section}\n\n"
+        f"{motivation_section}"
         "Return the updated long-term athlete model as specified."
     )
+
+
+def _ranked_scores(scores: object) -> list[tuple[str, float]]:
+    """A name -> number mapping as pairs, highest first; non-numbers dropped."""
+    if not isinstance(scores, dict):
+        return []
+    pairs = [
+        (str(name), float(value))
+        for name, value in scores.items()
+        if isinstance(value, (int, float)) and not isinstance(value, bool)
+    ]
+    return sorted(pairs, key=lambda pair: -pair[1])
+
+
+def _derivation_motivation_section(motivation: dict | None) -> str:
+    """The motivation model as the athlete-model derivation reads it (#391).
+
+    The objective block is the coach's own; the weights and the modality
+    affinity are added because they carry what the objective text does not:
+    how much enjoyment counts against race performance, and which ways of
+    riding the athlete likes. Empty when there is no motivation model.
+    """
+    if not motivation:
+        return ""
+    lines: list[str] = []
+    objective = motivation_model_section(motivation).strip()
+    if objective:
+        lines.append(objective)
+    weight_text = ", ".join(
+        f"{name} {value:.2f}"
+        for name, value in _ranked_scores(motivation.get("utility_weights"))
+        if value
+    )
+    if weight_text:
+        lines.append(f"What their training is weighted toward: {weight_text}")
+    affinity_text = ", ".join(
+        f"{untrusted_text.mark(name)} {value:.2f}"
+        for name, value in _ranked_scores(motivation.get("modality_affinity"))
+    )
+    if affinity_text:
+        lines.append(f"How much they like each way of riding (0-1): {affinity_text}")
+    if not lines:
+        return ""
+    return "\n".join(lines) + "\n\n"
 
 
 # ---------------------------------------------------------------------------
