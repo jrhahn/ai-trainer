@@ -315,6 +315,9 @@ export const DE: Record<string, string> = {
   'hard work in the two-week build-up after a long fever':
     'harte Einheiten im zweiwöchigen Wiedereinstieg nach langem Fieber',
   'hard work in the month after glandular fever': 'harte Einheiten im Monat nach Pfeifferschem Drüsenfieber',
+  // The fixed state chips under a reply (athlete_states).
+  'Not ill: the illness is removed': 'Doch nicht krank: die Krankheit ist gelöscht',
+  'Cleared by a doctor: the plan goes on': 'Ärztlich freigegeben: der Plan geht weiter',
   'Glandular fever cleared by a doctor: build up gradually':
     'Pfeiffersches Drüsenfieber ärztlich freigegeben: steig langsam wieder ein',
   'intensity while you have been tired for days': 'Intensität, obwohl du seit Tagen müde bist',
@@ -2043,6 +2046,27 @@ export const DE_PATTERNS: ReadonlyArray<readonly [RegExp, (m: RegExpMatchArray) 
     /^Glandular fever since (\d{4})-(\d{2})-(\d{2}): no hard training until (\d{4})-(\d{2})-(\d{2}) and a doctor's OK$/,
     (m) =>
       `Pfeiffersches Drüsenfieber seit ${m[3]}.${m[2]}.${m[1]}: kein hartes Training bis ${m[6]}.${m[5]}.${m[4]} und bis zum ärztlichen Okay`,
+  ],
+  // The other state chips under a reply (athlete_states.label and the labels
+  // beside it). patterns.test.ts has a case for every kind.
+  [
+    /^Warning sign on (\d{4})-(\d{2})-(\d{2}): no training until a doctor has checked it$/,
+    (m) => `Warnzeichen am ${m[3]}.${m[2]}.${m[1]}: kein Training, bis eine Ärztin oder ein Arzt es abgeklärt hat`,
+  ],
+  [
+    /^Pain since (\d{4})-(\d{2})-(\d{2}): no big-gear or low-cadence work$/,
+    (m) => `Schmerzen seit ${m[3]}.${m[2]}.${m[1]}: keine dicken Gänge, keine niedrige Trittfrequenz`,
+  ],
+  [
+    /^Ill with fever (since|until) (\d{4})-(\d{2})-(\d{2}): no training$/,
+    (m) => `Krank mit Fieber ${m[1] === 'since' ? 'seit' : 'bis'} ${m[4]}.${m[3]}.${m[2]}: kein Training`,
+  ],
+  [/^Ill (since|until) (\d{4})-(\d{2})-(\d{2})$/, (m) => `Krank ${m[1] === 'since' ? 'seit' : 'bis'} ${m[4]}.${m[3]}.${m[2]}`],
+  [/^Tired for days: easy until (\d{4})-(\d{2})-(\d{2})$/, (m) => `Seit Tagen müde: locker bis ${m[3]}.${m[2]}.${m[1]}`],
+  [/^Less to give on (\d{4})-(\d{2})-(\d{2})$/, (m) => `Weniger Kraft am ${m[3]}.${m[2]}.${m[1]}`],
+  [
+    /^Well again: easy days until (\d{4})-(\d{2})-(\d{2})$/,
+    (m) => `Wieder gesund: lockere Tage bis ${m[3]}.${m[2]}.${m[1]}`,
   ],
 ]
 
