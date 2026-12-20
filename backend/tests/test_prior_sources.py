@@ -156,9 +156,17 @@ def test_joint_pain_is_practice_and_cites_nothing():
 def test_the_illness_search_leaves_out_surgical_return_to_sport():
     """The words "infection" and "return to sport" also match orthopaedic papers (ACL
     graft, open fracture, Achilles repair); 6 of 21 baseline hits were such
-    (ai-trainer-ops#387). Surgical titles are left out."""
+    (ai-trainer-ops#387). The search names illness, not a bare infection, and
+    leaves surgical titles out."""
     for name in (plan_priors.PRIOR_ILLNESS, plan_priors.PRIOR_FEVER):
         query = _priors()[name]["query"]
+        topic = re.match(r"TITLE_ABS:\(([^)]*)\)", query)
+        assert topic and set(topic.group(1).split(" OR ")) == {
+            "illness",
+            "respiratory",
+            "viral",
+            "fever",
+        }
         excluded = re.search(r"AND NOT TITLE:\(([^)]*)\)", query)
         assert excluded and {"surgery", "fracture", "ligament"} <= set(
             excluded.group(1).split(" OR ")
