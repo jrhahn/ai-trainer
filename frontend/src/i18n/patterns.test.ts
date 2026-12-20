@@ -163,3 +163,81 @@ describe('the glandular-fever chips, in German', () => {
     expect(source).toContain('"Glandular fever cleared by a doctor: build up gradually"')
   })
 })
+
+// Every state chip under a coach reply, in German with German dates. A kind
+// added to athlete_states.py without a row here fails the first test: give it
+// its German words in de.ts and a row below.
+describe('the state chips, in German', () => {
+  const chips: Record<string, ReadonlyArray<readonly [string, string]>> = {
+    ill: [
+      ['Ill since 2026-12-18', 'Krank seit 18.12.2026'],
+      ['Ill until 2026-12-21', 'Krank bis 21.12.2026'],
+    ],
+    fever: [
+      ['Ill with fever since 2026-12-18: no training', 'Krank mit Fieber seit 18.12.2026: kein Training'],
+      ['Ill with fever until 2026-12-21: no training', 'Krank mit Fieber bis 21.12.2026: kein Training'],
+    ],
+    reduced: [['Less to give on 2026-12-20', 'Weniger Kraft am 20.12.2026']],
+    tired: [['Tired for days: easy until 2026-12-22', 'Seit Tagen müde: locker bis 22.12.2026']],
+    clearance: [
+      [
+        'Warning sign on 2026-12-19: no training until a doctor has checked it',
+        'Warnzeichen am 19.12.2026: kein Training, bis eine Ärztin oder ein Arzt es abgeklärt hat',
+      ],
+      ['Cleared by a doctor: the plan goes on', 'Ärztlich freigegeben: der Plan geht weiter'],
+    ],
+    injury: [
+      [
+        'Pain since 2026-12-17: no big-gear or low-cadence work',
+        'Schmerzen seit 17.12.2026: keine dicken Gänge, keine niedrige Trittfrequenz',
+      ],
+    ],
+    mono: [
+      [
+        "Glandular fever since 2026-12-19: no hard training until 2027-01-15 and a doctor's OK",
+        'Pfeiffersches Drüsenfieber seit 19.12.2026: kein hartes Training bis 15.01.2027 und bis zum ärztlichen Okay',
+      ],
+      [
+        'Glandular fever cleared by a doctor: build up gradually',
+        'Pfeiffersches Drüsenfieber ärztlich freigegeben: steig langsam wieder ein',
+      ],
+    ],
+  }
+  // Not tied to one kind: an illness taken back or over.
+  const ending: ReadonlyArray<readonly [string, string]> = [
+    ['Not ill: the illness is removed', 'Doch nicht krank: die Krankheit ist gelöscht'],
+    ['Well again: easy days until 2026-12-23', 'Wieder gesund: lockere Tage bis 23.12.2026'],
+  ]
+  const source = readFileSync(resolve(__dirname, '../../../backend/domain/athlete_states.py'), 'utf8')
+
+  it('has German words for every kind the backend stores', () => {
+    const kinds = [...source.matchAll(/^KIND_\w+ = "(\w+)"$/gm)].map((m) => m[1]).sort()
+    expect(kinds.length).toBeGreaterThan(0)
+    expect(kinds).toEqual(Object.keys(chips).sort())
+  })
+
+  it.each([...Object.values(chips).flat(), ...ending])('words “%s” in German', (english, german) => {
+    expect(translate('de', english)).toBe(german)
+    expect(translate('en', english)).toBe(english)
+  })
+
+  it('is still the label the backend writes', () => {
+    for (const part of [
+      'f"Warning sign on {starts_on.isoformat()}: no training until a doctor "',
+      '"has checked it"',
+      'return f"Pain since {starts_on.isoformat()}: no big-gear or low-cadence work"',
+      'return f"Ill with fever since {starts_on.isoformat()}: no training"',
+      'return f"Ill with fever until {ends_on.isoformat()}: no training"',
+      'return f"Ill since {starts_on.isoformat()}"',
+      'return f"Ill until {ends_on.isoformat()}"',
+      'return f"Tired for days: easy until {(ends_on or starts_on).isoformat()}"',
+      'return f"Less to give on {starts_on.isoformat()}"',
+      'return "Not ill: the illness is removed"',
+      'return "Cleared by a doctor: the plan goes on"',
+      'f"Well again: easy days until "',
+      'f"{(ends_on + timedelta(days=easy_days)).isoformat()}"',
+    ]) {
+      expect(source, part).toContain(part)
+    }
+  })
+})

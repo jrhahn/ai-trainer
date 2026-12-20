@@ -19,7 +19,13 @@ from datetime import date, datetime, timedelta, timezone
 
 from . import coach_memory as coach_memory_notes
 from . import run_durability, training_monotony, training_phase
-from domain import plan_compliance, run_model, untrusted_text
+from domain import (
+    efficiency_factor,
+    medical_line,
+    plan_compliance,
+    run_model,
+    untrusted_text,
+)
 from domain.activity_identity import (
     CYCLING_FAMILY,
     SPORT_RUNNING,
@@ -5440,6 +5446,67 @@ def training_monotony_section(distribution) -> str:
         "as fact):\n"
         f"  {training_monotony.distribution_statement(distribution)}"
     )
+
+
+def efficiency_factor_section(
+    trend, *, illness_until: date | None = None, health_rule_present: bool = False
+) -> str:
+    """The Efficiency Factor trend, when it moved (ai-trainer-ops#389).
+
+    Silent while there are too few comparable rides and while the trend is
+    steady: an athlete whose power per heartbeat holds does not need a paragraph
+    saying so. A rise is aerobic progress the coach may name; a clear fall asks
+    for more caution, more so after an illness. Never a rule: nothing here
+    blocks or changes a session on EF alone, and the caveats travel with the
+    figure, because heat, fuelling, fatigue, caffeine and a wrist sensor move EF
+    without any change in fitness.
+
+    ``illness_until`` is the last day of an illness that ended in, or reaches
+    into, the recent window. When the athlete-state section already carries the
+    health rule (``health_rule_present``) it is not said twice; otherwise the
+    coach is given the app's fixed not-a-doctor line (``domain.medical_line``)
+    for the one sentence that links the drop to the illness.
+    """
+    if trend is None or trend.direction not in (
+        efficiency_factor.RISING,
+        efficiency_factor.FALLING,
+    ):
+        return ""
+    lines = [
+        "Efficiency Factor (normalized power / average heart rate on comparable "
+        "steady endurance rides of 45 min or more with a clean heart-rate stream; "
+        "computed from recorded rides, treat the figures as fact):",
+        f"  {efficiency_factor.trend_statement(trend)}",
+    ]
+    if trend.direction == efficiency_factor.RISING:
+        lines.append(
+            "  More power for the same heartbeat: aerobic progress you may name "
+            "when it fits, once, with the figures."
+        )
+    else:
+        lines.append(
+            "  Less power for the same heartbeat: a reason for more caution. "
+            "Favour easy volume and recovery over adding intensity, and ask how "
+            "the athlete feels before reading more into it. It never cancels or "
+            "blocks a session on its own."
+        )
+        if illness_until is not None:
+            lines.append(
+                f"  The athlete was ill until {illness_until.isoformat()}: be more "
+                "careful still and keep the return gradual. Say it as caution for "
+                "the training, never as a diagnosis."
+            )
+            if not health_rule_present:
+                lines.append(
+                    "  If you link the drop to the illness, add once, in the "
+                    "athlete's language, the app's line: "
+                    f'"{medical_line.not_a_doctor(False)}"'
+                )
+    lines.append(
+        "  Heat, fuelling, fatigue, caffeine and wrist-optical heart rate shift EF "
+        "without any change in fitness: one figure to weigh, not a verdict."
+    )
+    return "\n".join(lines)
 
 
 def run_durability_section(

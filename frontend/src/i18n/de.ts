@@ -314,6 +314,9 @@ export const DE: Record<string, string> = {
   'hard work in the two-week build-up after a long fever':
     'harte Einheiten im zweiwöchigen Wiedereinstieg nach langem Fieber',
   'hard work in the month after glandular fever': 'harte Einheiten im Monat nach Pfeifferschem Drüsenfieber',
+  // The fixed state chips under a reply (athlete_states).
+  'Not ill: the illness is removed': 'Doch nicht krank: die Krankheit ist gelöscht',
+  'Cleared by a doctor: the plan goes on': 'Ärztlich freigegeben: der Plan geht weiter',
   'Glandular fever cleared by a doctor: build up gradually':
     'Pfeiffersches Drüsenfieber ärztlich freigegeben: steig langsam wieder ein',
   'intensity while you have been tired for days': 'Intensität, obwohl du seit Tagen müde bist',
@@ -1905,6 +1908,30 @@ export const DE: Record<string, string> = {
   "Fitness is kept per sport: running does not raise your cycling fitness. Fatigue is one figure across all sports, because yesterday's run tires the legs for today's ride too. Form is a sport's fitness minus that shared fatigue. Strength training adds to fatigue but has no form of its own.":
     'Fitness wird je Sportart geführt: Laufen hebt deine Rad-Fitness nicht. Ermüdung ist eine Zahl über alle Sportarten, denn der Lauf von gestern ermüdet die Beine auch für die Fahrt heute. Form ist die Fitness einer Sportart minus diese gemeinsame Ermüdung. Krafttraining zählt zur Ermüdung, hat aber keine eigene Form.',
   'Your performance estimate': 'Deine Leistungsschätzung',
+  'Efficiency Factor': 'Effizienzfaktor',
+  'The Efficiency Factor (EF) is your normalized power divided by your average heart rate: the power you produce per heartbeat, after Allen and Coggan. The app computes it only on comparable rides: steady endurance rides of at least 45 minutes, with even power (normalized power at most 5 % above average power), an intensity of 55 to 80 % of your FTP and a clean heart-rate recording.':
+    'Der Effizienzfaktor (EF) ist deine normalisierte Leistung geteilt durch deine durchschnittliche Herzfrequenz: die Leistung, die du pro Herzschlag trittst, nach Allen und Coggan. Die App berechnet ihn nur auf vergleichbaren Fahrten: gleichmäßigen Grundlagenfahrten von mindestens 45 Minuten mit gleichmäßiger Leistung (normalisierte Leistung höchstens 5 % über der Durchschnittsleistung), einer Intensität von 55 bis 80 % deiner FTP und einer sauberen Herzfrequenzaufzeichnung.',
+  'It compares the median of the last 28 days with the 28 days before, once each holds at least three such rides. A rising EF is a sign of aerobic progress; a clearly falling one makes the coach more careful, especially after an illness. It never stops a session on its own.':
+    'Er vergleicht den Median der letzten 28 Tage mit dem der 28 Tage davor, sobald beide Zeiträume mindestens drei solcher Fahrten enthalten. Ein steigender EF ist ein Zeichen für aerobe Fortschritte; ein deutlich fallender macht den Coach vorsichtiger, besonders nach einer Krankheit. Er stoppt nie von sich aus eine Einheit.',
+  'Heat, fuelling, fatigue, caffeine and heart rate measured optically at the wrist distort EF, so the coach takes EF as a hint, not as a measurement. Rides analysed before this feature have no heart-rate check stored and do not count.':
+    'Hitze, Verpflegung, Müdigkeit, Koffein und eine optisch am Handgelenk gemessene Herzfrequenz verfälschen den EF. Deshalb nimmt der Coach den EF als Hinweis, nicht als Messung. Fahrten, die vor dieser Funktion ausgewertet wurden, haben keine gespeicherte Herzfrequenzprüfung und zählen nicht.',
+  'Efficiency Factor (EF)': 'Effizienzfaktor (EF)',
+  'Normalized power per heartbeat on comparable steady endurance rides. Higher means more power for the same heart rate.':
+    'Normalisierte Leistung pro Herzschlag auf vergleichbaren, gleichmäßigen Grundlagenfahrten. Höher heißt: mehr Leistung bei gleichem Puls.',
+  'Could not load the Efficiency Factor.': 'Der Effizienzfaktor konnte nicht geladen werden.',
+  'Efficiency Factor per comparable ride': 'Effizienzfaktor pro vergleichbarer Fahrt',
+  'Not enough comparable rides yet': 'Noch zu wenige vergleichbare Fahrten',
+  'The trend appears once the last {days} days and the {days} days before each hold at least {count} comparable rides (now {recent} and {previous}).':
+    'Der Trend erscheint, sobald die letzten {days} Tage und die {days} Tage davor je mindestens {count} vergleichbare Fahrten enthalten (jetzt {recent} und {previous}).',
+  'Median {recent} over the last {days} days, {previous} in the {days} days before ({change})':
+    'Median {recent} in den letzten {days} Tagen, {previous} in den {days} Tagen davor ({change})',
+  'Rising: a sign of aerobic progress.': 'Steigend: ein Zeichen für aerobe Fortschritte.',
+  'Clearly falling: take it more carefully for now.': 'Deutlich fallend: Lass es vorerst vorsichtiger angehen.',
+  'Steady.': 'Stabil.',
+  'Since your illness your EF has dropped clearly: build back up gently.':
+    'Seit deiner Krankheit ist dein EF deutlich gesunken: Steig behutsam wieder ein.',
+  'Heat, fuelling, fatigue, caffeine and wrist-optical heart rate distort EF.':
+    'Hitze, Verpflegung, Müdigkeit, Koffein und optische Pulsmessung am Handgelenk verfälschen den EF.',
   'From your last 60 activities the app estimates, for the bike, FTP, maximal aerobic power (MAP), VO2max, fractional utilisation, aerobic endurance, fatigue resistance and anaerobic capacity; for running, critical speed, D′ and threshold pace.':
     'Aus deinen letzten 60 Aktivitäten schätzt die App fürs Rad FTP, maximale aerobe Leistung (MAP), VO2max, fraktionelle Ausschöpfung, aerobe Ausdauer, Ermüdungsresistenz und anaerobe Kapazität; fürs Laufen kritische Geschwindigkeit, D′ und Schwellentempo.',
   'FTP comes from your best efforts between 10 and 60 minutes, MAP from your best 4 to 6 minutes, VO2max from MAP per kilogram (10.8 × W/kg + 7). From these values the app names your likely limiter, such as threshold, VO2max or durability.':
@@ -2076,6 +2103,27 @@ export const DE_PATTERNS: ReadonlyArray<readonly [RegExp, (m: RegExpMatchArray) 
     /^Glandular fever since (\d{4})-(\d{2})-(\d{2}): no hard training until (\d{4})-(\d{2})-(\d{2}) and a doctor's OK$/,
     (m) =>
       `Pfeiffersches Drüsenfieber seit ${m[3]}.${m[2]}.${m[1]}: kein hartes Training bis ${m[6]}.${m[5]}.${m[4]} und bis zum ärztlichen Okay`,
+  ],
+  // The other state chips under a reply (athlete_states.label and the labels
+  // beside it). patterns.test.ts has a case for every kind.
+  [
+    /^Warning sign on (\d{4})-(\d{2})-(\d{2}): no training until a doctor has checked it$/,
+    (m) => `Warnzeichen am ${m[3]}.${m[2]}.${m[1]}: kein Training, bis eine Ärztin oder ein Arzt es abgeklärt hat`,
+  ],
+  [
+    /^Pain since (\d{4})-(\d{2})-(\d{2}): no big-gear or low-cadence work$/,
+    (m) => `Schmerzen seit ${m[3]}.${m[2]}.${m[1]}: keine dicken Gänge, keine niedrige Trittfrequenz`,
+  ],
+  [
+    /^Ill with fever (since|until) (\d{4})-(\d{2})-(\d{2}): no training$/,
+    (m) => `Krank mit Fieber ${m[1] === 'since' ? 'seit' : 'bis'} ${m[4]}.${m[3]}.${m[2]}: kein Training`,
+  ],
+  [/^Ill (since|until) (\d{4})-(\d{2})-(\d{2})$/, (m) => `Krank ${m[1] === 'since' ? 'seit' : 'bis'} ${m[4]}.${m[3]}.${m[2]}`],
+  [/^Tired for days: easy until (\d{4})-(\d{2})-(\d{2})$/, (m) => `Seit Tagen müde: locker bis ${m[3]}.${m[2]}.${m[1]}`],
+  [/^Less to give on (\d{4})-(\d{2})-(\d{2})$/, (m) => `Weniger Kraft am ${m[3]}.${m[2]}.${m[1]}`],
+  [
+    /^Well again: easy days until (\d{4})-(\d{2})-(\d{2})$/,
+    (m) => `Wieder gesund: lockere Tage bis ${m[3]}.${m[2]}.${m[1]}`,
   ],
 ]
 
