@@ -1248,8 +1248,13 @@ async def adapt_training_plan(*args, **kwargs) -> list[dict]:
     """The days an adaptation wants to change — not a whole plan (#666).
 
     See :func:`_write_plan_days`; an empty list is a valid, common and often
-    correct answer.
+    correct answer. Filling is :func:`fill_training_plan`'s, so ``fill_dates``
+    is refused here: it would turn the adaptation into the fill.
     """
+    if "fill_dates" in kwargs:
+        raise TypeError(
+            "adapt_training_plan() takes no fill_dates; use fill_training_plan"
+        )
     return await _write_plan_days(*args, **kwargs)
 
 

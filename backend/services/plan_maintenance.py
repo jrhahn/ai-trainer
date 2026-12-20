@@ -509,15 +509,22 @@ async def fill_plan_window(
     ]
     if not days:
         return None
-    commit = await plan_pipeline.commit_plan(
-        db,
-        user,
-        [*plan, *days],
-        base_plan=plan,
-        source="nightly_maintenance",
-        now=now,
-        timezone_name=timezone_name,
-    )
+    # In a savepoint of its own (#281): a failed fill leaves the night's
+    # adaptation to run on the plan as it was.
+    try:
+        async with db.begin_nested():
+            commit = await plan_pipeline.commit_plan(
+                db,
+                user,
+                [*plan, *days],
+                base_plan=plan,
+                source="nightly_maintenance",
+                now=now,
+                timezone_name=timezone_name,
+            )
+    except Exception:
+        logger.warning("Plan fill write failed user_id=%s", user.id, exc_info=True)
+        return None
     # The adaptation asks the model next: not with the plan row locked (C2,
     # ai-trainer-ops#338).
     await plan_pipeline.release_plan_lock(db)

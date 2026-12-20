@@ -322,3 +322,44 @@ def test_a_new_day_is_held_to_the_priors():
     # No update at all still checks nothing.
     assert check([]) == []
     assert len(seen) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_failed_fill_write_leaves_the_adaptation_to_run(monkeypatch, writer):
+    """The fill's write in a savepoint of its own (#281): the night goes on."""
+    real = plan_pipeline.commit_plan
+    writes: list[int] = []
+
+    async def first_fails(*args, **kwargs):
+        writes.append(1)
+        if len(writes) == 1:
+            raise RuntimeError("write failed")
+        return await real(*args, **kwargs)
+
+    async def recovery(plan, feedback, profile, **kwargs):
+        writer.append({"fill_dates": None})
+        return [{**_ride("2026-12-21"), "workoutType": "recovery"}]
+
+    monkeypatch.setattr(plan_pipeline, "commit_plan", first_fails)
+    monkeypatch.setattr(ai_service, "adapt_training_plan", recovery)
+    # Yesterday missed: the adaptation has its own reason to run.
+    plan = [_ride("2026-12-19"), *_short_plan()]
+    user_id = await _create_user_with_plan(email="savepoint@example.com", plan=plan)
+
+    result = await plan_maintenance.run_daily_plan_maintenance(
+        TestSessionLocal, now=NOW, timezone_name="Europe/Berlin"
+    )
+
+    assert result.failed == 0
+    by_date = {day["date"]: day for day in await _get_plan(user_id)}
+    assert by_date["2026-12-21"]["workoutType"] == "recovery"
+    # Nothing of the failed fill was stored.
+    assert "2026-12-23" not in by_date
+
+
+@pytest.mark.asyncio
+async def test_the_adaptation_refuses_fill_dates():
+    with pytest.raises(TypeError):
+        await ai_service.adapt_training_plan(
+            _short_plan(), [], {}, fill_dates=["2026-12-27"]
+        )
