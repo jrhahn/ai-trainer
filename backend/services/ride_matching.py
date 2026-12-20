@@ -1049,6 +1049,11 @@ def _competes_for_session(
 _QUESTION_HISTORY_ROWS = 30
 
 
+def _ride_order(ride: models.RideMetric) -> tuple[str, str]:
+    """Where a ride sits in time: its date, then its start on that date."""
+    return (str(ride.activity_date or ""), str(ride.activity_start_datetime or ""))
+
+
 async def review_matched_ride_and_adapt(
     db: AsyncSession,
     user: models.User,
@@ -1154,12 +1159,14 @@ async def _review_matched_ride_and_adapt(
 
     # Whether this note may ask what the ride was (ai-trainer-ops#391 C13): not
     # for a mixed ride outdoors, and not after two questions left unanswered.
+    # Only rides before this one: a ride reviewed late must not count the
+    # questions on rides that came after it.
     earlier_rides = [
         row
         for row in await crud.get_ride_metrics_history(
             db, user.id, limit=_QUESTION_HISTORY_ROWS
         )
-        if row.id != ride.id
+        if row.id != ride.id and _ride_order(row) < _ride_order(ride)
     ]
     questions_capped = not ride_purpose_question.may_ask_about_classification(
         earlier_rides

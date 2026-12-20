@@ -270,6 +270,7 @@ async def _review(
     interface_language: str | None = "German",
     feedback: str = "Ruhige Fahrt. Was war das für eine Einheit?",
     streams: dict | None = None,
+    later: int = 0,
 ) -> tuple[dict, str | None]:
     seen: dict = {}
 
@@ -309,6 +310,17 @@ async def _review(
             row.coach_note = fields.get("coach_note", "Was war das für eine Fahrt?")
             row.user_note = fields.get("user_note")
             row.purpose_question_status = fields.get("purpose_question_status")
+        for index in range(later):
+            row = await crud.upsert_ride_metric(
+                db,
+                user.id,
+                strava_activity_id=392_000 + index,
+                activity_date=f"2026-12-{20 + index:02d}",
+                sport_type="Ride",
+                ride_purpose="unknown",
+                classification_confidence="low",
+            )
+            row.coach_note = "Was war das für eine Fahrt?"
         ride = await crud.upsert_ride_metric(
             db,
             user.id,
@@ -433,4 +445,11 @@ async def test_the_review_does_not_ask_about_a_ride_the_athlete_named(monkeypatc
     seen, _ = await _review(
         monkeypatch, earlier=[], purpose="endurance", confidence="high", streams=short
     )
+    assert seen["ask_about_classification"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_ride_reviewed_late_counts_only_the_questions_before_it(monkeypatch):
+    """Two unanswered questions on rides after this one do not cap its review."""
+    seen, _ = await _review(monkeypatch, earlier=[], later=2)
     assert seen["ask_about_classification"] is True
