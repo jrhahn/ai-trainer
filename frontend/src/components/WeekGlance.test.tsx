@@ -98,8 +98,11 @@ describe('WeekGlance', () => {
 
   it('keeps the word on a phone only where there is no duration to show', () => {
     const cards = renderGlance()
-    expect(within(cards[0]).getByText('Cycling')).toHaveClass('hidden', 'sm:block')
-    expect(within(cards[1]).getByText('Rest day')).not.toHaveClass('hidden')
+    expect(within(cards[0]).getByText('Cycling')).toHaveClass('max-sm:hidden')
+    expect(within(cards[1]).getByText('Rest day')).not.toHaveClass('max-sm:hidden')
+    // Two lines broken at a hyphen, not one cut short: "Ruhetag" read "Ruh…" (ai-trainer-ops#391).
+    expect(within(cards[1]).getByText('Rest day')).toHaveClass('line-clamp-2', 'hyphens-auto')
+    expect(within(cards[1]).getByText('Rest day')).not.toHaveClass('truncate')
   })
 
   it('names the training on a day that also lists a rest slot', () => {
