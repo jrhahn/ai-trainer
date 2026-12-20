@@ -1260,7 +1260,7 @@ async def test_a_walk_claimed_without_the_change_is_still_noted():
     )
 
 
-# --- A ridden change the reply never names (ai-trainer-ops#150) -----------------
+# --- A ridden change the reply never names (ai-trainer-ops#150, #266) ----------
 
 # Their own names: MONDAY above belongs to the state tests.
 NAMED_WEDNESDAY = date(2026, 10, 7)
@@ -1338,89 +1338,152 @@ GERMAN_DAY = (
 )
 
 
+# A changed day is named by its summary under the reply (ai-trainer-ops#266):
+# the field replaced a regex over the prose, which in 45 days of production
+# first drafts never found a day the summaries did not name. Only a reply the
+# schema held has summaries, so these ask as Gemini.
+_GEMINI = {"provider": "gemini"}
+
+
+def _summarised(day: dict, text: str = "Die Fahrt wird 75 Minuten lang.") -> dict:
+    return {**day, "summary": text}
+
+
 @pytest.mark.asyncio
-async def test_a_change_the_reply_does_not_name_is_written_again():
+async def test_a_change_without_its_summary_is_written_again():
     coming = _coming_day()
     day = date.fromisoformat(coming["date"])
     weekday = GERMAN_DAY[day.weekday()]
     longer = {**coming, "durationMinutes": 75}
     chat, calls = _coach(
-        {
-            "response": "Kürz die Fahrt einfach, wenn du müde bist.",
-            "planUpdates": [longer],
-        },
+        # The prose names the day; the athlete still sees no summary under it.
         {
             "response": f"Ich habe den {weekday} auf 75 Minuten gesetzt.",
             "planUpdates": [longer],
         },
+        {
+            "response": f"Ich habe den {weekday} auf 75 Minuten gesetzt.",
+            "planUpdates": [_summarised(longer)],
+        },
     )
 
     with patch.object(ai_service, "_chat_history", side_effect=chat):
         result = await ai_service.ask_trainer(
-            "Was mache ich, wenn ich müde bin?", [coming], PROFILE
+            "Was mache ich, wenn ich müde bin?", [coming], PROFILE, **_GEMINI
         )
 
     assert len(calls) == 2
-    assert (
-        f"{coming['date']}, and your reply does not mention it"
-        in calls[1][-1]["content"]
-    )
-    assert result["response"] == f"Ich habe den {weekday} auf 75 Minuten gesetzt."
+    request = calls[1][-1]["content"]
+    assert f"{coming['date']}, and give no summary for it" in request
+    assert "the app shows it under your reply" in request
+    assert result["rewrite_reasons"] == ["unmentioned"]
+    assert result["day_summaries"] == [
+        {"date": coming["date"], "summary": "Die Fahrt wird 75 Minuten lang."}
+    ]
 
 
 @pytest.mark.asyncio
-async def test_a_kept_unnamed_change_carries_no_note():
+async def test_a_kept_unsummarised_change_carries_no_note():
     # The owner, 2026-10-24 (ai-trainer-ops#239): the app's "Hinweis: Diese
     # Antwort ändert auch …, ohne es zu nennen." can go. The rewrite still asks.
     coming = _coming_day()
     longer = {**coming, "durationMinutes": 75}
-    chat, calls = _coach(
-        {
-            "response": "Kürz die Fahrt einfach, wenn du müde bist.",
-            "planUpdates": [longer],
-        },
-        {
-            "response": "Kürz die Fahrt einfach, wenn du müde bist.",
-            "planUpdates": [longer],
-        },
-    )
+    reply = {
+        "response": "Kürz die Fahrt einfach, wenn du müde bist.",
+        "planUpdates": [longer],
+    }
+    chat, calls = _coach(reply, reply)
 
     with patch.object(ai_service, "_chat_history", side_effect=chat):
         result = await ai_service.ask_trainer(
-            "Was mache ich, wenn ich müde bin?", [coming], PROFILE
+            "Was mache ich, wenn ich müde bin?", [coming], PROFILE, **_GEMINI
         )
 
     assert len(calls) == 2
     assert result["response"] == "Kürz die Fahrt einfach, wenn du müde bist."
+    assert result["notes"] == []
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("asked", ["heute", "weekday"])
-async def test_a_day_the_question_names_needs_no_mention(asked):
+async def test_a_summarised_change_needs_no_name_in_the_reply():
     # "fahre ich heute Rennrad oder MTB?" answered with "ich habe die geplante
-    # Ausfahrt auf dem MTB eingetragen" (ai-trainer-ops#239): the athlete named
-    # the day, so nobody can miss which one changed.
-    offset = 0 if asked == "heute" else 3
-    coming = _coming_day(offset)
-    day = date.fromisoformat(coming["date"])
-    when = "heute" if asked == "heute" else f"am {GERMAN_DAY[day.weekday()]}"
+    # Ausfahrt auf dem MTB eingetragen" (ai-trainer-ops#239): the summary under
+    # the reply names the day, whatever the prose says.
+    coming = _coming_day(0)
     on_the_mtb = {**coming, "title": "MTB-Ausfahrt", "durationMinutes": 75}
     reply = (
         "Nimm das Mountainbike, ich habe die geplante Ausfahrt auf dem MTB eingetragen."
     )
-    chat, calls = _coach({"response": reply, "planUpdates": [on_the_mtb]})
+    chat, calls = _coach(
+        {
+            "response": reply,
+            "planUpdates": [_summarised(on_the_mtb, "MTB statt Rennrad, 75 Minuten.")],
+        }
+    )
 
     with patch.object(ai_service, "_chat_history", side_effect=chat):
         result = await ai_service.ask_trainer(
-            f"Fahre ich {when} Rennrad oder MTB?", [coming], PROFILE
+            "Fahre ich heute Rennrad oder MTB?", [coming], PROFILE, **_GEMINI
         )
 
     assert len(calls) == 1
     assert result["response"] == reply
 
 
+@pytest.mark.parametrize(
+    ("summarised", "missed"),
+    [
+        # Every changed day summarised: nothing missed.
+        ((1, 2), ()),
+        # One of two left without: that one.
+        ((1,), (2,)),
+        # None: both, in the order of the updates.
+        ((), (1, 2)),
+    ],
+)
+def test_each_changed_day_needs_its_own_summary(summarised, missed):
+    coming = {offset: _coming_day(offset) for offset in (1, 2)}
+    plan = list(coming.values())
+    updates = [{**day, "durationMinutes": 90} for day in plan]
+    result = {
+        # Prose that names neither day and both: the prose is not read.
+        "response": "Montag Dienstag Mittwoch Donnerstag Freitag Samstag Sonntag.",
+        "plan_updates": updates,
+        "day_summaries": [
+            {"date": coming[offset]["date"], "summary": "Länger."}
+            for offset in summarised
+        ],
+    }
+
+    today = date.fromisoformat(_coming_day(0)["date"])
+    findings = ai_service._reply_findings(result, [], None, plan=plan, today=today)
+
+    assert findings.unmentioned == tuple(
+        date.fromisoformat(coming[offset]["date"]) for offset in missed
+    )
+    assert ("unmentioned" in findings.reasons()) is bool(missed)
+
+
 @pytest.mark.asyncio
-async def test_a_past_day_needs_no_mention():
+async def test_a_reply_the_schema_did_not_hold_is_not_asked_for_summaries():
+    # The OpenAI provider ignores the response schema (services.llm): its
+    # replies carry no summaries, and their absence says nothing.
+    coming = _coming_day()
+    longer = {**coming, "durationMinutes": 75}
+    chat, calls = _coach(
+        {"response": "Kürz die Fahrt, wenn du müde bist.", "planUpdates": [longer]}
+    )
+
+    with patch.object(ai_service, "_chat_history", side_effect=chat):
+        await ai_service.ask_trainer(
+            "Was mache ich, wenn ich müde bin?", [coming], PROFILE, provider="openai"
+        )
+
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_past_day_needs_no_summary():
     # PLAN's day is in April 2026, long before the app's today.
     longer = {**PLAN[0], "durationMinutes": 75}
     chat, calls = _coach(
@@ -1428,19 +1491,21 @@ async def test_a_past_day_needs_no_mention():
     )
 
     with patch.object(ai_service, "_chat_history", side_effect=chat):
-        await ai_service.ask_trainer("Was mache ich, wenn ich müde bin?", PLAN, PROFILE)
+        await ai_service.ask_trainer(
+            "Was mache ich, wenn ich müde bin?", PLAN, PROFILE, **_GEMINI
+        )
 
     assert len(calls) == 1
 
 
 @pytest.mark.asyncio
-async def test_a_reworded_day_needs_no_mention():
+async def test_a_reworded_day_needs_no_summary():
     reworded = {**PLAN[0], "description": "Steady ride, keep it smooth"}
     chat, calls = _coach(
         {"response": "Passt so, viel Spaß.", "planUpdates": [reworded]}
     )
 
     with patch.object(ai_service, "_chat_history", side_effect=chat):
-        await ai_service.ask_trainer("Wie sieht es aus?", PLAN, PROFILE)
+        await ai_service.ask_trainer("Wie sieht es aus?", PLAN, PROFILE, **_GEMINI)
 
     assert len(calls) == 1

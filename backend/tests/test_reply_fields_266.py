@@ -253,8 +253,10 @@ async def test_a_change_carried_and_claimed_as_none_is_counted_as_understated():
 
 @pytest.mark.asyncio
 async def test_every_changed_day_with_its_sentence_is_named_by_the_fields():
+    """The regex over the prose is gone: its label reads "none" (#266)."""
     plan = [_day(_iso(1), "Threshold Intervals")]
-    clean_before = _count("day_named", "clean", "clean")
+    clean_before = _count("day_named", "none", "clean")
+    regex_before = _count("day_named", "clean", "clean")
 
     await _ask(
         {
@@ -271,7 +273,8 @@ async def test_every_changed_day_with_its_sentence_is_named_by_the_fields():
         plan,
     )
 
-    assert _count("day_named", "clean", "clean") == clean_before + 1
+    assert _count("day_named", "none", "clean") == clean_before + 1
+    assert _count("day_named", "clean", "clean") == regex_before
 
 
 @pytest.mark.asyncio
@@ -323,8 +326,9 @@ async def test_an_ftp_claimed_as_set_is_found_by_the_field_alone():
 @pytest.mark.asyncio
 async def test_a_changed_day_without_its_sentence_is_counted_by_the_fields():
     plan = [_day(_iso(1), "Threshold Intervals"), _day(_iso(2))]
-    found_before = _count("day_named", "clean", "found")
-    clean_before = _count("day_named", "clean", "clean")
+    found_before = _count("day_named", "none", "found")
+    clean_before = _count("day_named", "none", "clean")
+    regex_before = _count("day_named", "clean", "found")
 
     await _ask(
         {
@@ -342,8 +346,10 @@ async def test_a_changed_day_without_its_sentence_is_counted_by_the_fields():
         plan,
     )
 
-    assert _count("day_named", "clean", "found") == found_before + 1
-    assert _count("day_named", "clean", "clean") == clean_before
+    # Counted once, for the first draft: the rewrite it asks for is not.
+    assert _count("day_named", "none", "found") == found_before + 1
+    assert _count("day_named", "none", "clean") == clean_before
+    assert _count("day_named", "clean", "found") == regex_before
 
 
 # --- a change over several days: the span check beside affectedUntil -----------

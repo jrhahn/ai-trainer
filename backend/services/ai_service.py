@@ -1729,7 +1729,8 @@ class _Findings:
     profile_ftp: int | None = None
     # The athlete's language, when the reply is clearly in the other one (#149).
     language: str | None = None
-    # Days the reply's ridden changes touch that it never names (#150).
+    # Days the reply's ridden changes touch that no summary under it names
+    # (#150; the field, not the prose, since ai-trainer-ops#266).
     unmentioned: tuple[datetime.date, ...] = ()
     # A duration the reply gives for a changed day that its update does not
     # hold: (day, minutes said, minutes planned) (#150).
@@ -2009,17 +2010,22 @@ def _mentions_day(text: str, day: datetime.date, today: datetime.date | None) ->
     return any(re.search(pattern, lower) for pattern in dates)
 
 
-def _unmentioned_changes(
-    response: str, updates: list[dict], today: datetime.date | None, question: str = ""
+def _unsummarised_changes(
+    updates: list[dict], summaries: list[dict], today: datetime.date | None
 ) -> list[datetime.date]:
-    """The days a reply's ridden changes touch that the reply never names
-    (ai-trainer-ops#150). On 2026-10-06 a reply cut Wednesday's ride from 120 to
-    105 minutes and changed Friday's exercises, and asked the athlete whether it
-    should change anything; the athlete learned of the change from the plan.
+    """The days a reply's ridden changes touch that have no summary under the
+    reply (ai-trainer-ops#150, #266). On 2026-10-06 a reply cut Wednesday's
+    ride from 120 to 105 minutes and changed Friday's exercises, and asked the
+    athlete whether it should change anything; the athlete learned of the
+    change from the plan.
 
-    A day the athlete's own question names counts as named: "fahre ich heute
-    Rennrad oder MTB?" answered with "ich habe die geplante Ausfahrt auf dem
-    MTB eingetragen" leaves no doubt which day changed (ai-trainer-ops#239)."""
+    Each update carries its own one-sentence ``summary``, which the app shows
+    under the reply with the day's name ("Changed in the plan"). A regex over
+    the prose looked for the day's name instead; in 45 days of production first
+    drafts it never found a day the summaries did not name, so the field is the
+    check now. It also names the day when the reply does not and the athlete's
+    question did ("fahre ich heute Rennrad oder MTB?", ai-trainer-ops#239)."""
+    summarised = {str(item.get("date")) for item in summaries if isinstance(item, dict)}
     missed: list[datetime.date] = []
     for update in updates:
         try:
@@ -2030,10 +2036,7 @@ def _unmentioned_changes(
         # today and what is coming.
         if today is not None and day < today:
             continue
-        named = _mentions_day(response, day, today) or _mentions_day(
-            question, day, today
-        )
-        if day not in missed and not named:
+        if day not in missed and str(update.get("date")) not in summarised:
             missed.append(day)
     return missed
 
@@ -2283,9 +2286,14 @@ def _reply_findings(
     reply_language: str | None = None,
     plan: list[dict] | None = None,
     today: datetime.date | None = None,
+    summaries_held: bool = True,
 ) -> _Findings:
     """The numbers a reply cannot trace, the priors it breaks or leaves broken,
-    and a change it claims but does not carry."""
+    and a change it claims but does not carry.
+
+    ``summaries_held``: whether the response schema held the reply, so that a
+    changed day without a summary is one the reply left out (ai-trainer-ops#266).
+    """
     updates = result.get("plan_updates") or []
     context = _with_plan_change(audited_context, updates)
     numbers = list(
@@ -2304,10 +2312,12 @@ def _reply_findings(
     carried = (
         ridden or result.get("ride_label_update") or result.get("ride_note_update")
     )
-    # Only where the plan is known: without it every update counts as ridden.
+    # Only where the plan is known (without it every update counts as ridden)
+    # and the schema held the reply: a provider that ignores it sends no
+    # summaries, and their absence says nothing (ai-trainer-ops#266).
     unmentioned = (
-        tuple(_unmentioned_changes(result["response"], ridden, today, question))
-        if plan is not None
+        tuple(_unsummarised_changes(ridden, result.get("day_summaries") or [], today))
+        if plan is not None and summaries_held
         else ()
     )
     durations = tuple(_duration_mismatches(result["response"], ridden, today))
@@ -2400,7 +2410,8 @@ def _count_prose_checks(result: dict, findings: _Findings) -> None:
         summarised = {item["date"] for item in result.get("day_summaries") or []}
         metrics.record_prose_check(
             check="day_named",
-            prose=bool(findings.unmentioned),
+            # No regex any more: the field is the check (ai-trainer-ops#266).
+            prose=None,
             # A changed day the athlete would not see named under the reply.
             fields="found" if set(findings.ridden_dates) - summarised else "clean",
         )
@@ -2477,9 +2488,10 @@ def _rewrite_request(findings: _Findings) -> str:
             for d in findings.unmentioned
         )
         parts.append(
-            f"your planUpdates change {days}, and your reply does not mention it. Say "
-            "in the reply what you changed on each of those days, or leave them as "
-            "they were."
+            f"your planUpdates change {days}, and give no summary for it. Give each "
+            "of those updates its summary, one short sentence on what changes that "
+            "day (the app shows it under your reply), or leave those days as they "
+            "were."
         )
     for day, said, planned in findings.durations:
         parts.append(
@@ -2881,6 +2893,7 @@ async def ask_trainer(
         reply_language,
         plan,
         today_date,
+        summaries_held=provider == "gemini",
     )
     # Only a reply the schema held has the fields to compare: the OpenAI
     # provider ignores the schema (services.llm), so its replies would count as
@@ -2927,6 +2940,7 @@ async def ask_trainer(
             reply_language,
             plan,
             today_date,
+            summaries_held=provider == "gemini",
         )
     rewritten["rewritten"] = True
     rewritten["rewrite_reasons"] = rewrite_reasons

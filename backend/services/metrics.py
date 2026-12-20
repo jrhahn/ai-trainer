@@ -197,7 +197,8 @@ def record_prose_check(*, check: str, prose: bool | None, fields: str) -> None:
 
     A check whose regex is gone passes ``prose=None`` and is counted as
     ``prose="none"``: the fields are then the check itself, and their counts go
-    on (the FTP and the plan claim since ai-trainer-ops#266).
+    on (the FTP claim, the plan claim and the named day since
+    ai-trainer-ops#266).
     """
     COACH_PROSE_CHECKS.labels(
         check=check,
