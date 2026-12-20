@@ -832,6 +832,10 @@ export const DE: Record<string, string> = {
   '{level} level': 'Niveau {level}',
   'Your plan starts from your answers': 'Dein Plan beginnt mit deinen Antworten',
   '{count} of {total} activities': '{count} von {total} Aktivitäten',
+  // The week's progress line on the dashboard (ai-trainer-ops#391 U1).
+  '{done} of {planned}': '{done} von {planned}',
+  '{count} of {total} session': '{count} von {total} Einheit',
+  '{count} of {total} sessions': '{count} von {total} Einheiten',
   'From {total} activities on, your coach learns from your rides, not only from your answers.':
     'Ab {total} Aktivitäten lernt dein Coach aus deinen Fahrten, nicht nur aus deinen Antworten.',
   // Before the answers the plan rests on; "Genutzt" read as a verb (ai-trainer-ops#223).
