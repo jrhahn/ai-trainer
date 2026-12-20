@@ -322,10 +322,12 @@ async def test_daily_maintenance_does_not_overwrite_concurrent_user_edits(monkey
                 row.plan = user_edited
         return row
 
+    # Each tweak changes the session, not only its words: a reworded day is
+    # no change and is dropped before the write (ai-trainer-ops#391 C5).
     async def fake_adapt_training_plan(plan, *args, **kwargs):
         return [
-            {**_day("2026-06-08"), "title": "AI Version"},
-            {**plan[1], "title": "AI Tweaked Future"},
+            {**_day("2026-06-08"), "title": "AI Version", "durationMinutes": 75},
+            {**plan[1], "title": "AI Tweaked Future", "durationMinutes": 75},
         ]
 
     async def fake_weather_context(*args, **kwargs):
@@ -355,6 +357,7 @@ async def test_daily_maintenance_does_not_overwrite_concurrent_user_edits(monkey
     assert by_date["2026-06-08"]["durationMinutes"] == 45
     # Untouched day gets AI tweak applied.
     assert by_date["2026-06-10"]["title"] == "AI Tweaked Future"
+    assert by_date["2026-06-10"]["durationMinutes"] == 75
 
 
 def test_seconds_until_next_daily_run_uses_configured_hour_and_timezone():

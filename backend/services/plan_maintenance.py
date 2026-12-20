@@ -424,6 +424,18 @@ async def adapt_plan(
             db, user.id, now=now, timezone_name=timezone_name
         ),
     )
+    # A day sent back reworded, the session as it was, is no change: no history
+    # row, no chat message naming it (ai-trainer-ops#391 C5). When nothing real
+    # is left the run wrote nothing and says nothing.
+    plan_updates, unchanged = plan_pipeline.material_updates(plan, plan_updates)
+    if unchanged:
+        logger.info(
+            "Plan adaptation dropped %d update(s) that changed no session "
+            "user_id=%s source=%s",
+            len(unchanged),
+            user.id,
+            source,
+        )
     proposed_plan = apply_maintenance_updates(plan, plan_updates, today)
     if proposed_plan is None:
         return None
