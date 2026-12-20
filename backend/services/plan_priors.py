@@ -31,7 +31,11 @@ The priors and their evidence:
   and a graded return after, with no fixed number of days. The IOC consensus
   on acute respiratory infections (Schwellnus et al. 2022, part 1) and its
   meta-analysis (Snyders et al. 2022: symptoms last 7.1 days on average) are
-  the newer sources for the return (ai-trainer-ops#387). The prior is no
+  the newer sources for the return (ai-trainer-ops#387). Back from a fever,
+  the coach names the warning signs to stop and see a doctor for (chest
+  pain, a racing or irregular heartbeat, unusual breathlessness): the expert
+  consensus on cardiac screening of athletes after COVID-19 (Phelan et al.
+  2020, doi:10.1016/j.jcmg.2020.10.005). The prior is no
   intensity while ill and for ``athlete_states.RETURN_EASY_DAYS`` days after.
   With fever or symptoms below the neck (``athlete_states.KIND_FEVER``): no
   session at all while ill, and easy for at least as many days as it lasted.
@@ -39,6 +43,20 @@ The priors and their evidence:
   of 2026-12-15 on ai-trainer-ops#384): a fever rests every session, and an
   illness without one takes the intensity out, in every write but the
   athlete's own. The easy days after stay a prior.
+* **Long illness return** (heuristic). After a fever of a week or more, the
+  return is a graded build-up of at least two weeks, not as many easy days as
+  the fever lasted (the owner's yes of 2026-12-20, ai-trainer-ops#387). The
+  evidence is weak: a review of bed rest in healthy non-athletes (Spiering,
+  Weakley & Mujika 2023, doi:10.1007/s40279-023-01889-y) found performance dropping within days and at least
+  2-4 weeks of progressive rehabilitation needed after up to 28 days in bed;
+  no study in athletes. Intensity in the days past the usual return is
+  reported under this label, so the heuristic is not passed off as consensus.
+* **Glandular fever** (expert consensus). Pfeiffer, mononucleosis, EBV: no
+  intensity for about a month from the first symptoms, and a doctor's OK
+  before hard training comes back. The AMSSM position statement (Putukian et
+  al. 2023, doi:10.1097/jsm.0000000000001161): a splenic rupture, rare, typically happens within a month of
+  symptom onset, which is why activity is restricted. A guard as well
+  (``illness_guard``).
 * **Medical clearance** (expert consensus). After a warning sign (chest pain,
   fainting, a racing heart, breathlessness, dizziness): no session until a
   doctor has checked it. The ESC 2020 guidelines on sports cardiology
@@ -128,6 +146,11 @@ PRIOR_ILLNESS = "illness"
 PRIOR_FEVER = "illness-fever"
 # A session before a doctor has checked a warning sign (ai-trainer-ops#338, A1).
 PRIOR_CLEARANCE = "medical-clearance"
+# Intensity in the longer build-up after a fever of a week or more
+# (ai-trainer-ops#387).
+PRIOR_LONG_RETURN = "illness-long-return"
+# Intensity in glandular fever's month (ai-trainer-ops#387).
+PRIOR_MONO = "glandular-fever"
 PRIOR_REDUCED_DAY = "reduced-day"
 PRIOR_TIREDNESS = "lasting-tiredness"
 # Pain in a knee or another joint: no low-cadence, big-gear or torque work
@@ -602,12 +625,38 @@ def _states(plan, today, states) -> list[PriorDeparture]:
                         tuple(riding),
                     )
                 )
-        if athlete_states.is_ill(state.kind):
-            last = end + timedelta(
-                days=athlete_states.return_days(
-                    state.kind, state.starts_on, state.ends_on
+        elif state.kind == athlete_states.KIND_MONO and state.ends_on is None:
+            # Ended only by a doctor's OK, which releases it at once.
+            hard = _intense_dates(plan, max(state.starts_on, today), end)
+            if hard:
+                found.append(
+                    PriorDeparture(
+                        PRIOR_MONO,
+                        EVIDENCE_CONSENSUS,
+                        f"Intensity on {', '.join(d.isoformat() for d in hard)}; the "
+                        f"athlete has glandular fever (since "
+                        f"{state.starts_on.isoformat()}): no hard training until "
+                        f"{end.isoformat()}, about a month from the first symptoms, "
+                        "unless a doctor has cleared them.",
+                        tuple(hard),
+                    )
                 )
+        if athlete_states.is_ill(state.kind):
+            back = athlete_states.return_days(
+                state.kind, state.starts_on, state.ends_on
             )
+            # The usual return: as many easy days as a fever lasted. Past it, a
+            # long fever's build-up is a heuristic of its own (#387).
+            usual = (
+                max(
+                    athlete_states.RETURN_EASY_DAYS,
+                    (state.ends_on - state.starts_on).days + 1,
+                )
+                if athlete_states.long_fever(state.kind, state.starts_on, state.ends_on)
+                else back
+            )
+            last = end + timedelta(days=usual)
+            build_up = end + timedelta(days=back)
             # With fever, a session in the illness is the fever's finding.
             first = (
                 end + timedelta(days=1)
@@ -626,6 +675,26 @@ def _states(plan, today, states) -> list[PriorDeparture]:
                         tuple(hard),
                     )
                 )
+            later = _intense_dates(plan, max(last + timedelta(days=1), today), build_up)
+            if later:
+                found.append(
+                    PriorDeparture(
+                        PRIOR_LONG_RETURN,
+                        EVIDENCE_HEURISTIC,
+                        f"Intensity on {', '.join(d.isoformat() for d in later)}; the "
+                        f"athlete had a fever for "
+                        f"{(state.ends_on - state.starts_on).days + 1} days (until "
+                        f"{end.isoformat()}). After a fever of a week or more, the "
+                        f"return is a graded build-up of at least "
+                        f"{athlete_states.LONG_RETURN_DAYS} days: easy first, hard "
+                        f"sessions not before "
+                        f"{(build_up + timedelta(days=1)).isoformat()}.",
+                        tuple(later),
+                    )
+                )
+        elif state.kind == athlete_states.KIND_MONO:
+            # Its own finding above.
+            pass
         elif state.kind == athlete_states.KIND_INJURY:
             heavy = _torque_dates(plan, max(state.starts_on, today), end)
             if heavy:
@@ -892,6 +961,18 @@ def athlete_states_section(states, today: date) -> str:
                     f"ill (rest days only), then easy for at least as many days as "
                     f"the illness lasted ({back} or more)."
                 )
+            elif athlete_states.long_fever(
+                state.kind, state.starts_on, state.ends_on
+            ) and (state.ends_on is not None and state.ends_on < today):
+                days = (state.ends_on - state.starts_on).days + 1
+                lines.append(
+                    f"  - Was ill with fever for {days} days, until "
+                    f"{state.ends_on.isoformat()}. Prior (a cautious heuristic: "
+                    f"bed-rest studies in non-athletes, no study in athletes): a "
+                    f"graded build-up of at least {athlete_states.LONG_RETURN_DAYS} "
+                    f"days, volume first and easy, no hard sessions until "
+                    f"{easy_until.isoformat()}."
+                )
             elif state.ends_on is not None and state.ends_on < today:
                 lines.append(
                     f"  - Was ill until {state.ends_on.isoformat()}. Prior: easy "
@@ -909,6 +990,22 @@ def athlete_states_section(states, today: date) -> str:
                     f"  - Ill until {state.ends_on.isoformat()}. Prior: rest or easy "
                     f"only, then easy until {easy_until.isoformat()}."
                 )
+        elif state.kind == athlete_states.KIND_MONO and state.ends_on is not None:
+            lines.append(
+                f"  - Glandular fever since {state.starts_on.isoformat()}; a doctor "
+                f"has cleared them (until {state.ends_on.isoformat()} held). Build "
+                "hard training up gradually."
+            )
+        elif state.kind == athlete_states.KIND_MONO:
+            end = athlete_states.effective_end(state)
+            lines.append(
+                f"  - Glandular fever (Pfeiffer, mononucleosis) since "
+                f"{state.starts_on.isoformat()}. Prior and app rule (AMSSM "
+                f"consensus 2023): no hard training until {end.isoformat()}, about "
+                "a month from the first symptoms, easy or rest only; hard training "
+                "comes back only after a doctor's OK, then gradually. Ask them to "
+                "get that OK; never judge the spleen or the illness yourself."
+            )
         elif state.kind == athlete_states.KIND_CLEARANCE:
             if state.ends_on is None or state.ends_on >= today:
                 lines.append(
@@ -948,7 +1045,49 @@ def athlete_states_section(states, today: date) -> str:
                 "may allow easy riding, fever or chest symptoms ask for rest):"
             ),
             *lines,
+            *_health_lines(states, today),
         ]
+    )
+
+
+def _health_lines(states, today: date) -> list[str]:
+    """How the coach speaks about a health state (ai-trainer-ops#387): only
+    when one is there, so the static prompt carries none of it."""
+    kinds = {state.kind for state in states or ()}
+    if not kinds & _HEALTH_KINDS:
+        return []
+    lines = [
+        "Health in your reply: you are not a doctor. Present these rules as "
+        "caution for the training, never as a diagnosis or a treatment, and send "
+        "health questions to a doctor. The app puts one short not-a-doctor line "
+        "under your reply; do not repeat it in every message."
+    ]
+    if any(_back_from_fever(state, today) for state in states or ()):
+        lines.append(
+            "Back from a fever: name the warning signs once, in plain words: chest "
+            "pain, a racing or irregular heartbeat, or unusual breathlessness mean "
+            "stop and see a doctor."
+        )
+    return lines
+
+
+# The states a reply about health speaks to (ai-trainer-ops#387).
+_HEALTH_KINDS = frozenset(
+    {
+        *athlete_states.ILL_KINDS,
+        athlete_states.KIND_MONO,
+        athlete_states.KIND_CLEARANCE,
+        athlete_states.KIND_INJURY,
+    }
+)
+
+
+def _back_from_fever(state, today: date) -> bool:
+    """A fever that is over, with its return still ahead."""
+    return (
+        state.kind == athlete_states.KIND_FEVER
+        and state.ends_on is not None
+        and state.ends_on < today
     )
 
 
@@ -1044,6 +1183,8 @@ STATE_PRIORS = frozenset(
         PRIOR_ILLNESS,
         PRIOR_FEVER,
         PRIOR_CLEARANCE,
+        PRIOR_LONG_RETURN,
+        PRIOR_MONO,
         PRIOR_TIREDNESS,
         PRIOR_REDUCED_DAY,
     }

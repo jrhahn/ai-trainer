@@ -5218,7 +5218,8 @@ _PLAN_CHANGE_TRIGGER_WORDING = {
     ),
     "illness_hold": (
         "an illness the athlete named, which rests every session while they have "
-        "a fever and takes the intensity out while they are ill without one"
+        "a fever and takes the intensity out while they are ill without one or "
+        "in the month after glandular fever"
     ),
     "clearance_return": (
         "the doctor's all-clear, which gave back the sessions the warning sign held"

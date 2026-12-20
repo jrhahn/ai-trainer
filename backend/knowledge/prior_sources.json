@@ -72,7 +72,8 @@
       "sources": [
         "10.1136/bjsports-2016-096572",
         "10.1136/bjsports-2022-105759",
-        "10.1136/bjsports-2021-104719"
+        "10.1136/bjsports-2021-104719",
+        "10.1016/j.jcmg.2020.10.005"
       ],
       "newest": 2022,
       "query": "TITLE_ABS:(illness OR respiratory OR viral OR fever OR \"COVID-19\" OR \"SARS-CoV-2\" OR myocarditis) AND TITLE_ABS:(\"return to sport\" OR \"return to play\" OR \"return to training\" OR \"return to exercise\") AND TITLE:(athlete* OR sport*) AND NOT TITLE:(fracture OR ligament OR tendon OR reconstruction OR surgery OR surgical OR arthroplasty OR graft OR concussion OR transmission)"
@@ -86,6 +87,24 @@
       ],
       "newest": 2021,
       "query": "TITLE_ABS:(\"chest pain\" OR syncope OR palpitation* OR \"exercise-related symptoms\") AND TITLE_ABS:(athlete* OR \"sports cardiology\") AND TITLE_ABS:(evaluation OR \"return to play\" OR eligibility OR \"return to sport\")"
+    },
+    "illness-long-return": {
+      "rule": "After a fever of seven days or more, the return is a graded build-up of at least 14 days, with no hard sessions before it ends.",
+      "evidence": "heuristic",
+      "sources": [
+        "10.1007/s40279-023-01889-y"
+      ],
+      "newest": 2023,
+      "query": "TITLE_ABS:(\"bed rest\" OR detraining OR \"prolonged illness\" OR \"training cessation\") AND TITLE_ABS:(athlete* OR \"return to sport\" OR \"return to training\" OR \"return to play\") AND TITLE_ABS:(performance OR \"aerobic capacity\" OR VO2max OR endurance)"
+    },
+    "glandular-fever": {
+      "rule": "No hard training for about a month from the first symptoms of glandular fever (Pfeiffer, mononucleosis, EBV), and a doctor's OK before it comes back.",
+      "evidence": "expert consensus",
+      "sources": [
+        "10.1097/jsm.0000000000001161"
+      ],
+      "newest": 2023,
+      "query": "TITLE_ABS:(mononucleosis OR \"Epstein-Barr\" OR \"glandular fever\") AND TITLE_ABS:(athlete* OR sport* OR \"return to play\" OR \"return to sport\" OR exercise)"
     },
     "lasting-tiredness": {
       "rule": "No intensity for some days after the athlete says they have been tired for days; load comes down first.",

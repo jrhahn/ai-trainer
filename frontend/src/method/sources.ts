@@ -182,6 +182,12 @@ export const SOURCES: readonly Source[] = [
   {
     group: 'Illness and Overreaching',
     citation:
+      'Putukian M, McGrew CA, Benjamin HJ, et al. (2023). American Medical Society for Sports Medicine position statement: mononucleosis and athletic participation. Clinical Journal of Sport Medicine.',
+    doi: '10.1097/jsm.0000000000001161',
+  },
+  {
+    group: 'Illness and Overreaching',
+    citation:
       'Roete AJ, Elferink-Gemser MT, Otter RTA, Stoter IK, Lamberts RP (2021). A systematic review on markers of functional overreaching in endurance athletes. International Journal of Sports Physiology and Performance, 16(8), 1065–1073.',
     doi: '10.1123/ijspp.2021-0024',
   },
@@ -204,10 +210,22 @@ export const SOURCES: readonly Source[] = [
     doi: '10.1136/bjsports-2021-104719',
   },
   {
+    group: 'Illness and Overreaching',
+    citation:
+      'Spiering BA, Weakley J, Mujika I (2023). Effects of bed rest on physical performance in athletes: a systematic and narrative review. Sports Medicine, 53(11), 2135–2146.',
+    doi: '10.1007/s40279-023-01889-y',
+  },
+  {
     group: 'Warning Signs and Medical Clearance',
     citation:
       'Pelliccia A, Sharma S, Gati S, et al. (2021). 2020 ESC Guidelines on sports cardiology and exercise in patients with cardiovascular disease. European Heart Journal, 42(1), 17–96.',
     doi: '10.1093/eurheartj/ehaa605',
+  },
+  {
+    group: 'Warning Signs and Medical Clearance',
+    citation:
+      'Phelan D, Kim JH, Elliott MD, et al. (2020). Screening of potential cardiac involvement in competitive athletes recovering from COVID-19: an expert consensus statement. JACC: Cardiovascular Imaging, 13(12), 2635–2652.',
+    doi: '10.1016/j.jcmg.2020.10.005',
   },
   {
     group: 'Warning Signs and Medical Clearance',

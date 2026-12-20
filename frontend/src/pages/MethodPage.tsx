@@ -228,8 +228,16 @@ export default function MethodPage({ language }: { language: Language }) {
                   'A change that creates a new clash is undone: two strength days back to back, heavy strength work before intervals, or more running than your legs are used to.',
                 ),
                 t('After a warning sign such as chest pain, every session is rest until a doctor has cleared you.'),
+                t(
+                  'While you have a fever, every session is rest; while you are ill without one, hard sessions become easy. After glandular fever, hard sessions stay easy for about a month, or until a doctor has cleared you.',
+                ),
               ]}
             />
+            <p>
+              {t(
+                'The coach is not a doctor. These rules are caution for your training, not a diagnosis or treatment; for questions about your health, get medical advice.',
+              )}
+            </p>
           </Card>
 
           <Card title={t('Hypotheses and predictions')}>

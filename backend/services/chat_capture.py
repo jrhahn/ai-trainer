@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from datetime import date as _date
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -103,6 +103,16 @@ class Captured:
     absence_dates_unclear: bool = False
     # Age brought up ("in meinem Alter") with none said or stored (#182).
     age_unknown: bool = False
+    # Glandular fever said, and no such note under a reply in its month
+    # (ai-trainer-ops#387): hard training waits, and a doctor's OK first.
+    mono_note_due: bool = False
+    # A fever just over, its return ahead: the warning signs to stop for
+    # (ai-trainer-ops#387).
+    fever_return_due: bool = False
+    # The not-a-doctor line's note kind for this reply's health topic, or None
+    # when the message has none or the line was under a reply on it lately
+    # (ai-trainer-ops#387).
+    not_a_doctor_note: str | None = None
 
 
 async def capture_from_message(
@@ -128,9 +138,12 @@ async def capture_from_message(
     new_location, captured_goals = await _capture_self_reported_signals_from_message(
         db, current_user.id, question
     )
-    captured_states, ended_illness, cleared = await _capture_athlete_states(
-        db, current_user.id, question, timezone_name
-    )
+    (
+        captured_states,
+        ended_illness,
+        cleared,
+        fever_return,
+    ) = await _capture_athlete_states(db, current_user.id, question, timezone_name)
     plan, clearance_restored = await _restore_held_days(
         db, current_user, plan, cleared, timezone_name
     )
@@ -225,6 +238,85 @@ async def capture_from_message(
             question, today=app_today(timezone_name=timezone_name)
         ),
         age_unknown=age_health.age_unasked(question, current_user.birth_year),
+        mono_note_due=await _mono_note_due(db, current_user, question, timezone_name),
+        fever_return_due=fever_return
+        and not await crud.has_reply_note(
+            db,
+            current_user.id,
+            {reply_notes.FEVER_RETURN_SIGNS},
+            since=datetime.now(timezone.utc) - timedelta(days=NOT_A_DOCTOR_REPEAT_DAYS),
+        ),
+        not_a_doctor_note=await _not_a_doctor_note(
+            db,
+            current_user,
+            question,
+            timezone_name,
+            ill=bool(ended_illness) or fever_return,
+        ),
+    )
+
+
+# How long the not-a-doctor line stays said for a topic, and the warning signs
+# after a fever (ai-trainer-ops#387): a conversation about one illness hears
+# them once, the next illness again.
+NOT_A_DOCTOR_REPEAT_DAYS = 7
+
+
+def health_topic(message: str, today: _date) -> str | None:
+    """The note kind of the health topic ``message`` raises, if any
+    (ai-trainer-ops#387): a warning sign or a doctor's word on one, an illness
+    (with or without fever, glandular fever, well again), or pain. The first
+    that applies: a warning sign outranks the illness it comes with."""
+    if red_flags.red_flag(message) or athlete_states.says_cleared(message):
+        return reply_notes.NOT_A_DOCTOR_WARNING
+    kinds = {state.kind for state in athlete_states.extract_states(message, today)}
+    if kinds & (athlete_states.ILL_KINDS | {athlete_states.KIND_MONO}):
+        return reply_notes.NOT_A_DOCTOR_ILLNESS
+    if athlete_states.KIND_INJURY in kinds:
+        return reply_notes.NOT_A_DOCTOR_INJURY
+    return None
+
+
+async def _not_a_doctor_note(
+    db: AsyncSession,
+    current_user: models.User,
+    question: str,
+    timezone_name: str | None,
+    *,
+    ill: bool,
+) -> str | None:
+    """The not-a-doctor line's kind for this reply, once per topic in
+    ``NOT_A_DOCTOR_REPEAT_DAYS`` (the owner's rule of 2026-12-20,
+    ai-trainer-ops#387). ``ill``: the message ended an illness or a fever."""
+    today = app_today(timezone_name=timezone_name)
+    kind = health_topic(question, today)
+    if kind is None and ill:
+        kind = reply_notes.NOT_A_DOCTOR_ILLNESS
+    if kind is None:
+        return None
+    since = datetime.now(timezone.utc) - timedelta(days=NOT_A_DOCTOR_REPEAT_DAYS)
+    if await crud.has_reply_note(db, current_user.id, {kind}, since=since):
+        return None
+    return kind
+
+
+async def _mono_note_due(
+    db: AsyncSession,
+    current_user: models.User,
+    question: str,
+    timezone_name: str | None,
+) -> bool:
+    """Whether this reply carries the glandular-fever note: the message names
+    it, and no such note was under a reply in its month (ai-trainer-ops#387)."""
+    today = app_today(timezone_name=timezone_name)
+    if not any(
+        state.kind == athlete_states.KIND_MONO
+        for state in athlete_states.extract_states(question, today)
+    ):
+        return False
+    since = datetime.now(timezone.utc) - timedelta(days=athlete_states.MONO_HOLD_DAYS)
+    return not await crud.has_reply_note(
+        db, current_user.id, {reply_notes.MONO_DOCTOR}, since=since
     )
 
 
@@ -467,7 +559,7 @@ def stated_states(message: str, today: _date) -> list[athlete_states.StatedState
 
 async def _capture_athlete_states(
     db: AsyncSession, user_id: str, message: str, timezone_name: str | None
-) -> tuple[list[dict], models.AthleteState | None, models.AthleteState | None]:
+) -> tuple[list[dict], models.AthleteState | None, models.AthleteState | None, bool]:
     """Store what the athlete says about being ill or tired, for the reply to show (#18).
 
     Before the prompt is built, so this turn's plan already sees it. Mostly a
@@ -477,12 +569,15 @@ async def _capture_athlete_states(
     Best-effort like the captures above: a failed write costs the state only.
     Returns the chips, the illness this message ended, if any: its rest
     days come back (ai-trainer-ops#232), and the warning sign a doctor's
-    all-clear ended, whose held days come back (ai-trainer-ops#338).
+    all-clear ended, whose held days come back (ai-trainer-ops#338), and
+    whether a fever is now over with its return ahead: the reply names the
+    warning signs to stop for (ai-trainer-ops#387).
     """
     today = app_today(timezone_name=timezone_name)
     captured: list[dict] = []
     ended = None
     cleared = None
+    fever_return = False
     try:
         async with db.begin_nested():
             # "Ich war nicht krank" takes the illness back: deleted, with no easy
@@ -521,6 +616,23 @@ async def _capture_athlete_states(
                             "removable": False,
                         }
                     )
+                # The doctor's OK after glandular fever ends its hold
+                # (ai-trainer-ops#387). One that cleared a warning sign ends
+                # that alone, unless the message names glandular fever too:
+                # the heart checked is no word on the spleen (review of #1434).
+                mono = (
+                    await crud.end_mono(db, user_id, today)
+                    if cleared is None or athlete_states.names_mono(message)
+                    else None
+                )
+                if mono is not None:
+                    captured.append(
+                        {
+                            "id": mono.id,
+                            "label": athlete_states.mono_cleared_label(),
+                            "removable": False,
+                        }
+                    )
             for stated in stated_states(message, today):
                 row = await crud.record_state(db, user_id, stated, today)
                 # "Ich war krank, seit gestern fieberfrei" both ends the stored
@@ -536,6 +648,9 @@ async def _capture_athlete_states(
                     and ends is not None
                     and ends < today
                 )
+                fever_return = fever_return or (
+                    over and row.kind == athlete_states.KIND_FEVER
+                )
                 captured.append(
                     {
                         "id": row.id,
@@ -549,8 +664,10 @@ async def _capture_athlete_states(
                 )
     except Exception:
         logger.warning("Athlete-state capture failed", exc_info=True)
-        return [], None, None
-    return captured, ended, cleared
+        return [], None, None, False
+    if ended is not None and ended.kind == athlete_states.KIND_FEVER:
+        fever_return = True
+    return captured, ended, cleared, fever_return
 
 
 def _return_days(ended: models.AthleteState) -> int:
@@ -638,9 +755,9 @@ async def _restore_held_days(
 
 
 def _says_ill_now(message: str, today: _date) -> bool:
-    """The message states an illness that still holds today."""
+    """The message states an illness, or glandular fever, that still holds today."""
     return any(
-        athlete_states.is_ill(state.kind)
+        (athlete_states.is_ill(state.kind) or state.kind == athlete_states.KIND_MONO)
         and athlete_states.effective_end(state) >= today
         for state in athlete_states.extract_states(message, today)
     )

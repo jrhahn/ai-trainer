@@ -25,6 +25,7 @@ from domain.athlete_states import (
     OPEN_ILLNESS_DAYS,
     StatedState,
 )
+from domain import medical_line
 from domain.plan_day import planned_minutes
 from services import illness_guard, illness_return, plan_pipeline, plan_translations
 from services.dates import app_today
@@ -138,14 +139,11 @@ def test_ill_without_fever_turns_a_hard_session_easy_and_no_longer():
     assert run["title"] == "Easy run"
     assert ride["description"] == illness_guard.EASY_DESCRIPTION
     assert ride["durationMinutes"] == 75
-    for key in (
-        "intervals",
-        "targetPower",
-        "targetHeartRate",
-        "workoutPurpose",
-        "keyFocusPoints",
-    ):
+    for key in ("intervals", "targetPower", "targetHeartRate", "workoutPurpose"):
         assert key not in ride
+    # The hard session's focus points go; the not-a-doctor line comes
+    # (ai-trainer-ops#387).
+    assert ride["keyFocusPoints"] == [medical_line.FOCUS]
     assert reasons == {
         (plan[0]["date"], 0): illness_guard.EASY_DESCRIPTION,
         (plan[1]["date"], 0): illness_guard.EASY_DESCRIPTION,

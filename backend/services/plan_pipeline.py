@@ -1325,7 +1325,8 @@ async def _held_for_health(
     day = date.fromisoformat(today)
     states = await crud.list_relevant_states(db, user.id, day)
     if not any(
-        s.kind == athlete_states.KIND_CLEARANCE or athlete_states.is_ill(s.kind)
+        s.kind in (athlete_states.KIND_CLEARANCE, athlete_states.KIND_MONO)
+        or athlete_states.is_ill(s.kind)
         for s in states
     ):
         return plan, {}

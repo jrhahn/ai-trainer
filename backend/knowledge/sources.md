@@ -134,6 +134,10 @@ here.** Keep entries sorted by topic group and then alphabetically by first auth
   European College of Sport Science and the American College of Sports Medicine.
   *Medicine & Science in Sports & Exercise*, 45(1), 186–205.
   doi:10.1249/MSS.0b013e318279a10a
+- Putukian M, McGrew CA, Benjamin HJ, et al. (2023). American Medical Society
+  for Sports Medicine position statement: mononucleosis and athletic
+  participation. *Clinical Journal of Sport Medicine*.
+  doi:10.1097/jsm.0000000000001161
 - Roete AJ, Elferink-Gemser MT, Otter RTA, Stoter IK, Lamberts RP (2021). A
   systematic review on markers of functional overreaching in endurance athletes.
   *International Journal of Sports Physiology and Performance*, 16(8),
@@ -151,12 +155,19 @@ here.** Keep entries sorted by topic group and then alphabetically by first auth
   by a subgroup of the IOC consensus on 'acute respiratory illness in the
   athlete'. *British Journal of Sports Medicine*, 56(4), 223–231.
   doi:10.1136/bjsports-2021-104719
+- Spiering BA, Weakley J, Mujika I (2023). Effects of bed rest on physical
+  performance in athletes: a systematic and narrative review. *Sports
+  Medicine*, 53(11), 2135–2146. doi:10.1007/s40279-023-01889-y
 
 ## Warning Signs and Medical Clearance
 
 - Pelliccia A, Sharma S, Gati S, et al. (2021). 2020 ESC Guidelines on sports
   cardiology and exercise in patients with cardiovascular disease. *European
   Heart Journal*, 42(1), 17–96. doi:10.1093/eurheartj/ehaa605
+- Phelan D, Kim JH, Elliott MD, et al. (2020). Screening of potential cardiac
+  involvement in competitive athletes recovering from COVID-19: an expert
+  consensus statement. *JACC: Cardiovascular Imaging*, 13(12), 2635–2652.
+  doi:10.1016/j.jcmg.2020.10.005
 - Riebe D, Franklin BA, Thompson PD, et al. (2015). Updating ACSM's
   recommendations for exercise preparticipation health screening. *Medicine &
   Science in Sports & Exercise*, 47(11), 2473–2479.

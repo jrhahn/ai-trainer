@@ -16,6 +16,8 @@ const PRIOR_NOTE_LABELS: Record<string, string> = {
   illness: 'intensity while you are ill or just getting back from it',
   'illness-fever': 'a session while you have a fever or are ill below the neck',
   'medical-clearance': 'a session before a doctor has checked your warning sign',
+  'illness-long-return': 'hard work in the two-week build-up after a long fever',
+  'glandular-fever': 'hard work in the month after glandular fever',
   'lasting-tiredness': 'intensity while you have been tired for days',
   'reduced-day': 'intensity on a day you said you have less to give',
   'stated-hours': 'the week holds more hours than you said you have',
