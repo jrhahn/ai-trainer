@@ -4218,23 +4218,54 @@ async def rate_completed_workout(
     provider: str = "openai",
     stream_delta: dict | None = None,
     ride_analysis: dict | None = None,
+    *,
+    reply_language: str | None = None,
+    ask_about_classification: bool = True,
 ) -> dict:
+    """The coach's note on one completed session.
+
+    ``reply_language`` is the athlete's interface language. A note in the other
+    language is asked for once more, told plainly; the first stands when the
+    second is no better (ai-trainer-ops#391 C13, as for #258).
+    ``ask_about_classification`` is passed to :func:`rate_workout_user`.
+    """
     feedback = day.get("feedback")
     if not feedback and not stream_delta:
         return {"feedback": "", "flag_for_adaptation": False}
 
-    system_prompt = rate_workout_system()
+    system_prompt = rate_workout_system(reply_language)
     user_msg = rate_workout_user(
         day,
         feedback,
         profile,
         stream_delta=stream_delta,
         actual_ride_analysis=ride_analysis,
+        ask_about_classification=ask_about_classification,
     )
     raw = await _chat(
         provider, system_prompt, user_msg, json_mode=True, task=TASK_FEEDBACK
     )
     parsed = _parse_ai_json(raw)
+    if in_other_language(_rating_text(parsed), reply_language):
+        metrics.record_coach_rewrite(surface="rate_workout", reason="language")
+        try:
+            raw = await _chat(
+                provider,
+                system_prompt,
+                f"{user_msg}\n\nWrite 'feedback' and 'follow_up_question' in "
+                f"{reply_language}.",
+                json_mode=True,
+                task=TASK_FEEDBACK,
+            )
+            again = _parse_ai_json(raw)
+        except (AIRateLimitError, AIResponseFormatError, AIProviderError):
+            again = None
+        if (
+            isinstance(again, dict)
+            and _rating_text(again)
+            and not in_other_language(_rating_text(again), reply_language)
+        ):
+            parsed = again
     _audit_prose(
         f"{parsed.get('feedback') or ''} {parsed.get('follow_up_question') or ''}".strip(),
         system_prompt,
@@ -4248,6 +4279,15 @@ async def rate_completed_workout(
         "follow_up_question": parsed.get("follow_up_question") or None,
         "suggested_feedback_tags": list(parsed.get("suggested_feedback_tags") or []),
     }
+
+
+def _rating_text(parsed: object) -> str:
+    """What the athlete reads of a ride review."""
+    if not isinstance(parsed, dict):
+        return ""
+    return (
+        f"{parsed.get('feedback') or ''} {parsed.get('follow_up_question') or ''}"
+    ).strip()
 
 
 async def generate_login_summary(

@@ -1348,6 +1348,9 @@ async def rate_workout(
                 profile,
                 provider=resolve_user_provider(current_user),
                 stream_delta=stream_delta,
+                # The language the athlete reads the app in (ai-trainer-ops#391 C13).
+                reply_language=interface_language(request)
+                or current_user.interface_language,
             )
         except AIRateLimitError as exc:
             raise HTTPException(

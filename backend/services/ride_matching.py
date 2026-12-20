@@ -26,6 +26,8 @@ from domain.duration_range import duration_range
 from services import plan_context
 from services import plan_pipeline
 from services.token_accounting import TokenBudgetExceededError, track_llm_usage
+from services import summary_pipeline
+from domain import ride_purpose_question
 
 logger = logging.getLogger(__name__)
 
@@ -1041,6 +1043,17 @@ def _competes_for_session(
     return False
 
 
+# The rides read for the coach's unanswered questions about earlier rides: far
+# more than the two that stop it asking, so a run of rides without a question
+# between them is still seen.
+_QUESTION_HISTORY_ROWS = 30
+
+
+def _ride_order(ride: models.RideMetric) -> tuple[str, str]:
+    """Where a ride sits in time: its date, then its start on that date."""
+    return (str(ride.activity_date or ""), str(ride.activity_start_datetime or ""))
+
+
 async def review_matched_ride_and_adapt(
     db: AsyncSession,
     user: models.User,
@@ -1144,6 +1157,42 @@ async def _review_matched_ride_and_adapt(
                 "Failed to build planned-vs-actual stream context", exc_info=True
             )
 
+    # Whether this note may ask what the ride was (ai-trainer-ops#391 C13): not
+    # for a mixed ride outdoors, and not after two questions left unanswered.
+    # Only rides before this one: a ride reviewed late must not count the
+    # questions on rides that came after it.
+    earlier_rides = [
+        row
+        for row in await crud.get_ride_metrics_history(
+            db, user.id, limit=_QUESTION_HISTORY_ROWS
+        )
+        if row.id != ride.id and _ride_order(row) < _ride_order(ride)
+    ]
+    questions_capped = not ride_purpose_question.may_ask_about_classification(
+        earlier_rides
+    )
+    # The streams' fresh analysis when there is one, but never over what the
+    # athlete said the ride was.
+    analysis = (
+        {}
+        if ride.classification_confidence
+        == ride_purpose_question.ATHLETE_STATED_CONFIDENCE
+        else ride_analysis or {}
+    )
+    unclear = ride_purpose_question.classification_unclear(
+        ride_purpose=analysis.get("ride_category", ride.ride_purpose),
+        classification_confidence=analysis.get(
+            "classification_confidence", ride.classification_confidence
+        ),
+        sport_type=ride.sport_type,
+    )
+    # The interface language first: the note is written while nobody is
+    # asking, and the chat's words switched it from ride to ride (C13).
+    reply_language = (
+        user.interface_language
+        or await summary_pipeline.athlete_language_of(db, user.id)
+    )
+
     coach_note: str | None = None
     try:
         result = await ai_service.rate_completed_workout(
@@ -1152,8 +1201,13 @@ async def _review_matched_ride_and_adapt(
             provider=provider,
             stream_delta=stream_delta,
             ride_analysis=ride_analysis,
+            reply_language=reply_language,
+            ask_about_classification=unclear and not questions_capped,
         )
         coach_note = result.get("feedback") or None
+        if coach_note and questions_capped:
+            # Told not to ask, a review can still end on a question.
+            coach_note = ride_purpose_question.without_questions(coach_note) or None
         if coach_note:
             await crud.update_ride_metric_notes(
                 db,

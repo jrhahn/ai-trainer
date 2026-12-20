@@ -4682,7 +4682,11 @@ def match_observations_user(
 # ---------------------------------------------------------------------------
 
 
-def rate_workout_system() -> str:
+def rate_workout_system(reply_language: str | None = None) -> str:
+    """The ride review's instructions. ``reply_language`` is the athlete's
+    interface language: nobody wrote to the coach here, so without it the
+    language of the note was a guess and changed from ride to ride
+    (ai-trainer-ops#391 C13)."""
     return (
         f"{COACH_PERSONA} Review a completed training session. "
         "Compare what was PLANNED against what the athlete ACTUALLY DID. "
@@ -4747,6 +4751,9 @@ def rate_workout_system() -> str:
         "use an empty array when not applicable\n"
         f"{ATHLETE_LANGUAGE_RULE} That covers every field the athlete reads — the "
         "response, the follow-up question and the feedback tags."
+        + named_language(
+            reply_language, "the feedback, the follow-up question and the tags"
+        )
     )
 
 
@@ -4756,7 +4763,11 @@ def rate_workout_user(
     profile: dict | None = None,
     stream_delta: dict | None = None,
     actual_ride_analysis: dict | None = None,
+    ask_about_classification: bool = True,
 ) -> str:
+    """The ride review's message. ``ask_about_classification`` is False when
+    the ride is not unclear enough to ask what it was, or the athlete has left
+    the last questions unanswered (ai-trainer-ops#391 C13)."""
     feedback = feedback or {}
     planned_power = ""
     if day.get("targetPower"):
@@ -4907,7 +4918,7 @@ def rate_workout_user(
             analysis_lines.append(
                 "- No distinct interval blocks detected (steady effort)"
             )
-        if confidence in ("low", "medium"):
+        if confidence in ("low", "medium") and ask_about_classification:
             analysis_lines.append(
                 "- NOTE: this category is not certain. Do NOT state it as fact. If it "
                 "conflicts with the planned workout (e.g. planned intervals but "
@@ -4915,6 +4926,10 @@ def rate_workout_user(
                 "unsure how to rate the ride and ask them what they actually did — "
                 "e.g. whether it was a VO2max/interval session and what the intervals "
                 "were — before giving your assessment."
+            )
+        elif confidence in ("low", "medium"):
+            analysis_lines.append(
+                "- NOTE: this category is not certain. Do NOT state it as fact."
             )
         actual_analysis_section = "\n".join(analysis_lines)
 
@@ -4945,7 +4960,17 @@ def rate_workout_user(
         f"{profile_section}\n\n"
         f"Compare what was planned against what was actually performed (type match, numbers, effort) "
         f"and give feedback."
+        f"{'' if ask_about_classification else _NO_CLASSIFICATION_QUESTION}"
     )
+
+
+# Said when the ride review must not ask what the session was
+# (ai-trainer-ops#391 C13).
+_NO_CLASSIFICATION_QUESTION = (
+    " Do NOT ask the athlete what kind of session this was, and do not say you "
+    "are unsure how to rate or classify it: judge the ride by the plan and the "
+    "numbers you have."
+)
 
 
 # ---------------------------------------------------------------------------
