@@ -64,7 +64,7 @@
         "10.1136/bjsports-2021-104719"
       ],
       "newest": 2022,
-      "query": "TITLE_ABS:(illness OR infection OR respiratory OR fever) AND TITLE_ABS:(\"return to sport\" OR \"return to play\" OR \"return to training\" OR \"return to exercise\") AND TITLE:(athlete* OR sport*)"
+      "query": "TITLE_ABS:(illness OR respiratory OR viral OR fever) AND TITLE_ABS:(\"return to sport\" OR \"return to play\" OR \"return to training\" OR \"return to exercise\") AND TITLE:(athlete* OR sport*) AND NOT TITLE:(fracture OR ligament OR tendon OR reconstruction OR surgery OR surgical OR arthroplasty OR graft)"
     },
     "illness-fever": {
       "rule": "No session at all while ill with fever or symptoms below the neck, then easy for at least as many days as it lasted.",
@@ -75,7 +75,7 @@
         "10.1136/bjsports-2021-104719"
       ],
       "newest": 2022,
-      "query": "TITLE_ABS:(illness OR infection OR respiratory OR fever) AND TITLE_ABS:(\"return to sport\" OR \"return to play\" OR \"return to training\" OR \"return to exercise\") AND TITLE:(athlete* OR sport*)"
+      "query": "TITLE_ABS:(illness OR respiratory OR viral OR fever) AND TITLE_ABS:(\"return to sport\" OR \"return to play\" OR \"return to training\" OR \"return to exercise\") AND TITLE:(athlete* OR sport*) AND NOT TITLE:(fracture OR ligament OR tendon OR reconstruction OR surgery OR surgical OR arthroplasty OR graft)"
     },
     "medical-clearance": {
       "rule": "No session after a warning sign (chest pain, fainting, a racing heart, breathlessness, dizziness) until a doctor has checked it.",
@@ -111,7 +111,7 @@
         "10.2147/oajsm.s180408"
       ],
       "newest": 2019,
-      "query": "TITLE_ABS:(\"block periodization\" OR \"block periodisation\" OR \"training sequenc*\" OR \"consecutive days\" OR \"hard-easy\") AND TITLE_ABS:(endurance OR cycling OR cyclist* OR running OR athlete*)"
+      "query": "TITLE_ABS:(\"block periodization\" OR \"block periodisation\" OR \"training sequenc*\" OR \"consecutive days of training\" OR \"consecutive training days\" OR \"hard-easy\") AND TITLE_ABS:(endurance OR cycling OR cyclist* OR running OR athlete*)"
     },
     "ride-length": {
       "rule": "No planned ride longer than 1.5 times the longest of the last eight weeks, and never below 90 minutes.",
