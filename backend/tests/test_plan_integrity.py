@@ -9,6 +9,7 @@ Covers:
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 
@@ -256,9 +257,10 @@ async def test_the_ride_review_reads_what_the_athlete_wrote(monkeypatch):
         plan = [_day("2026-06-24", "intervals"), _day("2026-06-25", "endurance")]
         await review_matched_ride_and_adapt(db, user, ride, plan, provider="gemini")
 
-    assert (
-        "Am Samstagnachmittag bin ich bei Freunden."
-        in (recommend_mock.call_args.kwargs["athlete_words"])
+    # With the date its "Samstagnachmittag" names (ai-trainer-ops#391 C9).
+    assert re.search(
+        r"Am Samstagnachmittag \[Sa \d{4}-\d{2}-\d{2}\] bin ich bei Freunden\.",
+        recommend_mock.call_args.kwargs["athlete_words"],
     )
 
 

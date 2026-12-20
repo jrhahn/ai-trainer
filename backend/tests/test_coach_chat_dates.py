@@ -453,8 +453,9 @@ async def test_ask_trainer_user_message_prefixed_with_date_stamp(monkeypatch):
     assert last_user_msg.startswith(
         "[Tuesday, June 23, 2026 · 2026-06-23 · Europe/Berlin]"
     )
-    # Original question preserved after the stamp
-    assert "What should I do today?" in last_user_msg
+    # Original question preserved after the stamp, its "today" dated
+    # (ai-trainer-ops#391 C9)
+    assert "What should I do today [Tue 2026-06-23]?" in last_user_msg
     # Prior wrong assistant turn is in history but the stamp is closer to generation
     assert any(
         "wrong" in m.get("content", "") or "Wednesday" in m.get("content", "")

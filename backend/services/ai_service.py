@@ -23,6 +23,11 @@ import schemas
 
 from . import metrics, output_audit, plan_priors, token_accounting
 from domain import untrusted_text
+from domain.day_words import (
+    DAY_ANNOTATION_RULE,
+    annotate_day_words,
+    has_day_annotation,
+)
 from . import coach_memory as coach_memory_notes
 from .athlete_language import athlete_language, in_other_language
 from . import heart_rate_caution, reply_notes, rest_days
@@ -2831,6 +2836,19 @@ async def ask_trainer(
     today_date = app_today(timezone_name=timezone_name)
     today = today_date.isoformat()
     date_context = app_date_context(timezone_name=timezone_name)
+    # The question's day words resolved by the app, as the history's are
+    # (ai-trainer-ops#391 C9).
+    annotated_question = annotate_day_words(question, today_date)
+    if any(
+        has_day_annotation(str(m.get("content") or ""))
+        for m in [
+            *(conversation_history or []),
+            {"role": "user", "content": annotated_question},
+        ]
+        if m.get("role") == "user"
+    ):
+        # Beside the date, outside the cached prefix (ai-trainer-ops#391 C9).
+        date_context = f"{date_context}\n{DAY_ANNOTATION_RULE}"
     # The router decides it once and writes its own notes in it (#262); a caller
     # that does not is given the same rule here.
     if reply_language is None:
@@ -2925,7 +2943,10 @@ async def ask_trainer(
     token_accounting.log_prompt_sections(system_prompt, prompt_sections)
     history = (conversation_history or [])[-MAX_CONVERSATION_HISTORY:]
     date_stamp = app_today_stamp(timezone_name=timezone_name)
-    messages = [*history, {"role": "user", "content": f"{date_stamp}\n{question}"}]
+    messages = [
+        *history,
+        {"role": "user", "content": f"{date_stamp}\n{annotated_question}"},
+    ]
 
     # What the coach was given, for the provenance half of the output audit
     # (ai-trainer-ops#28): the prompt is already the deterministic model's

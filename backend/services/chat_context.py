@@ -23,6 +23,7 @@ import models
 import schemas
 from config import settings
 from domain import roi_recommendation
+from domain.day_words import annotate_day_words
 from services import climb_power, plan_context, plan_pipeline
 from services import rider_identity
 from services import workout_curiosity
@@ -331,6 +332,9 @@ async def load_conversation(
         content = msg.content
         if msg.role == "user" and msg.created_at is not None:
             written = local_date(msg.created_at, timezone_name)
+            # Its day words resolved from the day it was written, not by the
+            # model (ai-trainer-ops#391 C9); the stored message stays as written.
+            content = annotate_day_words(content, written)
             if written < today:
                 content = f"{written_on_stamp(written)}\n{content}"
         model_history.append({"role": msg.role, "content": content})
@@ -406,7 +410,9 @@ async def build_prompt_sections(
     # The upcoming outlook near the athlete's training location plus their
     # learned tolerances — the coach chat is where "should I ride tomorrow?"
     # actually gets asked (#495). Cached per location, so this is cheap.
-    weather_section = await training_weather_context_for_user(db, current_user.id)
+    weather_section = await training_weather_context_for_user(
+        db, current_user.id, hourly=True
+    )
     return PromptSections(
         metrics_section=metrics_section,
         # What a done day's rides took, beside what was planned.
