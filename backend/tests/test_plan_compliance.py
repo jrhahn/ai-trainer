@@ -121,7 +121,8 @@ def test_endurance_ride_cut_short_loses_the_duration_half():
     }
     ride = _ride(duration_seconds=90 * 60, normalized_power_w=200, tss=52)
     score, label = plan_compliance.score_and_label(ride, day)
-    assert score == 50
+    # Half the planned time scores 15 on the duration curve (ai-trainer-ops#390).
+    assert score == 58
     assert label == "Off plan"
 
 
