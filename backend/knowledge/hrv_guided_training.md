@@ -103,6 +103,9 @@ Using both metrics increases interpretation accuracy:
 - Interpret a change against the measurement error and the smallest important change, and in the context of training phase, load and intensity distribution
 - Heart-rate measures cannot capture everything; combine them with training logs, questionnaires and simple performance tests
 
+### Roete et al. (2021) — Markers of Overreaching
+- In a systematic review of 12 studies in endurance athletes, functional overreaching showed as lower power output, a lower heart rate at a fixed intensity, a higher RPE and faster heart-rate recovery, but HRV did not reflect it: HRV guides daily readiness, and a normal HRV does not rule out overreaching
+
 ## HRV-Guided Programming Protocol
 
 ### Step 1: Categorize Each Day

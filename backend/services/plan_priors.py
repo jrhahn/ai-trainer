@@ -18,7 +18,8 @@ The priors and their evidence:
 * **Training days** (athlete-stated). ``trainingDays`` from onboarding (#43).
 * **Taper** (strong). Bosquet et al. 2007 (meta-analysis), Mujika & Padilla
   2003: in the last one to two weeks volume drops by about 40-60 %, intensity
-  and frequency stay. So two departures: volume that barely drops, and
+  and frequency stay; Wang et al. 2023 (meta-analysis) found the same
+  (ai-trainer-ops#387). So two departures: volume that barely drops, and
   intensity that disappears. A taper that cuts intensity is the worse taper.
 * **Ramp** (heuristic). The 10 % rule is not supported (Buist 2008). Nielsen
   2014 saw more running injuries only above about 30 % per week, and ACWR is
@@ -27,7 +28,10 @@ The priors and their evidence:
 
 * **Illness** (expert consensus). The IOC consensus on load and illness
   (Schwellnus et al. 2016) and the "neck check" ask for no hard work while ill
-  and a graded return after, with no fixed number of days. The prior is no
+  and a graded return after, with no fixed number of days. The IOC consensus
+  on acute respiratory infections (Schwellnus et al. 2022, part 1) and its
+  meta-analysis (Snyders et al. 2022: symptoms last 7.1 days on average) are
+  the newer sources for the return (ai-trainer-ops#387). The prior is no
   intensity while ill and for ``athlete_states.RETURN_EASY_DAYS`` days after.
   With fever or symptoms below the neck (``athlete_states.KIND_FEVER``): no
   session at all while ill, and easy for at least as many days as it lasted.
@@ -66,7 +70,9 @@ The priors and their evidence:
   (ops#81, Q23). Without a ride in the window nothing is judged.
 * **Back-to-back hard days** (heuristic). The hard/easy principle is coaching
   tradition rather than a trial result, and block periodisation stacks hard
-  days on purpose (Ronnestad et al. 2014). So two intensity days in a row are
+  days on purpose (Ronnestad et al. 2014; a meta-analysis of block
+  periodisation, Mølmen et al. 2019, found small advantages from low-quality
+  studies). So two intensity days in a row are
   reported, and a block with a reason is a normal thing to keep.
 * **Race eve** (heuristic). The taper priors above judge whole weeks, so a race
   four days out never fills their window, and a four-hour ride the day before

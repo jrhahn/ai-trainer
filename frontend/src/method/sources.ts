@@ -146,6 +146,12 @@ export const SOURCES: readonly Source[] = [
   {
     group: 'Periodization',
     citation:
+      'Mølmen KS, Øfsteng SJ, Rønnestad BR (2019). Block periodization of endurance training – a systematic review and meta-analysis. Open Access Journal of Sports Medicine, 10, 145–160.',
+    doi: '10.2147/oajsm.s180408',
+  },
+  {
+    group: 'Periodization',
+    citation:
       'Rønnestad BR, Hansen J, Ellefsen S (2014). Block periodization of high-intensity aerobic intervals provides superior training effects in trained cyclists. Scandinavian Journal of Medicine & Science in Sports, 24(1), 34–42.',
     doi: '10.1111/j.1600-0838.2012.01485.x',
   },
@@ -176,8 +182,26 @@ export const SOURCES: readonly Source[] = [
   {
     group: 'Illness and Overreaching',
     citation:
+      'Roete AJ, Elferink-Gemser MT, Otter RTA, Stoter IK, Lamberts RP (2021). A systematic review on markers of functional overreaching in endurance athletes. International Journal of Sports Physiology and Performance, 16(8), 1065–1073.',
+    doi: '10.1123/ijspp.2021-0024',
+  },
+  {
+    group: 'Illness and Overreaching',
+    citation:
       'Schwellnus M, Soligard T, Alonso JM, et al. (2016). How much is too much? (Part 2) International Olympic Committee consensus statement on load in sport and risk of illness. British Journal of Sports Medicine, 50(17), 1043–1052.',
     doi: '10.1136/bjsports-2016-096572',
+  },
+  {
+    group: 'Illness and Overreaching',
+    citation:
+      'Schwellnus M, Adami PE, Bougault V, et al. (2022). International Olympic Committee (IOC) consensus statement on acute respiratory illness in athletes part 1: acute respiratory infections. British Journal of Sports Medicine, 56(19), 1066–1088.',
+    doi: '10.1136/bjsports-2022-105759',
+  },
+  {
+    group: 'Illness and Overreaching',
+    citation:
+      "Snyders C, Pyne DB, Sewry N, Hull JH, Kaulback K, Schwellnus M (2022). Acute respiratory illness and return to sport: a systematic review and meta-analysis by a subgroup of the IOC consensus on 'acute respiratory illness in the athlete'. British Journal of Sports Medicine, 56(4), 223–231.",
+    doi: '10.1136/bjsports-2021-104719',
   },
   {
     group: 'Warning Signs and Medical Clearance',
@@ -285,6 +309,12 @@ export const SOURCES: readonly Source[] = [
     citation:
       'Mujika I, Padilla S (2003). Scientific bases for precompetition tapering strategies. Medicine & Science in Sports & Exercise, 35(7), 1182–1187.',
     doi: '10.1249/01.MSS.0000074448.73931.11',
+  },
+  {
+    group: 'Tapering and Peaking',
+    citation:
+      'Wang Z, Wang YT, Gao W, Zhong Y (2023). Effects of tapering on performance in endurance athletes: a systematic review and meta-analysis. PLoS One, 18(5), e0282838.',
+    doi: '10.1371/journal.pone.0282838',
   },
   {
     group: 'Durability and Fatigue Resistance',

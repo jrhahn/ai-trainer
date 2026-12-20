@@ -27,9 +27,10 @@
       "evidence": "strong evidence",
       "sources": [
         "10.1249/mss.0b013e31806010e0",
-        "10.1249/01.MSS.0000074448.73931.11"
+        "10.1249/01.MSS.0000074448.73931.11",
+        "10.1371/journal.pone.0282838"
       ],
-      "newest": 2007,
+      "newest": 2023,
       "query": "TITLE:(taper OR tapering OR peaking) AND TITLE_ABS:(athlete* OR endurance OR cycling OR cyclist* OR running OR runner* OR swimm* OR triathl*)"
     },
     "taper-intensity": {
@@ -37,9 +38,10 @@
       "evidence": "strong evidence",
       "sources": [
         "10.1249/mss.0b013e31806010e0",
-        "10.1249/01.MSS.0000074448.73931.11"
+        "10.1249/01.MSS.0000074448.73931.11",
+        "10.1371/journal.pone.0282838"
       ],
-      "newest": 2007,
+      "newest": 2023,
       "query": "TITLE:(taper OR tapering OR peaking) AND TITLE_ABS:(athlete* OR endurance OR cycling OR cyclist* OR running OR runner* OR swimm* OR triathl*)"
     },
     "ramp": {
@@ -57,18 +59,22 @@
       "rule": "No intensity while ill, and easy for some days after, with a graded return.",
       "evidence": "expert consensus",
       "sources": [
-        "10.1136/bjsports-2016-096572"
+        "10.1136/bjsports-2016-096572",
+        "10.1136/bjsports-2022-105759",
+        "10.1136/bjsports-2021-104719"
       ],
-      "newest": 2016,
+      "newest": 2022,
       "query": "TITLE_ABS:(illness OR infection OR respiratory OR fever) AND TITLE_ABS:(\"return to sport\" OR \"return to play\" OR \"return to training\" OR \"return to exercise\") AND TITLE:(athlete* OR sport*)"
     },
     "illness-fever": {
       "rule": "No session at all while ill with fever or symptoms below the neck, then easy for at least as many days as it lasted.",
       "evidence": "expert consensus",
       "sources": [
-        "10.1136/bjsports-2016-096572"
+        "10.1136/bjsports-2016-096572",
+        "10.1136/bjsports-2022-105759",
+        "10.1136/bjsports-2021-104719"
       ],
-      "newest": 2016,
+      "newest": 2022,
       "query": "TITLE_ABS:(illness OR infection OR respiratory OR fever) AND TITLE_ABS:(\"return to sport\" OR \"return to play\" OR \"return to training\" OR \"return to exercise\") AND TITLE:(athlete* OR sport*)"
     },
     "medical-clearance": {
@@ -101,9 +107,10 @@
       "rule": "Two intensity days in a row only as a deliberate block, with a reason.",
       "evidence": "heuristic",
       "sources": [
-        "10.1111/j.1600-0838.2012.01485.x"
+        "10.1111/j.1600-0838.2012.01485.x",
+        "10.2147/oajsm.s180408"
       ],
-      "newest": 2014,
+      "newest": 2019,
       "query": "TITLE_ABS:(\"block periodization\" OR \"block periodisation\" OR \"training sequenc*\" OR \"consecutive days\" OR \"hard-easy\") AND TITLE_ABS:(endurance OR cycling OR cyclist* OR running OR athlete*)"
     },
     "ride-length": {
