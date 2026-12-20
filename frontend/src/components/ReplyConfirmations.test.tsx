@@ -385,6 +385,53 @@ describe('ReplyConfirmations in German (ai-trainer-ops#121)', () => {
       useAppStore.setState({ uiLanguage: 'auto' })
     }
   })
+
+  it('words the state chips, the pinned day, the goal and the race date in German', () => {
+    useAppStore.setState({ uiLanguage: 'de' })
+    try {
+      render(
+        <ReplyConfirmations
+          msg={reply({
+            capturedGoals: [{ id: 'g1', label: '160 km in one ride' }],
+            capturedStates: [
+              { id: 's1', label: 'Ill since 2026-12-18', removable: true },
+              { id: 's2', label: 'Pain since 2026-12-17: no big-gear or low-cadence work', removable: true },
+              { id: 's3', label: 'Well again: easy days until 2026-12-23', removable: false },
+            ],
+            capturedConstraints: [{ id: 'c1', label: 'No training on Saturday 2026-10-24', removable: true }],
+            raceProposal: { raceDate: '2027-05-13', raceDescription: '80km 4000hm' },
+          })}
+        />,
+      )
+      expect(screen.getByText('Krank seit 18.12.2026')).toBeInTheDocument()
+      expect(
+        screen.getByText('Schmerzen seit 17.12.2026: keine dicken Gänge, keine niedrige Trittfrequenz'),
+      ).toBeInTheDocument()
+      expect(screen.getByText('Wieder gesund: lockere Tage bis 23.12.2026')).toBeInTheDocument()
+      expect(screen.getByText('Kein Training am Samstag, 24.10.')).toBeInTheDocument()
+      expect(screen.getByText('160 km in einer Fahrt')).toBeInTheDocument()
+      expect(screen.getByText(/\(80km 4000hm, 13\.05\.2027\)/)).toBeInTheDocument()
+      const text = document.body.textContent ?? ''
+      for (const english of ['Ill', 'Pain', 'Well again', 'No training', 'in one ride', '2026-', '2027-']) {
+        expect(text).not.toContain(english)
+      }
+    } finally {
+      useAppStore.setState({ uiLanguage: 'auto' })
+    }
+  })
+
+  it('keeps the ISO race date and the English chips in English', () => {
+    render(
+      <ReplyConfirmations
+        msg={reply({
+          capturedStates: [{ id: 's1', label: 'Ill since 2026-12-18', removable: true }],
+          raceProposal: { raceDate: '2027-05-13', raceDescription: '80km 4000hm' },
+        })}
+      />,
+    )
+    expect(screen.getByText('Ill since 2026-12-18')).toBeInTheDocument()
+    expect(screen.getByText(/\(80km 4000hm, 2027-05-13\)/)).toBeInTheDocument()
+  })
 })
 
 // ai-trainer-ops#338 T1: the answer is kept with the reply, so a reload does
