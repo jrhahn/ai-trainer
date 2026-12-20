@@ -285,6 +285,29 @@ def test_the_nightly_run_reads_the_athletes_local_day(at, expected):
     assert DAY_ANNOTATION_RULE in section
 
 
+def test_the_nightly_rule_only_comes_with_a_date():
+    at = datetime(2026, 12, 19, 17, 0, tzinfo=timezone.utc)
+    section = athlete_words_section([(at, "Beine schwer")], "Europe/Berlin")
+
+    assert "Beine schwer" in section
+    assert DAY_ANNOTATION_RULE not in section
+
+
+def test_the_dates_cost_none_of_the_athletes_words():
+    """The clamp comes first: a long message keeps as many of its own words,
+    and its day words still get their dates."""
+    from domain import untrusted_text
+    from services.prompts import ATHLETE_WORDS_CHARS
+
+    at = datetime(2026, 12, 19, 17, 0, tzinfo=timezone.utc)
+    text = "Montag frei, morgen lang. " + "x" * (2 * ATHLETE_WORDS_CHARS)
+    section = athlete_words_section([(at, text)], "Europe/Berlin")
+    clamped = untrusted_text.mark(text, limit=ATHLETE_WORDS_CHARS)
+
+    assert annotate_day_words(clamped, SAT) in section
+    assert "Montag [Mo 2026-12-21] frei, morgen [So 2026-12-20] lang." in section
+
+
 async def _say(db, user, role: str, content: str, at: datetime) -> None:
     import crud
 

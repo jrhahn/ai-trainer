@@ -315,8 +315,6 @@ def _resolve(
             return None
         return [written + timedelta(days=_OFFSETS[word])], False
     # A bare weekday.
-    if weekday is None:
-        return None
     before = text[: match.start()].casefold()
     if re.search(r"\b(?:seit|since)\s+(?:dem\s+|am\s+|last\s+)?$", before):
         return [_behind(written, weekday)], False
