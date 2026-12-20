@@ -28,7 +28,7 @@ from domain.availability import (
     WEEKDAYS,
     weekday_label_for,
 )
-from domain import age_health, conditions, fatigue, injury, red_flags
+from domain import age_health, conditions, fatigue, injury, medical_line, red_flags
 from services import chat_capture
 from services import plan_commitments
 from services import plan_pipeline
@@ -154,6 +154,27 @@ async def apply_reply(
     if captured.injury_physio_due:
         notes.append(
             reply_notes.note(reply_notes.INJURY_PHYSIO, injury.note(notes_in_german))
+        )
+    if captured.mono_note_due:
+        notes.append(
+            reply_notes.note(
+                reply_notes.MONO_DOCTOR, medical_line.mono(notes_in_german)
+            )
+        )
+    if captured.fever_return_due:
+        notes.append(
+            reply_notes.note(
+                reply_notes.FEVER_RETURN_SIGNS,
+                medical_line.fever_return(notes_in_german),
+            )
+        )
+    # The coach is no doctor, once per health topic (ai-trainer-ops#387), right
+    # after the health notes it frames.
+    if captured.not_a_doctor_note:
+        notes.append(
+            reply_notes.note(
+                captured.not_a_doctor_note, medical_line.not_a_doctor(notes_in_german)
+            )
         )
     if captured.absence_dates_unclear:
         notes.append(

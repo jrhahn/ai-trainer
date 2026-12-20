@@ -312,6 +312,11 @@ export const DE: Record<string, string> = {
     'Intensität, während du krank bist oder gerade wieder einsteigst',
   'a session while you have a fever or are ill below the neck': 'eine Einheit, obwohl du Fieber hast oder unterhalb des Halses krank bist',
   'a session before a doctor has checked your warning sign': 'eine Einheit, bevor ein Arzt dein Warnzeichen abgeklärt hat',
+  'hard work in the two-week build-up after a long fever':
+    'harte Einheiten im zweiwöchigen Wiedereinstieg nach langem Fieber',
+  'hard work in the month after glandular fever': 'harte Einheiten im Monat nach Pfeifferschem Drüsenfieber',
+  'Glandular fever cleared by a doctor: build up gradually':
+    'Pfeiffersches Drüsenfieber ärztlich freigegeben: steig langsam wieder ein',
   'intensity while you have been tired for days': 'Intensität, obwohl du seit Tagen müde bist',
   'intensity on a day you said you have less to give':
     'Intensität an einem Tag, an dem du weniger Kraft hast',
@@ -1870,6 +1875,10 @@ export const DE: Record<string, string> = {
     'Eine Änderung, die einen neuen Konflikt schafft, wird rückgängig gemacht: zwei Krafttage hintereinander, schweres Krafttraining vor Intervallen oder mehr Laufen, als deine Beine gewohnt sind.',
   'After a warning sign such as chest pain, every session is rest until a doctor has cleared you.':
     'Nach einem Warnzeichen wie Brustschmerz ist jede Einheit Ruhe, bis eine Ärztin oder ein Arzt dich freigegeben hat.',
+  'While you have a fever, every session is rest; while you are ill without one, hard sessions become easy. After glandular fever, hard sessions stay easy for about a month, or until a doctor has cleared you.':
+    'Solange du Fieber hast, ist jede Einheit Ruhe; bist du ohne Fieber krank, werden harte Einheiten locker. Nach Pfeifferschem Drüsenfieber bleiben harte Einheiten etwa einen Monat lang locker oder bis eine Ärztin oder ein Arzt dich freigegeben hat.',
+  'The coach is not a doctor. These rules are caution for your training, not a diagnosis or treatment; for questions about your health, get medical advice.':
+    'Der Coach ist kein Arzt. Diese Regeln sind Vorsicht fürs Training, keine Diagnose und keine Behandlung; bei Fragen zu deiner Gesundheit hol dir ärztlichen Rat.',
   'Hypotheses and predictions': 'Hypothesen und Vorhersagen',
   'After every session the app forms hypotheses from the performance estimate, such as “threshold is the limiter”, each with its evidence, a confidence and other possible explanations. A hypothesis the data no longer support loses confidence and is eventually dropped. Your first rides test what the coach assumed at the start, such as your weekly hours.':
     'Nach jeder Einheit bildet die App Hypothesen aus der Leistungsschätzung, etwa „die Schwelle ist der Limiter“, jede mit ihren Belegen, einer Sicherheit und anderen möglichen Erklärungen. Eine Hypothese, die die Daten nicht mehr stützen, verliert an Sicherheit und fällt schließlich weg. Deine ersten Fahrten prüfen, was der Coach am Anfang angenommen hat, etwa deine Wochenstunden.',
@@ -2005,5 +2014,11 @@ export const DE_PATTERNS: ReadonlyArray<readonly [RegExp, (m: RegExpMatchArray) 
   [/^String should match pattern .*$/, () => 'Das Format stimmt nicht.'],
   [/^Input should be (?:'[^']*'(?:, | or )?)+$/, () => 'Bitte einen der angebotenen Werte wählen.'],
   [/^plan day (\d+) is invalid$/, (m) => `Plantag ${m[1]} ist ungültig.`],
+  // The chip for glandular fever (ai-trainer-ops#387).
+  [
+    /^Glandular fever since (\d{4})-(\d{2})-(\d{2}): no hard training until (\d{4})-(\d{2})-(\d{2}) and a doctor's OK$/,
+    (m) =>
+      `Pfeiffersches Drüsenfieber seit ${m[3]}.${m[2]}.${m[1]}: kein hartes Training bis ${m[6]}.${m[5]}.${m[4]} und bis zum ärztlichen Okay`,
+  ],
 ]
 

@@ -289,6 +289,15 @@ async def record_state(
             row.updated_at = now
             await db.flush()
             return row
+        if state.kind == athlete_states.KIND_MONO:
+            # Glandular fever said again: one episode, from its first day
+            # (ai-trainer-ops#387). An earlier start said now moves it back.
+            if state.starts_on.isoformat() < row.starts_on:
+                row.starts_on = state.starts_on.isoformat()
+            row.said_on = today.isoformat()
+            row.updated_at = now
+            await db.flush()
+            return row
         if state.kind == athlete_states.KIND_INJURY:
             # Still hurting: it holds from the last time it was said, and
             # ``starts_on`` keeps the first mention (review of 2026-11-01, A6).
@@ -335,6 +344,25 @@ async def end_clearance(
     """The athlete says a doctor has checked the warning sign: it held until yesterday."""
     for row in await _relevant_state_rows(db, user_id, today):
         if row.kind != athlete_states.KIND_CLEARANCE:
+            continue
+        if athlete_states.effective_end(_stated_state(row)) < today:
+            continue
+        starts_on, _ = _state_dates(row)
+        row.ends_on = max(starts_on, today - timedelta(days=1)).isoformat()
+        row.updated_at = datetime.now(timezone.utc)
+        await db.flush()
+        return row
+    return None
+
+
+async def end_mono(
+    db: AsyncSession, user_id: str, today: date
+) -> models.AthleteState | None:
+    """The athlete says a doctor has cleared them: the glandular-fever hold
+    ended yesterday (ai-trainer-ops#387). The doctor decides the return, so
+    the doctor's word ends it early; nothing else does."""
+    for row in await _relevant_state_rows(db, user_id, today):
+        if row.kind != athlete_states.KIND_MONO or row.ends_on is not None:
             continue
         if athlete_states.effective_end(_stated_state(row)) < today:
             continue

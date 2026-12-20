@@ -54,6 +54,21 @@ INJURY_PHYSIO = "injury_physio"
 # The doctor's all-clear gave back the sessions a warning sign held
 # (ai-trainer-ops#338).
 CLEARANCE_RETURN = "clearance_return"
+# Glandular fever: hard training waits about a month, and a doctor's OK first
+# (ai-trainer-ops#387).
+MONO_DOCTOR = "mono_doctor"
+# A fever just over: the warning signs to stop and see a doctor for on the way
+# back (ai-trainer-ops#387).
+FEVER_RETURN_SIGNS = "fever_return_signs"
+# The coach is no doctor: one short line per health topic, the owner's rule of
+# 2026-12-20 (ai-trainer-ops#387). One kind per topic, so a warning sign after an
+# illness still hears it.
+NOT_A_DOCTOR_ILLNESS = "not_a_doctor_illness"
+NOT_A_DOCTOR_WARNING = "not_a_doctor_warning"
+NOT_A_DOCTOR_INJURY = "not_a_doctor_injury"
+NOT_A_DOCTOR_KINDS = frozenset(
+    {NOT_A_DOCTOR_ILLNESS, NOT_A_DOCTOR_WARNING, NOT_A_DOCTOR_INJURY}
+)
 # An absence said with no dates to block: which days? (ai-trainer-ops#143)
 ABSENCE_DATES = "absence_dates"
 # Age brought up without one, and none in the profile (ai-trainer-ops#182).

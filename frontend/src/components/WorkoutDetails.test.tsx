@@ -93,6 +93,15 @@ describe('WorkoutDetails', () => {
     )
   })
 
+  it('notes hard work in the return after a long fever or glandular fever (ai-trainer-ops#387)', () => {
+    renderDetails({ priorNotes: ['illness-long-return', 'glandular-fever'] })
+
+    expect(screen.getByTestId('prior-note')).toHaveTextContent(
+      'Planning rule not met: hard work in the two-week build-up after a long fever; ' +
+        'hard work in the month after glandular fever.',
+    )
+  })
+
   it('shows no note for a day that breaks no rule', () => {
     renderDetails()
 

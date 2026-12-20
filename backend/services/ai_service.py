@@ -1549,6 +1549,14 @@ _PRIOR_NOTE_LABELS = {
         "two hard days in a row",
         "zwei harte Tage hintereinander",
     ),
+    plan_priors.PRIOR_LONG_RETURN: (
+        "hard work in the two-week build-up after a long fever",
+        "harte Einheiten im zweiwöchigen Wiedereinstieg nach langem Fieber",
+    ),
+    plan_priors.PRIOR_MONO: (
+        "hard work in the month after glandular fever",
+        "harte Einheiten im Monat nach Pfeifferschem Drüsenfieber",
+    ),
     plan_priors.PRIOR_RIDE_LENGTH: (
         "a ride well beyond your longest recent one",
         "eine Fahrt weit über deiner längsten der letzten Zeit",

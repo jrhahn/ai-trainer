@@ -25,7 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import models
-from domain import athlete_states
+from domain import athlete_states, medical_line
 import schemas
 from services import rest_days
 
@@ -37,9 +37,12 @@ PURPOSE = "Your health first: training waits for a doctor's all-clear."
 FOCUS = (
     "See a doctor about the symptoms",
     "If chest pain, fainting or breathlessness comes back: call 112",
+    # The not-a-doctor line (ai-trainer-ops#387).
+    medical_line.FOCUS,
 )
 # Fixed words, so the German is fixed too (``plan_translations.FIXED``).
 GERMAN = {
+    **medical_line.GERMAN,
     REASON: (
         "Pausiert, bis ein Arzt das Warnzeichen abgeklärt hat, das du beschrieben "
         "hast. Sobald du freigegeben bist, sag es deinem Coach, dann kommt das "

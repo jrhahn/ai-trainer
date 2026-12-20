@@ -112,11 +112,18 @@ async def create_chat_message(
     return message
 
 
-async def has_reply_note(db: AsyncSession, user_id: str, kinds: set[str]) -> bool:
+async def has_reply_note(
+    db: AsyncSession,
+    user_id: str,
+    kinds: set[str],
+    *,
+    since: datetime | None = None,
+) -> bool:
     """Whether a note of one of ``kinds`` was already under one of the
-    athlete's replies: a fixed sentence the app says once (ai-trainer-ops#338)."""
-    rows = await db.scalars(
-        select(models.ChatMessage.notes_json).where(
+    athlete's replies: a fixed sentence the app says once (ai-trainer-ops#338),
+    or, with ``since``, once in a while (ai-trainer-ops#387)."""
+    rows = await db.execute(
+        select(models.ChatMessage.notes_json, models.ChatMessage.created_at).where(
             models.ChatMessage.user_id == user_id,
             models.ChatMessage.role == "assistant",
             models.ChatMessage.notes_json.is_not(None),
@@ -124,10 +131,22 @@ async def has_reply_note(db: AsyncSession, user_id: str, kinds: set[str]) -> boo
     )
     return any(
         isinstance(note, dict) and note.get("kind") in kinds
-        for notes in rows
-        if isinstance(notes, list)
+        for notes, created_at in rows
+        if isinstance(notes, list) and _at_or_after(created_at, since)
         for note in notes
     )
+
+
+def _at_or_after(when: datetime | None, since: datetime | None) -> bool:
+    """``when`` is ``since`` or later; a time without a zone is UTC, as SQLite
+    hands it back."""
+    if since is None:
+        return True
+    if when is None:
+        return False
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return when >= since
 
 
 async def resolve_chat_offer(

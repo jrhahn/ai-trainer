@@ -76,6 +76,16 @@ describe('how the coach works (ai-trainer-ops#374)', () => {
     expect(within(limits).getByText(/checked against Europe PMC/)).toBeInTheDocument()
   })
 
+  it.each([
+    ['/method', /The coach is not a doctor\./, /After glandular fever, hard sessions stay easy for about a month/],
+    ['/methodik', /Der Coach ist kein Arzt\./, /Nach Pfeifferschem Drüsenfieber bleiben harte Einheiten/],
+  ])('%s says the coach is no doctor and names the illness rules (ai-trainer-ops#387)', (path, line, rule) => {
+    renderAt(path)
+
+    expect(screen.getByText(line)).toBeInTheDocument()
+    expect(screen.getByText(rule)).toBeInTheDocument()
+  })
+
   it('lists every source, each with a DOI link or an ISBN', () => {
     renderAt('/method')
 

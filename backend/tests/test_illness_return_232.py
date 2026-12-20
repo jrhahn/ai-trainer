@@ -46,6 +46,16 @@ ILLNESS_REST = {
 }
 
 
+def _return_note(body: dict) -> str:
+    """The note that names the sessions back; the health notes beside it
+    (ai-trainer-ops#387) are their own tests'."""
+    return "\n".join(
+        note["text"]
+        for note in body.get("notes") or []
+        if note["kind"] == "illness_return"
+    )
+
+
 def _iso(days: int) -> str:
     return (app_today() + timedelta(days=days)).isoformat()
 
@@ -162,7 +172,7 @@ async def test_well_again_gives_back_every_day_the_illness_took(
     )
     assert stored[_iso(5)]["title"] == "Long ride"
     body = response.json()
-    assert notes_text(body) == (
+    assert _return_note(body) == (
         f"These sessions are back in your plan: "
         f"{WEEKDAYS_EN[(app_today() + timedelta(days=1)).weekday()]} {_said_en(1)} (easy), "
         f"{WEEKDAYS_EN[(app_today() + timedelta(days=4)).weekday()]} {_said_en(4)}."
@@ -205,9 +215,11 @@ async def test_the_note_is_german_for_a_german_athlete(
         "Samstag",
         "Sonntag",
     ][(app_today() + timedelta(days=4)).weekday()]
-    assert notes_text(response.json()) == (
+    assert _return_note(response.json()) == (
         f"Diese Einheiten sind wieder in deinem Plan: {weekday} {_said_de(4)}"
     )
+    # The not-a-doctor line comes with it, in German (ai-trainer-ops#387).
+    assert "Ich bin kein Arzt" in notes_text(response.json())
 
 
 @pytest.mark.asyncio

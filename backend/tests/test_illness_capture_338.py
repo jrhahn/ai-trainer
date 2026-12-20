@@ -101,13 +101,14 @@ def test_a_recent_past_illness_is_captured_as_just_over(message, kind, days):
     ]
 
 
-def test_a_week_of_flu_asks_for_a_week_of_easy_days():
+def test_a_week_of_flu_asks_for_two_weeks_of_build_up():
+    """A week with fever: at least 14 days of graded return (ai-trainer-ops#387)."""
     [state] = extract_states(
         "I was sick with the flu all last week, now I feel fine. Can I do intervals?",
         MONDAY,
     )
 
-    assert return_days(state.kind, state.starts_on, state.ends_on) == 7
+    assert return_days(state.kind, state.starts_on, state.ends_on) == 14
 
 
 @pytest.mark.parametrize(
@@ -182,7 +183,7 @@ async def test_a_past_flu_is_stored_and_named_as_over_with_easy_days(
     [state] = await _states(auth_headers)
     assert (state.kind, state.ends_on) == (KIND_FEVER, yesterday)
     [chip] = body["capturedStates"]
-    # A week of flu: a week of easy days, and no "no training" for an illness
-    # that is over.
-    easy_until = yesterday + timedelta(days=7)
+    # A week of flu: two weeks of graded return (ai-trainer-ops#387), and no
+    # "no training" for an illness that is over.
+    easy_until = yesterday + timedelta(days=14)
     assert chip["label"] == f"Well again: easy days until {easy_until.isoformat()}"

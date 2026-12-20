@@ -50,6 +50,18 @@ OPEN_CLEARANCE_DAYS = 14
 KIND_INJURY = "injury"
 # An injury with no end lasts this long from its last mention.
 OPEN_INJURY_DAYS = 14
+# Glandular fever (Pfeiffer, mononucleosis, EBV), said as the athlete's own
+# (ai-trainer-ops#387). Its own kind, not an illness: "wieder gesund" does not
+# end it, and no "still ill" merges it into a cold. No hard training for
+# ``MONO_HOLD_DAYS`` from the first symptoms, unless a doctor clears the
+# athlete earlier. The AMSSM position statement on mononucleosis (Putukian et
+# al. 2023, doi:10.1097/jsm.0000000000001161): the spleen is often enlarged,
+# and a rupture, rare, typically happens within a month of symptom onset, which
+# is why activity is restricted and a doctor decides the return. A caution for
+# the training, not a diagnosis: only the dates are stored (Art. 9 GDPR).
+KIND_MONO = "mono"
+# About a month from the first symptoms.
+MONO_HOLD_DAYS = 28
 # The kinds that hold every session, not only intensity.
 NO_SESSION_KINDS = frozenset({KIND_FEVER, KIND_CLEARANCE})
 
@@ -73,6 +85,16 @@ RETURN_EASY_DAYS = 3
 # fatigue and poor performance persist, with no fixed number of days. Three, as
 # for the return from an illness, is the prior. Saying it again extends it.
 TIRED_EASY_DAYS = 3
+# A fever that lasted this many days or more asks for a longer graded return:
+# at least ``LONG_RETURN_DAYS`` of progressive build-up instead of as many easy
+# days as it lasted (the owner's yes of 2026-12-20, ai-trainer-ops#387). A
+# heuristic, and a cautious one: the only evidence is a review of bed rest in
+# healthy non-athletes (Spiering, Weakley & Mujika 2023,
+# doi:10.1007/s40279-023-01889-y), where performance dropped within days and
+# bed rest of up to 28 days asked for at least 2-4 weeks of progressive
+# rehabilitation. No study in athletes.
+LONG_ILLNESS_DAYS = 7
+LONG_RETURN_DAYS = 14
 
 # A shot, a jab or a test is no illness (ai-trainer-ops#115): "I got a flu shot",
 # "I have a covid test tomorrow" and "Corona-Test" each opened ten ill days.
@@ -554,6 +576,82 @@ def says_pain(sentence: str) -> bool:
 
 _A_TEST = re.compile(r"tested|getestet|positiv", re.IGNORECASE)
 
+# Glandular fever by its names (ai-trainer-ops#387). "Pfeiffer" alone is also a
+# surname ("Ich habe Pfeiffer angerufen", "Michelle Pfeiffer"), and "mono" is
+# also sound or a bike part: both only after a verb that has an illness, and not
+# before a participle that does something with a person. "EBV" and the names of
+# the illness itself count on their own. A test, a shot or a vaccine is none.
+_PARTICIPLE_AFTER = r"(?!\s+(?:\w+\s+){0,2}(?:ge\w+t|ge\w+en|an\w*en|\w+iert)\b)"
+_MONO = re.compile(
+    r"\b(?:"
+    r"pfeiffer['-]?sch\w*(?:\s+drüsenfieber)?|(?:pfeiffer[\s-]+)?drüsenfieber|druesenfieber"
+    r"|mononu(?:kleose|cleosis)|glandular\s+fever|epstein[\s-]+barr(?:[\s-]+virus)?"
+    r"|ebv(?:[\s-]+infe\w*)?"
+    r"|(?:habe?|hab|hat|hatte|verdacht\s+auf|erkrankt\s+an)\s+(?:\w+\s+){0,3}?pfeiffer"
+    + _PARTICIPLE_AFTER
+    + r"|pfeiffer[\s-]+(?:diagnose|diagnostiziert|positiv|bestätigt)"
+    r"|(?:sagt|meint|vermutet|tippt\s+auf)\s+(?:es\s+ist\s+|es\s+sei\s+)?pfeiffer"
+    r"|(?:have|has|had|got|caught|diagnosed\s+with)\s+mono"
+    r"(?!\s+(?:speakers?|audio|sound|track|mode|setup|chainring|bike|frame))"
+    r"|mono\s+(?:diagnosis|infection)"
+    r")\b" + _NOT_THE_ILLNESS,
+    re.IGNORECASE,
+)
+# "Der Pfeiffer-Test war negativ", "mono was ruled out".
+_MONO_RULED_OUT = re.compile(
+    r"\b(?:negativ\w*|ausgeschlossen|ruled\s+out|nicht\s+bestätigt|not\s+confirmed)\b",
+    re.IGNORECASE,
+)
+# When it began, if said: "seit gestern", "seit 2 Wochen", "for 10 days",
+# "vor einer Woche", "a week ago".
+_MONO_SINCE = re.compile(
+    r"\b(?:seit|for|vor)\s+(\d{1,2}|einem|einer|eine|one|a|two|three|four|zwei|drei|vier)"
+    r"\s+(tag(?:e|en)?|days?|wochen?|weeks?)\b"
+    r"|\b(\d{1,2}|one|a|two|three|four)\s+(days?|weeks?)\s+ago\b",
+    re.IGNORECASE,
+)
+
+
+def _mono_start(sentence: str, today: date) -> date:
+    """The first day of glandular fever as the sentence says, today if not; at
+    most ``MONO_HOLD_DAYS`` back."""
+    if _SINCE_DAY_BEFORE.search(sentence):
+        return today - timedelta(days=2)
+    if _SINCE_YESTERDAY.search(sentence):
+        return today - timedelta(days=1)
+    match = _MONO_SINCE.search(sentence)
+    if match:
+        count, unit = (group for group in match.groups() if group)
+        days = _days("one" if count.lower() == "a" else count, unit)
+        if days:
+            return today - timedelta(days=min(days, MONO_HOLD_DAYS))
+    return today
+
+
+def says_mono(sentence: str) -> re.Match[str] | None:
+    """Glandular fever named in ``sentence`` as the athlete's own, now or
+    recently: not denied, not ruled out, not someone else's, not a
+    hypothetical, not long ago (ai-trainer-ops#387)."""
+    for match in _MONO.finditer(sentence):
+        before = sentence[: match.start()]
+        if (
+            _DENIED.search(before[-30:])
+            or _NEGATION.search(match.group())
+            or _MONO_RULED_OUT.search(sentence)
+        ):
+            continue
+        # "Meine Tochter hat Pfeiffer", "Pfeiffer bei meinem Sohn": theirs.
+        if _SOMEONE.search(sentence) and not _FIRST_PERSON.search(sentence):
+            continue
+        if _SOMEONE.search(before) and not _FIRST_PERSON.search(
+            sentence[: match.end()]
+        ):
+            continue
+        if _HYPOTHETICAL.search(before) or _LONG_AGO.search(sentence):
+            continue
+        return match
+    return None
+
 
 def extract_states(message: str, today: date) -> list[StatedState]:
     """The states the athlete states in ``message``: at most one illness, at most
@@ -611,6 +709,10 @@ def extract_states(message: str, today: date) -> list[StatedState]:
             found.append(StatedState(KIND_REDUCED, costs, costs))
     if any(says_pain(sentence) for sentence in _statements(message)):
         found.append(StatedState(KIND_INJURY, today, None))
+    for sentence in _statements(message):
+        if says_mono(sentence):
+            found.append(StatedState(KIND_MONO, _mono_start(sentence, today), None))
+            break
     if not ill:
         past = _recent_past_illness(message, today)
         if past is not None:
@@ -858,18 +960,35 @@ def effective_end(state: StatedState) -> date:
         return said + timedelta(days=OPEN_CLEARANCE_DAYS - 1)
     if state.kind == KIND_INJURY:
         return said + timedelta(days=OPEN_INJURY_DAYS - 1)
+    if state.kind == KIND_MONO:
+        # From the first symptoms, not from the last mention: the month is the
+        # illness's, and saying it again does not move it.
+        return state.starts_on + timedelta(days=MONO_HOLD_DAYS - 1)
     if not is_ill(state.kind):
         return state.starts_on
     return said + timedelta(days=OPEN_ILLNESS_DAYS - 1)
 
 
+def long_fever(kind: str, starts_on: date, ends_on: date | None) -> bool:
+    """A fever that lasted ``LONG_ILLNESS_DAYS`` or more (ai-trainer-ops#387)."""
+    return (
+        kind == KIND_FEVER
+        and ends_on is not None
+        and (ends_on - starts_on).days + 1 >= LONG_ILLNESS_DAYS
+    )
+
+
 def return_days(kind: str, starts_on: date, ends_on: date | None) -> int:
     """Easy days after an illness ends. After a fever, at least as many as the
-    illness lasted: a week of flu is no 3-day cold (ai-trainer-ops#338). An
-    illness with no stated end has no known length: the usual days (review of
-    #1248)."""
+    illness lasted: a week of flu is no 3-day cold (ai-trainer-ops#338). After a
+    fever of a week or more, a graded build-up of at least ``LONG_RETURN_DAYS``
+    (ai-trainer-ops#387). An illness with no stated end has no known length: the
+    usual days (review of #1248)."""
     if kind == KIND_FEVER and ends_on is not None:
-        return max(RETURN_EASY_DAYS, (ends_on - starts_on).days + 1)
+        days = max(RETURN_EASY_DAYS, (ends_on - starts_on).days + 1)
+        if long_fever(kind, starts_on, ends_on):
+            days = max(days, LONG_RETURN_DAYS)
+        return days
     return RETURN_EASY_DAYS if is_ill(kind) else 0
 
 
@@ -889,6 +1008,12 @@ def label(kind: str, starts_on: date, ends_on: date | None) -> str:
         )
     if kind == KIND_INJURY:
         return f"Pain since {starts_on.isoformat()}: no big-gear or low-cadence work"
+    if kind == KIND_MONO:
+        until = ends_on or starts_on + timedelta(days=MONO_HOLD_DAYS - 1)
+        return (
+            f"Glandular fever since {starts_on.isoformat()}: no hard training "
+            f"until {until.isoformat()} and a doctor's OK"
+        )
     if kind == KIND_FEVER:
         if ends_on is None:
             return f"Ill with fever since {starts_on.isoformat()}: no training"
@@ -905,6 +1030,11 @@ def label(kind: str, starts_on: date, ends_on: date | None) -> str:
 def retracted_label() -> str:
     """How the reply names an illness the athlete took back."""
     return "Not ill: the illness is removed"
+
+
+def mono_cleared_label() -> str:
+    """How the reply names glandular fever a doctor has now cleared."""
+    return "Glandular fever cleared by a doctor: build up gradually"
 
 
 def cleared_label() -> str:

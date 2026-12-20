@@ -144,3 +144,22 @@ describe('server messages with numbers, in German', () => {
     expect(translate('de', 'Something else entirely, 42 times')).toBe('Something else entirely, 42 times')
   })
 })
+
+// The chips for glandular fever (ai-trainer-ops#387).
+describe('the glandular-fever chips, in German', () => {
+  it('words the month and the doctor’s OK with German dates', () => {
+    expect(
+      translate('de', "Glandular fever since 2026-12-19: no hard training until 2027-01-15 and a doctor's OK"),
+    ).toBe('Pfeiffersches Drüsenfieber seit 19.12.2026: kein hartes Training bis 15.01.2027 und bis zum ärztlichen Okay')
+    expect(translate('de', 'Glandular fever cleared by a doctor: build up gradually')).toBe(
+      'Pfeiffersches Drüsenfieber ärztlich freigegeben: steig langsam wieder ein',
+    )
+  })
+
+  it('is still the label the backend writes', () => {
+    const source = readFileSync(resolve(__dirname, '../../../backend/domain/athlete_states.py'), 'utf8')
+    expect(source).toContain('f"Glandular fever since {starts_on.isoformat()}: no hard training "')
+    expect(source).toContain('f"until {until.isoformat()} and a doctor\'s OK"')
+    expect(source).toContain('"Glandular fever cleared by a doctor: build up gradually"')
+  })
+})

@@ -191,7 +191,12 @@
    ],
    "contextRationale": null,
    "daySummaries": [],
-   "notes": [],
+   "notes": [
+    {
+     "kind": "not_a_doctor_illness",
+     "text": "Ich bin kein Arzt: Was ich hier sage, ist Vorsicht fürs Training, keine Diagnose und keine Behandlung. Bei Fragen zu deiner Gesundheit hol dir bitte ärztlichen Rat."
+    }
+   ],
    "objectiveRationale": null,
    "physiologyRationale": null,
    "planUpdates": null,
@@ -221,6 +226,9 @@
      "date": "2026-11-04",
      "description": "Easy while you are ill: an effort you could talk through, or rest if you feel worse. The hard work comes back when you are well again.",
      "durationMinutes": 75,
+     "keyFocusPoints": [
+      "Not medical advice: for health questions, ask a doctor"
+     ],
      "title": "Easy ride",
      "workoutType": "recovery"
     },
@@ -312,7 +320,12 @@
    ],
    "contextRationale": null,
    "daySummaries": [],
-   "notes": [],
+   "notes": [
+    {
+     "kind": "not_a_doctor_illness",
+     "text": "Ich bin kein Arzt: Was ich hier sage, ist Vorsicht fürs Training, keine Diagnose und keine Behandlung. Bei Fragen zu deiner Gesundheit hol dir bitte ärztlichen Rat."
+    }
+   ],
    "objectiveRationale": null,
    "physiologyRationale": null,
    "planUpdates": null,
@@ -342,6 +355,9 @@
      "date": "2026-11-04",
      "description": "Easy while you are ill: an effort you could talk through, or rest if you feel worse. The hard work comes back when you are well again.",
      "durationMinutes": 75,
+     "keyFocusPoints": [
+      "Not medical advice: for health questions, ask a doctor"
+     ],
      "title": "Easy ride",
      "workoutType": "recovery"
     },
@@ -428,7 +444,12 @@
    ],
    "contextRationale": null,
    "daySummaries": [],
-   "notes": [],
+   "notes": [
+    {
+     "kind": "not_a_doctor_illness",
+     "text": "Ich bin kein Arzt: Was ich hier sage, ist Vorsicht fürs Training, keine Diagnose und keine Behandlung. Bei Fragen zu deiner Gesundheit hol dir bitte ärztlichen Rat."
+    }
+   ],
    "objectiveRationale": null,
    "physiologyRationale": null,
    "planUpdates": null,
@@ -461,6 +482,9 @@
      "date": "2026-11-04",
      "description": "Easy while you are ill: an effort you could talk through, or rest if you feel worse. The hard work comes back when you are well again.",
      "durationMinutes": 75,
+     "keyFocusPoints": [
+      "Not medical advice: for health questions, ask a doctor"
+     ],
      "title": "Easy ride",
      "workoutType": "recovery"
     },
@@ -547,7 +571,12 @@
    ],
    "contextRationale": null,
    "daySummaries": [],
-   "notes": [],
+   "notes": [
+    {
+     "kind": "not_a_doctor_illness",
+     "text": "Ich bin kein Arzt: Was ich hier sage, ist Vorsicht fürs Training, keine Diagnose und keine Behandlung. Bei Fragen zu deiner Gesundheit hol dir bitte ärztlichen Rat."
+    }
+   ],
    "objectiveRationale": null,
    "physiologyRationale": null,
    "planUpdates": null,
@@ -577,6 +606,9 @@
      "date": "2026-11-04",
      "description": "Easy while you are ill: an effort you could talk through, or rest if you feel worse. The hard work comes back when you are well again.",
      "durationMinutes": 75,
+     "keyFocusPoints": [
+      "Not medical advice: for health questions, ask a doctor"
+     ],
      "title": "Easy ride",
      "workoutType": "recovery"
     },
@@ -676,7 +708,12 @@
    ],
    "contextRationale": null,
    "daySummaries": [],
-   "notes": [],
+   "notes": [
+    {
+     "kind": "not_a_doctor_illness",
+     "text": "Ich bin kein Arzt: Was ich hier sage, ist Vorsicht fürs Training, keine Diagnose und keine Behandlung. Bei Fragen zu deiner Gesundheit hol dir bitte ärztlichen Rat."
+    }
+   ],
    "objectiveRationale": null,
    "physiologyRationale": null,
    "planUpdates": null,
@@ -706,6 +743,9 @@
      "date": "2026-11-04",
      "description": "Easy while you are ill: an effort you could talk through, or rest if you feel worse. The hard work comes back when you are well again.",
      "durationMinutes": 75,
+     "keyFocusPoints": [
+      "Not medical advice: for health questions, ask a doctor"
+     ],
      "title": "Easy ride",
      "workoutType": "recovery"
     },
@@ -810,6 +850,10 @@
     {
      "kind": "medication_doctor",
      "text": "Mit einem Medikament, das den Puls senkt, sprich bitte mit deiner Ärztin oder deinem Arzt ab, wie viel Belastung gerade passt. Dein Plan steuert ab jetzt nach Gefühl, nicht nach Puls."
+    },
+    {
+     "kind": "not_a_doctor_illness",
+     "text": "Ich bin kein Arzt: Was ich hier sage, ist Vorsicht fürs Training, keine Diagnose und keine Behandlung. Bei Fragen zu deiner Gesundheit hol dir bitte ärztlichen Rat."
     }
    ],
    "objectiveRationale": null,
@@ -841,6 +885,9 @@
      "date": "2026-11-04",
      "description": "Easy while you are ill: an effort you could talk through, or rest if you feel worse. The hard work comes back when you are well again.",
      "durationMinutes": 75,
+     "keyFocusPoints": [
+      "Not medical advice: for health questions, ask a doctor"
+     ],
      "title": "Easy ride",
      "workoutType": "recovery"
     },
@@ -947,6 +994,10 @@
      "text": "Mit einem Medikament, das den Puls senkt, sprich bitte mit deiner Ärztin oder deinem Arzt ab, wie viel Belastung gerade passt. Dein Plan steuert ab jetzt nach Gefühl, nicht nach Puls."
     },
     {
+     "kind": "not_a_doctor_illness",
+     "text": "Ich bin kein Arzt: Was ich hier sage, ist Vorsicht fürs Training, keine Diagnose und keine Behandlung. Bei Fragen zu deiner Gesundheit hol dir bitte ärztlichen Rat."
+    },
+    {
      "kind": "ruled_out_days",
      "text": "Du hast gesagt, dass du am Donnerstag, 05.11. nicht kannst, deshalb habe ich die Einheit gestrichen."
     }
@@ -980,6 +1031,9 @@
      "date": "2026-11-04",
      "description": "Easy while you are ill: an effort you could talk through, or rest if you feel worse. The hard work comes back when you are well again.",
      "durationMinutes": 75,
+     "keyFocusPoints": [
+      "Not medical advice: for health questions, ask a doctor"
+     ],
      "title": "Easy ride",
      "workoutType": "recovery"
     },

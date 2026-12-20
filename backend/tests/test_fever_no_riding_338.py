@@ -14,6 +14,7 @@ from domain import athlete_states
 from domain.athlete_states import (
     KIND_FEVER,
     KIND_ILL,
+    LONG_RETURN_DAYS,
     RETURN_EASY_DAYS,
     StatedState,
     extract_states,
@@ -25,6 +26,7 @@ from services.dates import app_today
 from services.plan_priors import (
     PRIOR_FEVER,
     PRIOR_ILLNESS,
+    PRIOR_LONG_RETURN,
     athlete_states_section,
     find_prior_departures,
 )
@@ -114,21 +116,60 @@ def test_a_hard_session_in_the_fever_is_named_once():
 
 
 def test_after_a_fever_the_easy_days_are_as_many_as_the_illness_lasted():
-    """A week of flu is no 3-day cold: hard work stays out for 7 days after."""
-    week = StatedState(KIND_FEVER, MONDAY, MONDAY + timedelta(days=6), MONDAY)
-    end = MONDAY + timedelta(days=6)
+    """Five days of flu are no 3-day cold: hard work stays out for 5 days after."""
+    five = StatedState(KIND_FEVER, MONDAY, MONDAY + timedelta(days=4), MONDAY)
+    end = MONDAY + timedelta(days=4)
 
-    assert return_days(KIND_FEVER, MONDAY, end) == 7
+    assert return_days(KIND_FEVER, MONDAY, end) == 5
     assert return_days(KIND_FEVER, MONDAY, MONDAY) == RETURN_EASY_DAYS
     assert return_days(KIND_ILL, MONDAY, end) == RETURN_EASY_DAYS
     assert return_days(athlete_states.KIND_TIRED, MONDAY, end) == 0
 
-    hard_on = [_day(6 + d, 60, "intervals") for d in (5, 7, 8)]
+    hard_on = [_day(4 + d, 60, "intervals") for d in (3, 5, 6)]
+    findings = find_prior_departures(hard_on, MONDAY, states=[five])
+    assert [f.prior for f in findings] == [PRIOR_ILLNESS]
+    assert findings[0].dates == (end + timedelta(days=3), end + timedelta(days=5))
+    assert still_relevant(five, end + timedelta(days=5))
+    assert not still_relevant(five, end + timedelta(days=6))
+
+
+def test_after_a_week_of_fever_the_build_up_lasts_two_weeks():
+    """A fever of 7 days or more: a graded build-up of at least 14 days
+    (ai-trainer-ops#387). The days past the usual return are the heuristic's
+    finding, labelled as one; the usual days stay the consensus's."""
+    week = StatedState(KIND_FEVER, MONDAY, MONDAY + timedelta(days=6), MONDAY)
+    end = MONDAY + timedelta(days=6)
+
+    assert return_days(KIND_FEVER, MONDAY, end) == LONG_RETURN_DAYS == 14
+    assert return_days(KIND_FEVER, MONDAY, end - timedelta(days=1)) == 6
+    # Longer than two weeks: as many days as it lasted.
+    assert return_days(KIND_FEVER, MONDAY, MONDAY + timedelta(days=19)) == 20
+
+    hard_on = [_day(6 + d, 60, "intervals") for d in (7, 8, 14, 15)]
     findings = find_prior_departures(hard_on, MONDAY, states=[week])
-    (illness,) = [f for f in findings if f.prior == PRIOR_ILLNESS]
-    assert illness.dates == (end + timedelta(days=5), end + timedelta(days=7))
-    assert still_relevant(week, end + timedelta(days=7))
-    assert not still_relevant(week, end + timedelta(days=8))
+    by_prior = {f.prior: f for f in findings}
+    assert set(by_prior) == {PRIOR_ILLNESS, PRIOR_LONG_RETURN}
+    assert by_prior[PRIOR_ILLNESS].dates == (end + timedelta(days=7),)
+    assert by_prior[PRIOR_ILLNESS].evidence == "expert consensus"
+    long = by_prior[PRIOR_LONG_RETURN]
+    assert long.dates == (end + timedelta(days=8), end + timedelta(days=14))
+    assert long.evidence == "heuristic"
+    assert "7 days" in long.statement and "at least 14 days" in long.statement
+    assert still_relevant(week, end + timedelta(days=14))
+    assert not still_relevant(week, end + timedelta(days=15))
+
+
+def test_the_writer_hears_the_longer_build_up_as_a_heuristic():
+    week = StatedState(
+        KIND_FEVER, MONDAY - timedelta(days=8), MONDAY - timedelta(days=1), MONDAY
+    )
+
+    section = athlete_states_section([week], MONDAY)
+
+    assert "Was ill with fever for 8 days" in section
+    assert "cautious heuristic" in section
+    assert "at least 14 days" in section
+    assert (MONDAY - timedelta(days=1) + timedelta(days=14)).isoformat() in section
 
 
 def test_an_open_fever_holds_sessions_while_open_and_the_usual_return_after():
@@ -152,7 +193,7 @@ def test_the_taper_does_not_ask_for_intensity_inside_the_longer_return():
 
     covered = plan_priors._covered_by_states([week], MONDAY)
 
-    assert max(covered) == MONDAY + timedelta(days=13)
+    assert max(covered) == MONDAY + timedelta(days=6 + LONG_RETURN_DAYS)
 
 
 def test_the_writer_is_told_there_is_no_training_while_the_fever_lasts():
