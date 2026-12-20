@@ -40,6 +40,9 @@ AVAILABILITY_CLAIM = "availability_claim"
 LOCATION = "location"
 # From what the athlete said about their health (ai-trainer-ops#338): a warning
 # sign to stop and see a doctor, and a doctor's word on heart-rate medication.
+# The health notes below show in a box of their own under the reply; the
+# frontend lists their kinds and order in ``frontend/src/utils/healthNotes.ts``
+# (ai-trainer-ops#391 U4): a new health kind goes there too.
 RED_FLAG = "red_flag"
 # The emergency line that opens the warning-sign box: call 112 (ai-trainer-ops#391 U4).
 RED_FLAG_EMERGENCY = "red_flag_emergency"

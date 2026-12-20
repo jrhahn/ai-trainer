@@ -32,13 +32,14 @@ export function hoursNumber(minutes: number, language: Language, digits = 2): st
 }
 
 /**
- * A window of minutes: "45–60 min" below the hour, "2,5–3 h" when both ends are
+ * A window of minutes: "45–60 min" up to the hour, "2,5–3 h" when both ends are
  * an hour or more, "50 min–1 h 30 min" across it. One value when both ends meet.
  */
 export function formatMinuteRange(lo: number, hi: number, language: Language): string {
   if (lo === hi) return formatMinutes(lo)
   if (lo >= 60 && hi >= 60) return `${hoursNumber(lo, language)}–${hoursNumber(hi, language)} h`
-  if (lo < 60 && hi < 60) return `${Math.round(lo)}–${Math.round(hi)} min`
+  // A window ending at the hour stays in minutes: "45–60 min", not "45 min–1 h".
+  if (lo < 60 && hi <= 60) return `${Math.round(lo)}–${Math.round(hi)} min`
   return `${formatMinutes(lo)}–${formatMinutes(hi)}`
 }
 

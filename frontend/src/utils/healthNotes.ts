@@ -26,9 +26,26 @@ export function isHealthNote(note: Note): boolean {
   return HEALTH_ORDER.includes(note.kind) || NOT_A_DOCTOR_KINDS.has(note.kind)
 }
 
+/** The emergency sentence a warning sign's note carried inside it before it
+ *  became a note of its own (backend ``red_flags``, ai-trainer-ops#391 U4). */
+const LEGACY_EMERGENCY = ['Bei akuten Beschwerden ruf den Notruf 112.', 'If it is acute, call 112.']
+
+/** A reply stored before the emergency line was a note of its own: the line
+ *  out of the warning sign's note and in front of it, in the same words. */
+function withEmergencyLine(notes: readonly Note[]): readonly Note[] {
+  if (notes.some((note) => note.kind === EMERGENCY_KIND)) return notes
+  return notes.flatMap((note) => {
+    const sentence = note.kind === 'red_flag' && LEGACY_EMERGENCY.find((line) => note.text.includes(line))
+    if (!sentence) return [note]
+    const rest = note.text.replace(sentence, '').replace(/\s{2,}/g, ' ').trim()
+    return [{ kind: EMERGENCY_KIND, text: sentence }, { ...note, text: rest }]
+  })
+}
+
 /** The health notes of a reply, ordered: the emergency line first, the
  *  not-a-doctor line once and last, however many topics asked for it. */
-export function orderHealthNotes(notes: readonly Note[]): Note[] {
+export function orderHealthNotes(given: readonly Note[]): Note[] {
+  const notes = withEmergencyLine(given)
   const ordered = notes
     .filter((note) => HEALTH_ORDER.includes(note.kind))
     .sort((a, b) => HEALTH_ORDER.indexOf(a.kind) - HEALTH_ORDER.indexOf(b.kind))

@@ -215,7 +215,10 @@ async def apply_reply(
 
     # The athlete's message at the time it came in, before the plan changes it
     # set off, so their lines in the chat follow it (ai-trainer-ops#391 U5).
-    # The reply at the time it is stored, after them.
+    # The reply at the time it is stored, after them. The trade-off: a message
+    # stored from another tab while the model answers sorts between this one
+    # and its reply, where before it sorted after both; rare, and both still
+    # show, in the order they were sent.
     now = datetime.now(timezone.utc)
     user_message_time = captured.received_at or now
     assistant_message_time = max(now, user_message_time + timedelta(microseconds=1))

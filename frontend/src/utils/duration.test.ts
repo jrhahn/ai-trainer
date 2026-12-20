@@ -68,8 +68,9 @@ describe('formatMinuteRange', () => {
     expect(formatMinuteRange(90, 90, 'de')).toBe('1 h 30 min')
   })
 
-  it('writes a window under the hour in minutes', () => {
+  it('writes a window up to the hour in minutes', () => {
     expect(formatMinuteRange(40, 50, 'de')).toBe('40–50 min')
+    expect(formatMinuteRange(45, 60, 'de')).toBe('45–60 min')
   })
 
   it('writes a window of hours with the language’s decimal mark', () => {
@@ -80,7 +81,7 @@ describe('formatMinuteRange', () => {
 
   it('writes both ends in full across the hour', () => {
     expect(formatMinuteRange(50, 90, 'en')).toBe('50 min–1 h 30 min')
-    expect(formatMinuteRange(45, 60, 'de')).toBe('45 min–1 h')
+    expect(formatMinuteRange(45, 61, 'de')).toBe('45 min–1 h 1 min')
   })
 })
 

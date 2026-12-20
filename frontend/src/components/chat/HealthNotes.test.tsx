@@ -48,6 +48,22 @@ describe('orderHealthNotes', () => {
     }
   })
 
+  it('takes the emergency line out of a warning sign stored before it was a note of its own', () => {
+    const stored = {
+      kind: 'red_flag',
+      text: 'Brustschmerzen beim Training sind ein Grund, aufzuhören. Bei akuten Beschwerden ruf den Notruf 112. Bis dahin plant dein Plan keine Einheiten.',
+    }
+    const ordered = orderHealthNotes([stored, NOT_A_DOCTOR])
+    expect(ordered.map((note) => note.kind)).toEqual(['red_flag_emergency', 'red_flag', 'not_a_doctor_warning'])
+    expect(ordered[0].text).toBe('Bei akuten Beschwerden ruf den Notruf 112.')
+    expect(ordered[1].text).toBe('Brustschmerzen beim Training sind ein Grund, aufzuhören. Bis dahin plant dein Plan keine Einheiten.')
+  })
+
+  it('knows the old sentence the backend wrote in English too', () => {
+    const stored = { kind: 'red_flag', text: 'Stop and see a doctor. If it is acute, call 112. Until then your plan holds no sessions.' }
+    expect(orderHealthNotes([stored])[0]).toEqual({ kind: 'red_flag_emergency', text: 'If it is acute, call 112.' })
+  })
+
   it('leaves out the notes that are not about health', () => {
     expect(orderHealthNotes([LOCATION])).toEqual([])
   })
