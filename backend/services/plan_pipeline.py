@@ -633,6 +633,115 @@ def apply_plan_updates(
     return result
 
 
+# What the athlete trains on a day: its sport and kind, when, how long, at what
+# targets, in what blocks and with which lifts. A day that differs from the
+# stored one in none of these is the same session, however it is worded
+# (ai-trainer-ops#391 C5). A field added to ``PlanDay`` that changes what the
+# athlete trains belongs here too, or a change to it alone is dropped as a
+# rewording.
+_SESSION_SHAPE_KEYS = (
+    "timeOfDay",
+    "durationMinutes",
+    "durationMinMinutes",
+    "durationMaxMinutes",
+    "targetPower",
+    "targetHeartRate",
+    "intervals",
+    "strengthExercises",
+)
+
+# Kinds of session a heart rate does not steer: nothing is trained, or the
+# work is sets and reps (ai-trainer-ops#391 C5).
+_NO_HEART_RATE_TYPES = frozenset(
+    {"rest", "off", "strength", "mobility", "yoga", "stretching"}
+)
+
+
+def holds_heart_rate_target(day: dict) -> bool:
+    """Whether a heart-rate target can mean anything on ``day``: an endurance
+    session, not a gym, mobility or rest day."""
+    kind = str(day.get("workoutType") or day.get("workout_type") or "").strip()
+    return (
+        kind.lower() not in _NO_HEART_RATE_TYPES
+        and schemas.day_sport(day) != SPORT_STRENGTH
+    )
+
+
+def without_misplaced_heart_rate(day: dict) -> dict:
+    """``day`` without a heart-rate target when it is no endurance session.
+
+    The nightly writer gave a strength day "111 bis 130 bpm" (ai-trainer-ops#391
+    C5). The target goes from the field, the intervals and the words, as when a
+    medication blunts the heart rate (#184); a day that names none is returned
+    as it is.
+    """
+    if (
+        not isinstance(day, dict)
+        or holds_heart_rate_target(day)
+        or not heart_rate_caution.sets_heart_rate_target(day)
+    ):
+        return day
+    return heart_rate_caution.without_heart_rate_targets(day)
+
+
+def session_shape(day: dict) -> dict:
+    """What ``day`` has the athlete do, without the words that describe it.
+
+    Title, description, purpose and focus points are left out: a run that only
+    rewords them changes nothing the athlete trains.
+    """
+    canonical = without_misplaced_heart_rate(schemas.canonical_plan_day(day))
+    shape = {key: canonical.get(key) for key in _SESSION_SHAPE_KEYS}
+    shape["sport"] = schemas.day_sport(canonical)
+    shape["workoutType"] = str(canonical.get("workoutType") or "").strip().lower()
+    return shape
+
+
+def material_updates(
+    plan: list[dict], plan_updates: list[dict] | None
+) -> tuple[list[dict], list[dict]]:
+    """Split ``plan_updates`` into those that change a session and those that
+    leave it as it is: ``(kept, dropped)``.
+
+    The nightly run sent days back reworded with the session unchanged, a third
+    of its changes over a month, each one a plan-history row and a chat message
+    saying the day stays where it belongs (ai-trainer-ops#391 C5). The prompt
+    asks it not to (#666); this holds it in code. An update is compared, merged
+    as it would be stored, with the session it targets by :func:`session_shape`.
+    A session not in the plan is an addition and always kept. Of several
+    updates for one session only the last is applied (``apply_plan_updates``),
+    so only the last is judged; the earlier ones are dropped.
+
+    A pure rewording is dropped, not stored silently: the plan stays as the
+    athlete read it unless what they train changes.
+    """
+    kept: list[dict] = []
+    dropped: list[dict] = []
+    sessions = {
+        schemas.session_key(day): day
+        for day in plan
+        if isinstance(day, dict) and day.get("date")
+    }
+    targets = [list(_updates_by_session(plan, [u])) for u in plan_updates or []]
+    last = {t[0]: i for i, t in enumerate(targets) if t and t[0] in sessions}
+    for index, update in enumerate(plan_updates or []):
+        target = targets[index][0] if targets[index] else None
+        current = sessions.get(target)
+        if current is not None and last[target] != index:
+            dropped.append(update)
+            continue
+        if current is None:
+            kept.append(update)
+            continue
+        merged = apply_plan_updates([current], [update])
+        after = merged[0] if merged else current
+        if session_shape(after) == session_shape(current):
+            dropped.append(update)
+        else:
+            kept.append(update)
+    return kept, dropped
+
+
 def valid_additions(additions: list[dict]) -> list[dict]:
     """The additions that are real days, each with a slot of its own.
 
@@ -1380,6 +1489,11 @@ async def _enforce_and_persist(
 
     proposed_plan = [
         _without_unearned_watts(day, user.current_ftp) if coming(day) else day
+        for day in proposed_plan
+    ]
+    # No heart-rate target on a gym, mobility or rest day (ai-trainer-ops#391 C5).
+    proposed_plan = [
+        without_misplaced_heart_rate(day) if coming(day) else day
         for day in proposed_plan
     ]
     # No heart-rate target while a medication blunts the heart rate (#184).
