@@ -12,7 +12,7 @@ import {
 } from '../services/user'
 import type { ChatMessage } from '../store/useAppStore'
 import { rememberOfferAnswer } from '../services/chatOffers'
-import { useT, type Translate } from '../i18n'
+import { useLanguage, useT, type Translate } from '../i18n'
 import { button, textButton } from './ui'
 
 // The confirm step under a coach reply (ai-trainer-ops#65, #71). A goal said in
@@ -56,6 +56,7 @@ function describeProfileChange(t: Translate, proposal: NonNullable<ChatMessage['
 
 export default function ReplyConfirmations({ msg }: { msg: ChatMessage }) {
   const t = useT()
+  const language = useLanguage()
   const authToken = useAppStore((s) => s.authToken)
   const [goals, setGoals] = useState<Record<string, GoalState>>({})
   const [states, setStates] = useState<Record<string, GoalState>>({})
@@ -80,7 +81,10 @@ export default function ReplyConfirmations({ msg }: { msg: ChatMessage }) {
     !profileText
   )
     return null
-  const raceLabel = [proposal?.raceDescription, proposal?.raceDate].filter(Boolean).join(', ')
+  // The race date comes as an ISO date; German reads it as 13.05.2027.
+  const raceDate =
+    language === 'de' ? proposal?.raceDate?.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3.$2.$1') : proposal?.raceDate
+  const raceLabel = [proposal?.raceDescription, raceDate].filter(Boolean).join(', ')
   const calendarRaces = proposal?.calendarRaces ?? 0
   const calendarText =
     calendarRaces > 0
@@ -174,7 +178,7 @@ export default function ReplyConfirmations({ msg }: { msg: ChatMessage }) {
           <div key={goal.id} className="text-gray-600">
             <p>
               <span>
-                {t('Goal noted:')} <strong>{goal.label}</strong>
+                {t('Goal noted:')} <strong>{t(goal.label)}</strong>
               </span>
             </p>
             {state === 'open' && (
@@ -242,7 +246,7 @@ export default function ReplyConfirmations({ msg }: { msg: ChatMessage }) {
           <div key={item.id} className="text-gray-600">
             <p>
               <span>
-                {t('Pinned for every plan:')} <strong>{item.label}</strong>
+                {t('Pinned for every plan:')} <strong>{t(item.label)}</strong>
               </span>
             </p>
             {item.removable && state === 'open' && (
