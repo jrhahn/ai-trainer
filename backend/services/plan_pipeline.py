@@ -846,10 +846,21 @@ def update_prior_check(
 
     def check(plan_updates: list[dict] | None) -> list[plan_priors.PriorDeparture]:
         merged = apply_plan_updates(plan, plan_updates)
-        if merged is None:
+        # A day the plan holds no entry for is held to the priors too: the
+        # fill writes nothing else (ai-trainer-ops#391 C4).
+        planned = {str(day.get("date")) for day in plan if isinstance(day, dict)}
+        added = valid_additions(
+            [
+                u
+                for u in plan_updates or []
+                if isinstance(u, dict) and str(u.get("date") or "") not in planned
+            ]
+        )
+        if merged is None and not added:
             if today is None:
                 return []
             merged = plan
+        merged = [*(merged if merged is not None else plan), *added]
         if constraints:
             merged = sanitize_plan_for_constraints(merged, constraints)
         dates = [u.get("date") for u in plan_updates or [] if isinstance(u, dict)]

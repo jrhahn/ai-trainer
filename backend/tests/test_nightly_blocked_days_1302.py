@@ -87,6 +87,9 @@ def model(monkeypatch):
         return ""
 
     monkeypatch.setattr(ai_service, "adapt_training_plan", adapt)
+    # The fill asks the model too, for the days the plan does not cover yet
+    # (ai-trainer-ops#391 C4).
+    monkeypatch.setattr(ai_service, "fill_training_plan", adapt)
     monkeypatch.setattr(
         plan_maintenance, "training_weather_context_for_user", no_weather
     )
@@ -115,8 +118,9 @@ async def test_a_blocked_day_left_as_a_long_rest_is_written_as_blocked(model, ho
     assert day["durationMinutes"] == 0
     assert day.get("durationMinMinutes") is None
     assert day.get("durationMaxMinutes") is None
-    # The model is asked only when the night has its own reason to.
-    assert len(model) == (1 if horizon < plan_maintenance.MIN_FUTURE_PLAN_DAYS else 0)
+    # The model is asked only when the night has its own reason to: here the
+    # days the plan does not cover yet (ai-trainer-ops#391 C4).
+    assert len(model) == (1 if horizon < plan_maintenance.PLAN_HORIZON_DAYS else 0)
     # The athlete said the day is free: no message tells them so again.
     assert await _chat_messages(user_id) == 0
 

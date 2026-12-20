@@ -78,6 +78,7 @@ from .prompts import (
     generate_plan_user,
     adapt_plan_system,
     adapt_plan_user,
+    fill_plan_system,
     plan_change_summary_system,
     plan_change_summary_user,
     week_goals_system,
@@ -1243,7 +1244,31 @@ def _writer_reads(day: dict, today: datetime.date) -> bool:
     return not rest_days.is_rest(day)
 
 
-async def adapt_training_plan(
+async def adapt_training_plan(*args, **kwargs) -> list[dict]:
+    """The days an adaptation wants to change — not a whole plan (#666).
+
+    See :func:`_write_plan_days`; an empty list is a valid, common and often
+    correct answer. Filling is :func:`fill_training_plan`'s, so ``fill_dates``
+    is refused here: it would turn the adaptation into the fill.
+    """
+    if "fill_dates" in kwargs:
+        raise TypeError(
+            "adapt_training_plan() takes no fill_dates; use fill_training_plan"
+        )
+    return await _write_plan_days(*args, **kwargs)
+
+
+async def fill_training_plan(
+    plan: list[dict], profile: dict, fill_dates: list[str], **kwargs
+) -> list[dict]:
+    """The days for ``fill_dates``, which ``plan`` holds no entry for: the fill,
+    a run of its own apart from adapting (ai-trainer-ops#391 C4)."""
+    if not fill_dates:
+        return []
+    return await _write_plan_days(plan, [], profile, fill_dates=fill_dates, **kwargs)
+
+
+async def _write_plan_days(
     plan: list[dict],
     recent_feedback: list[dict],
     profile: dict,
@@ -1259,6 +1284,7 @@ async def adapt_training_plan(
     plan_commitments: str = "",
     prior_check: Callable[[list[dict] | None], list[PriorDeparture]] | None = None,
     athlete_words: str = "",
+    fill_dates: list[str] | None = None,
 ) -> list[dict]:
     """The days this run wants to change or add — not a whole plan (#666).
 
@@ -1270,6 +1296,10 @@ async def adapt_training_plan(
     byte-identical.
 
     An empty list is a valid, common and often correct answer.
+
+    With ``fill_dates`` the run is the fill, not an adaptation
+    (ai-trainer-ops#391 C4): it writes those dates, which the plan holds no
+    entry for, and an entry for any other date is dropped.
     """
     today_date = app_today(timezone_name=timezone_name)
     today = today_date.isoformat()
@@ -1291,7 +1321,7 @@ async def adapt_training_plan(
         if 0 <= days_left <= 14:
             taper_days_remaining = days_left
 
-    system_prompt = adapt_plan_system()
+    system_prompt = fill_plan_system() if fill_dates else adapt_plan_system()
     user_msg = adapt_plan_user(
         profile,
         today,
@@ -1309,6 +1339,7 @@ async def adapt_training_plan(
         plan_commitments=plan_commitments,
         timezone_name=timezone_name,
         athlete_words=athlete_words,
+        fill_dates=fill_dates,
     )
     # A completed session is history; a run that proposes to rewrite one is
     # simply wrong about it, so it is dropped here rather than relied on being
@@ -1329,6 +1360,7 @@ async def adapt_training_plan(
             if isinstance(day, dict)
             and day.get("date")
             and day.get("date") not in completed_dates
+            and (not fill_dates or day.get("date") in fill_dates)
         ]
 
     proposed = await updates(user_msg)
@@ -1336,6 +1368,11 @@ async def adapt_training_plan(
     if departures:
         proposed = await updates(user_msg + _held_to_priors("adapt_plan", departures))
     return proposed
+
+
+# What the adaptation takes is what the run takes; ``inspect.signature`` reads
+# it from here.
+adapt_training_plan.__wrapped__ = _write_plan_days  # type: ignore[attr-defined]
 
 
 async def summarize_plan_changes(

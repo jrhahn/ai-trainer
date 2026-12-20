@@ -52,8 +52,10 @@ async def test_the_nightly_check_reads_the_athletes_limits(
 ):
     today = date.today()
     plan = [_day(today - timedelta(days=1), "intervals")] + [
-        _day(today + timedelta(days=offset), "endurance") for offset in range(7)
+        _day(today + timedelta(days=offset), "endurance") for offset in range(14)
     ]
+    # The whole fortnight, so the night adapts and has nothing to fill
+    # (ai-trainer-ops#391 C4).
     user_id = await _user_with(plan)
     async with TestSessionLocal() as db:
         user = await crud.get_user_by_id(db, user_id)

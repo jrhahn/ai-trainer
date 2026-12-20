@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +29,7 @@ from services.plan_constraints import (
     sanitize_plan_for_constraints,
 )
 from services import plan_translations
+from services import rest_days
 from services import ride_matching
 from services import season_plan
 from services import week_goals
@@ -49,11 +51,6 @@ def has_stale_incomplete_days(plan: list[dict], today: str) -> bool:
 # not be. Re-triggering a full plan review over it every night for the rest of
 # the plan's life is what turned this job into 30 batches in 30 days.
 MISSED_SESSION_LOOKBACK_DAYS = 3
-
-# Below this many days ahead the rolling window needs refilling. Sits under
-# PLAN_HORIZON_DAYS so a plan that is merely a day or two short is left alone
-# rather than topped up nightly.
-MIN_FUTURE_PLAN_DAYS = 10
 
 
 def recently_missed_sessions(
@@ -92,13 +89,31 @@ def recently_missed_sessions(
     ]
 
 
-def future_day_count(plan: list[dict], today: str) -> int:
-    """How many days the athlete still has ahead of them, today included."""
-    return sum(
-        1
+def missing_window_dates(
+    plan: list[dict], today: str, *, horizon_days: int = PLAN_HORIZON_DAYS
+) -> list[str]:
+    """The dates of the coming ``horizon_days``, today first, the plan holds no
+    entry for (ai-trainer-ops#391 C4).
+
+    The plan is promised to cover the next fortnight. The nightly run used to
+    count the plan's rows from today on and refill below ten: a calendar day is
+    what the athlete sees, and a plan a few rows short ran the whole adaptation
+    every night without growing. Coverage is the dates, the athlete's own today
+    first.
+    """
+    try:
+        start = date.fromisoformat(today)
+    except (TypeError, ValueError):
+        return []
+    planned = {
+        str(day.get("date"))
         for day in plan
-        if isinstance(day, dict) and str(day.get("date") or "") >= today
+        if isinstance(day, dict) and day.get("date")
+    }
+    window = (
+        (start + timedelta(days=offset)).isoformat() for offset in range(horizon_days)
     )
+    return [iso for iso in window if iso not in planned]
 
 
 def maintenance_reasons(
@@ -106,12 +121,13 @@ def maintenance_reasons(
     today: str,
     *,
     lookback_days: int = MISSED_SESSION_LOOKBACK_DAYS,
-    min_future_days: int = MIN_FUTURE_PLAN_DAYS,
     trained_dates: Collection[str] = (),
 ) -> list[str]:
     """Why tonight's run is worth making. Empty means: leave the plan alone.
 
-    Deliberately two reasons, both decidable from the plan itself. A new
+    Decidable from the plan itself. Days the plan does not cover yet are no
+    reason to adapt: :func:`fill_plan_window` writes them, a step of its own
+    (ai-trainer-ops#391 C4). A new
     availability constraint is *not* one: constraints are enforced at the
     pipeline gate on every write (``sanitize_plan_for_constraints``), so they
     take effect without an LLM run. Weather is not one either — recognising a
@@ -124,8 +140,6 @@ def maintenance_reasons(
         plan, today, lookback_days=lookback_days, trained_dates=trained_dates
     ):
         reasons.append("missed_session")
-    if future_day_count(plan, today) < min_future_days:
-        reasons.append("short_horizon")
     return reasons
 
 
@@ -348,28 +362,31 @@ async def rebuild_if_inputs_changed(
     return True
 
 
-async def adapt_plan(
+@dataclass(frozen=True)
+class _WriterInputs:
+    """What a plan run reads, and the narration after it."""
+
+    profile: dict
+    rider_assessment: dict | None
+    metrics_section: str
+    weather_section: str
+    # The rest of :func:`ai_service.adapt_training_plan`'s keywords.
+    call: dict
+
+
+async def _writer_inputs(
     db: AsyncSession,
     user: models.User,
     plan: list[dict],
     *,
-    feedback: list[dict],
-    source: str,
-    now: datetime | None = None,
-    timezone_name: str | None = None,
-) -> plan_pipeline.PlanCommitResult | None:
-    """Have the model adapt the coming days, commit what it proposes and say so
-    in the chat: the one adapt path (ai-trainer-ops#246).
-
-    The nightly run and the adaptation after a session that signals fatigue,
-    illness or pain both take it, with the same context: the rides' load, the
-    weather, the races, the availability constraints, who the athlete is and
-    what their freshness is for (#602), the plan's recent changes and
+    now: datetime | None,
+    timezone_name: str | None,
+) -> _WriterInputs:
+    """The context every plan run gets (ai-trainer-ops#246): the rides' load,
+    the weather, the races, the availability constraints, who the athlete is
+    and what their freshness is for (#602), the plan's recent changes and
     collisions (#666), what the athlete and the coach agreed in the chat, and
-    the athlete's own words (#152). Returns the commit, or ``None`` when the
-    model changed nothing.
-    """
-    today = app_today_iso(now, timezone_name)
+    the athlete's own words (#152)."""
     rider_assessment = None
     if user.rider_assessment is not None:
         rider_assessment = schemas.RiderAssessmentSchema.model_validate(
@@ -396,11 +413,7 @@ async def adapt_plan(
     writer_context = await plan_context.plan_writer_context(
         db, user.id, plan, now=now, timezone_name=timezone_name
     )
-
-    plan_updates = await ai_service.adapt_training_plan(
-        plan,
-        feedback,
-        profile,
+    call = dict(
         provider=resolve_user_provider(user),
         rider_assessment=rider_assessment,
         metrics_history_section=metrics_section,
@@ -423,6 +436,132 @@ async def adapt_plan(
         athlete_words=await plan_context.athlete_words_for_user(
             db, user.id, now=now, timezone_name=timezone_name
         ),
+    )
+    return _WriterInputs(
+        profile, rider_assessment, metrics_section, weather_section, call
+    )
+
+
+async def fill_plan_window(
+    db: AsyncSession,
+    user: models.User,
+    plan: list[dict],
+    *,
+    now: datetime | None = None,
+    timezone_name: str | None = None,
+) -> list[dict] | None:
+    """``plan`` covering every day of the coming fortnight, or ``None`` when it
+    already did (ai-trainer-ops#391 C4).
+
+    Its own step, apart from adapting: the adaptation returns only what it
+    changes, and asking the same run to append days as well left the plan ending
+    after a week. Which days are missing is decided here, on the calendar:
+
+    - A missing day before the plan's last one is a rest day a writer left out.
+      It becomes a rest row, without asking the model. Not today: the athlete
+      is already in it, and an automated write leaves it as they read it (#651);
+      a missed session may still be moved onto it.
+    - The days after the plan's last one are the model's to plan. A day it
+      leaves out is a rest row too; when the call fails they stay missing and
+      the next night asks again.
+
+    Says nothing in the chat: no session the athlete had was changed.
+    """
+    today = app_today_iso(now, timezone_name)
+    missing = missing_window_dates(plan, today)
+    if not missing:
+        return None
+    last = max(
+        (
+            str(day.get("date"))
+            for day in plan
+            if isinstance(day, dict) and day.get("date")
+        ),
+        default="",
+    )
+    interior = [iso for iso in missing if today < iso < last]
+    trailing = [iso for iso in missing if iso > last]
+    written: list[dict] = []
+    if trailing:
+        inputs = await _writer_inputs(
+            db, user, plan, now=now, timezone_name=timezone_name
+        )
+        try:
+            async with track_llm_usage(db, user, source="step:plan-fill"):
+                proposed = await ai_service.fill_training_plan(
+                    plan, inputs.profile, trailing, **inputs.call
+                )
+        except Exception:  # noqa: BLE001 - the missing days wait for the next night
+            logger.warning("Plan fill failed user_id=%s", user.id, exc_info=True)
+            trailing = []
+        else:
+            written = plan_pipeline.valid_additions(
+                [day for day in proposed if str(day.get("date")) in trailing]
+            )
+    covered = {str(day.get("date")) for day in written}
+    days = [
+        *written,
+        *(
+            rest_days.free_day(iso)
+            for iso in [*interior, *trailing]
+            if iso not in covered
+        ),
+    ]
+    if not days:
+        return None
+    # In a savepoint of its own (#281): a failed fill leaves the night's
+    # adaptation to run on the plan as it was.
+    try:
+        async with db.begin_nested():
+            commit = await plan_pipeline.commit_plan(
+                db,
+                user,
+                [*plan, *days],
+                base_plan=plan,
+                source="nightly_maintenance",
+                now=now,
+                timezone_name=timezone_name,
+            )
+    except Exception:
+        logger.warning("Plan fill write failed user_id=%s", user.id, exc_info=True)
+        return None
+    # The adaptation asks the model next: not with the plan row locked (C2,
+    # ai-trainer-ops#338).
+    await plan_pipeline.release_plan_lock(db)
+    logger.info(
+        "Plan fill user_id=%s planned=%d rest=%d",
+        user.id,
+        len(written),
+        len(days) - len(written),
+    )
+    return commit.plan if commit.plan != plan else None
+
+
+async def adapt_plan(
+    db: AsyncSession,
+    user: models.User,
+    plan: list[dict],
+    *,
+    feedback: list[dict],
+    source: str,
+    now: datetime | None = None,
+    timezone_name: str | None = None,
+) -> plan_pipeline.PlanCommitResult | None:
+    """Have the model adapt the coming days, commit what it proposes and say so
+    in the chat: the one adapt path (ai-trainer-ops#246).
+
+    The nightly run and the adaptation after a session that signals fatigue,
+    illness or pain both take it, with the same context (:func:`_writer_inputs`).
+    Returns the commit, or ``None`` when the model changed nothing.
+    """
+    today = app_today_iso(now, timezone_name)
+    inputs = await _writer_inputs(db, user, plan, now=now, timezone_name=timezone_name)
+    profile = inputs.profile
+    rider_assessment = inputs.rider_assessment
+    metrics_section = inputs.metrics_section
+    weather_section = inputs.weather_section
+    plan_updates = await ai_service.adapt_training_plan(
+        plan, feedback, profile, **inputs.call
     )
     # A day sent back reworded, the session as it was, is no change: no history
     # row, no chat message naming it (ai-trainer-ops#391 C5). When nothing real
@@ -537,8 +676,22 @@ async def maintain_user_training_plan(
     # A plan built from outdated inputs is rebuilt whole, once, instead of
     # adapted (ai-trainer-ops#206): the rebuild already plans the coming days.
     if await rebuild_if_inputs_changed(db, user, now=now, timezone_name=timezone_name):
+        rebuilt = await crud.get_training_plan(db, user.id)
+        if rebuilt is not None:
+            await fill_plan_window(
+                db, user, rebuilt.plan, now=now, timezone_name=timezone_name
+            )
         await _translate_for_the_reader(db, user, today)
         return True
+    # Every day of the coming fortnight is in the plan before anything adapts
+    # it: a step of its own, so the adaptation returns only what it changes
+    # (ai-trainer-ops#391 C4).
+    filled = await fill_plan_window(
+        db, user, plan, now=now, timezone_name=timezone_name
+    )
+    if filled is not None:
+        plan = filled
+    written = gated is not None or filled is not None
     trained = await _trained_dates(db, user.id, plan, today)
     # No reason, no run — and therefore no message. The old condition was true
     # for the rest of the plan's life once any single day had been missed, which
@@ -547,9 +700,9 @@ async def maintain_user_training_plan(
     if await _week_targets_moved(db, user, plan, date.fromisoformat(today)):
         reasons.append("week_targets_moved")
     if not reasons:
-        if gated is not None:
+        if written:
             await _translate_for_the_reader(db, user, today)
-        return gated is not None
+        return written
 
     before_row = await crud.get_training_plan(db, user.id)
     before_plan = before_row.plan if before_row is not None else []
@@ -569,11 +722,11 @@ async def maintain_user_training_plan(
             user.id,
             ",".join(reasons),
         )
-        if gated is not None:
+        if written:
             await _translate_for_the_reader(db, user, today)
-        return gated is not None
+        return written
 
-    changed = commit.plan != before_plan or gated is not None
+    changed = commit.plan != before_plan or written
     if changed:
         await _translate_for_the_reader(db, user, today)
     return changed
