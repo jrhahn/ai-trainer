@@ -50,9 +50,9 @@ from bisect import bisect_left
 from dataclasses import dataclass
 from typing import Any, Iterator, Sequence
 
-from . import metrics
 from domain.power_targets import POWER_ZONE_BOUNDARY_FRACTIONS
 
+from . import metrics
 from .analysis import power_zone_boundaries
 
 logger = logging.getLogger(__name__)

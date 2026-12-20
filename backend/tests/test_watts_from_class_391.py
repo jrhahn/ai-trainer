@@ -111,6 +111,7 @@ def test_the_endurance_synonyms_name_the_endurance_class(word):
         ("Sweet Spot", "sweet_spot"),
         ("threshold", "threshold"),
         ("Schwelle", "threshold"),
+        ("FTP", "threshold"),  # a session at the FTP is a threshold session
         ("vo2max", "vo2max"),
         ("VO2 max", "vo2max"),
     ],
@@ -171,6 +172,17 @@ def test_a_day_without_a_target_gets_one():
     del day["targetPower"]
     fixed = with_class_target(day, 285, ride=True)
     assert fixed["targetPower"] == {"low": 155, "high": 215}
+    assert fixed["description"] == day["description"]
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [{"low": True, "high": 180}, {"low": "135", "high": 180}, "135-180", None],
+)
+def test_a_target_the_writer_garbled_is_replaced_without_touching_the_words(broken):
+    day = _ride(targetPower=broken)
+    fixed = with_class_target(day, 300, ride=True)
+    assert fixed["targetPower"] == {"low": 165, "high": 225}
     assert fixed["description"] == day["description"]
 
 
