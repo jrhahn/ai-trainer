@@ -278,6 +278,25 @@ export interface AthleteMetricSnapshot {
   source: string
 }
 
+/**
+ * One part of a ride's compliance score, as the backend scorer measured it
+ * (`domain/plan_compliance.ScoreComponent`, ai-trainer-ops#390). `actual`,
+ * `low` and `high` are in `unit`; a pace's `low` is its faster bound. `weight`
+ * 0 marks a part that capped the score rather than being averaged into it.
+ */
+export interface MatchComponent {
+  kind: 'duration' | 'power' | 'heart rate' | 'pace' | 'intensity' | 'load' | 'interval load'
+  actual: number
+  low: number | null
+  high: number | null
+  unit: 'min' | 'W' | 'bpm' | 's/km' | 'IF' | 'TSS'
+  score: number
+  weight: number
+  verdict: 'within' | 'slightly over' | 'slightly under' | 'over' | 'under' | null
+  /** The power figure the score used: normalised or average power. */
+  metric?: 'NP' | 'average' | null
+}
+
 export interface RideMetricPoint {
   stravaActivityId: number
   externalActivityId?: string | null
@@ -333,6 +352,10 @@ export interface RideMetricPoint {
    */
   matchScore?: number | null
   matchLabel?: string | null
+  /** The parts `matchScore` was made from, each with the scorer's verdict;
+   *  the card's "why this rating" reads these (ai-trainer-ops#390). Null when
+   *  the backend has not scored the ride. */
+  matchComponents?: MatchComponent[] | null
   planMatchStatus?: 'unmatched' | 'auto_matched' | 'ambiguous' | 'manual_matched'
   matchedPlanDate?: string | null
   matchedPlanSnapshot?: Partial<TrainingDay> | null

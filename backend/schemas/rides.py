@@ -7,7 +7,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, computed_field, model_validator
 
-from domain import ride_purpose_question
+from domain import plan_compliance, ride_purpose_question
 from schemas.base import CamelModel
 from schemas.plan_day import PlanDayUpdateSchema, _normalise_strava_sport_type
 from schemas.profile import (
@@ -176,6 +176,21 @@ class RideMetricSchema(CamelModel):
     matched_plan_date: Optional[str] = None
     matched_plan_snapshot: Optional[Any] = None
     matched_at: Optional[datetime] = None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def match_components(self) -> Optional[list[dict[str, Any]]]:
+        """The parts the badge's score was averaged from, with verdicts (#390).
+
+        Computed here from the same ride and plan snapshot the stored score was,
+        so the card's "why this rating" reads the scorer's own figures instead
+        of a second copy of the scoring in TypeScript, or of the model's guess.
+        None when the ride has no backend score.
+        """
+        if self.match_score is None or not isinstance(self.matched_plan_snapshot, dict):
+            return None
+        components = plan_compliance.score_components(self, self.matched_plan_snapshot)
+        return [component.as_dict() for component in components] or None
 
 
 class RideMetricHistoryResponse(BaseModel):

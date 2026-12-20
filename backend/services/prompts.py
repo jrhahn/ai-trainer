@@ -50,7 +50,9 @@ from .dates import (
 # Shared instruction reused wherever the coach may be asked about a compliance
 # badge. The badge is scored on the backend and handed to the coach verbatim; it
 # used to be browser-only, so the coach reconstructed it from whatever looked
-# closest in context and confidently explained the wrong ride (#551).
+# closest in context and confidently explained the wrong ride (#551). Its parts
+# carry verdicts computed in code, and the tone rules keep a small deviation from
+# becoming the whole answer (ai-trainer-ops#390).
 BADGE_GROUNDING_RULE = (
     "The 'badge:' field on an activity above is the exact compliance badge the "
     "athlete is looking at on that activity's card. When they ask why an activity "
@@ -59,7 +61,12 @@ BADGE_GROUNDING_RULE = (
     "even when an older one carries the same badge. Explain it from that activity's "
     "own badge, score and grading basis. Never contradict a badge, never restate a "
     "'plan linkage:' value as if it were a verdict on execution, and never explain a "
-    "badge using another activity's numbers."
+    "badge using another activity's numbers. The badge lists its parts with the "
+    "app's verdict on each: repeat those verdicts and figures as given and name the "
+    "power figure as stated (NP or average power); never judge the numbers "
+    "yourself. Lead with what went well. A part marked within tolerance is not a "
+    "fault: leave it out or mention it neutrally. Give at most one concrete tip "
+    "for next time, and no warning about recovery over a small deviation."
 )
 
 # Shown only when an estimated load actually appears in the history above.

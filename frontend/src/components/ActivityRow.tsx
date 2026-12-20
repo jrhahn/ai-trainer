@@ -1,4 +1,5 @@
-import { BatteryFull, BatteryLow, BatteryMedium, MessageCircle, Pencil, Trash2 } from 'lucide-react'
+import { useId, useState } from 'react'
+import { BatteryFull, BatteryLow, BatteryMedium, Info, Pencil, Trash2 } from 'lucide-react'
 import { useShallow } from 'zustand/shallow'
 import { localeTag, useLanguage, useT } from '../i18n'
 import { usePlanText } from '../hooks/usePlanTranslations'
@@ -7,6 +8,7 @@ import { usePlan } from '../queries/plan'
 import type { RideMetricPoint } from '../store/useAppStore'
 import { dotted, iconButton, iconDeleteButton } from './ui'
 import AmbiguousMatchResolver from './AmbiguousMatchResolver'
+import RatingExplanation from './RatingExplanation'
 import SessionPurposeQuestion from './SessionPurposeQuestion'
 import { WeatherIcon } from './WeatherBadge'
 import { RideLoadInRow } from './RideLoad'
@@ -83,6 +85,8 @@ export default function ActivityRow({
 
   const plan = planForRide(ride, trainingPlan)
   const { score, label: scoreLabel } = rideMatchBadge(ride, plan)
+  const [explaining, setExplaining] = useState(false)
+  const explanationId = useId()
   const sport = t(sportTypeText(ride.sportType))
   return (
     <div className="py-2 text-sm">
@@ -168,15 +172,18 @@ export default function ActivityRow({
         </span>
         {plan && (
           <button
-            onClick={() =>
-              setPendingCoachMessage(buildMatchCoachPrompt(ride, plan, score, t))
-            }
-            title={t('Ask coach about this match')}
-            // A chat bubble: the label asks the coach, which nothing said before
-            // (review of 2026-11-01, ai-trainer-ops#338).
+            type="button"
+            onClick={() => setExplaining((open) => !open)}
+            title={t('Why this rating?')}
+            aria-expanded={explaining}
+            aria-controls={explaining ? explanationId : undefined}
+            // Opens why the ride got its rating, told from the scorer's parts;
+            // the coach is one tap further (ai-trainer-ops#390). It used to send
+            // the question straight to the chat, where the model judged the
+            // numbers itself and got them wrong.
             className="inline-flex shrink-0 items-center gap-1 font-medium text-gray-700 hover:text-gray-900"
           >
-            <MessageCircle size={12} aria-hidden="true" />
+            <Info size={12} aria-hidden="true" />
             {t(scoreLabel)}
           </button>
         )}
@@ -217,6 +224,15 @@ export default function ActivityRow({
           </div>
         )}
       </div>
+      {plan && explaining && (
+        <RatingExplanation
+          id={explanationId}
+          ride={ride}
+          label={scoreLabel}
+          score={score}
+          onAskCoach={() => setPendingCoachMessage(buildMatchCoachPrompt(ride, plan, score, t, language))}
+        />
+      )}
       {/* The matcher refused to guess which session this was; this is
           where the athlete answers it (#574). Renders nothing for the
           normal, unambiguous ride. */}

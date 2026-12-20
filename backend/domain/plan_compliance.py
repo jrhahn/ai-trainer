@@ -19,6 +19,7 @@ same confabulation for the weekly status badge (#499).
 from __future__ import annotations
 
 import re
+from dataclasses import asdict, dataclass
 from typing import Any, Protocol
 
 from domain.duration_range import duration_range
@@ -59,6 +60,14 @@ REST_TSS_MODERATE = 65.0
 # Heuristics, like the 0.75 for watts.
 HR_SESSION_FLOOR = 0.90
 PACE_SESSION_FLOOR = 0.80
+
+# How far past the nearest bound of a planned window a measured figure may sit
+# and still read as on plan in the explanation (ai-trainer-ops#390): 184 W NP
+# against a 135-180 W range is 2 % over, and a whole paragraph of correction
+# about it is what the owner called demotivating. Within this share the
+# explanation calls the part "slightly over/under, within tolerance" and never
+# makes it the tip. It describes the score; it does not change it.
+DEVIATION_TOLERANCE = 0.05
 
 _PACE = re.compile(r"^\s*(\d{1,2}):([0-5]\d)\s*(?:/\s*km)?\s*$", re.IGNORECASE)
 
@@ -363,9 +372,6 @@ def compute_match_score(ride: RideLike, day: dict | None) -> int | None:
     duration_seconds = getattr(ride, "duration_seconds", None)
     tss = getattr(ride, "tss", None)
     intensity_factor = getattr(ride, "intensity_factor", None)
-    actual_power = getattr(ride, "normalized_power_w", None) or getattr(
-        ride, "avg_power_w", None
-    )
     planned_minutes = _planned_minutes(day)
 
     if is_load_graded_plan(day):
@@ -394,8 +400,171 @@ def compute_match_score(ride: RideLike, day: dict | None) -> int | None:
         effective = effective_planned_minutes(day, duration_seconds)
         return min(100, round((duration_seconds / 60 / effective) * 100))
 
-    parts: list[int] = []
+    components = _execution_components(ride, day)
+    parts = [component.score for component in components]
+    # For an interval session the watts held are the session; the clock is
+    # supporting evidence.
+    if is_interval_workout_plan(day) and len(parts) == 2:
+        return round(parts[0] * 0.25 + parts[1] * 0.75)
+
+    return round(sum(parts) / len(parts)) if parts else None
+
+
+@dataclass(frozen=True)
+class ScoreComponent:
+    """One measured part of a compliance score, with the app's verdict on it.
+
+    The badge's explanation, on the card and to the coach, is built from these
+    rather than left to the model (ai-trainer-ops#390): asked why a ride read
+    "Solid (85%)", the coach called 111 min against an 80-100 min window
+    "right around" it and made a 2 % power overshoot the whole story.
+
+    ``actual``, ``low`` and ``high`` are in ``unit``: minutes, watts, bpm,
+    seconds per km (for a pace, ``low`` is the faster bound), the intensity
+    factor, or TSS. ``metric`` names the power figure the score used ("NP" or
+    "average"). ``weight`` is the part's share of the score; 0 marks a part
+    that capped the score instead of being averaged into it. ``verdict`` is
+    "within", "slightly over", "slightly under", "over", "under", or None when
+    there is no range to judge against.
+    """
+
+    kind: str
+    actual: float
+    low: float | None
+    high: float | None
+    unit: str
+    score: int
+    weight: float
+    verdict: str | None
+    metric: str | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def deviation_verdict(
+    actual: float,
+    low: float | None,
+    high: float | None,
+    tolerance: float = DEVIATION_TOLERANCE,
+) -> str:
+    """Whether ``actual`` sits inside ``[low, high]``, just outside, or clearly so.
+
+    Measured against the nearest bound, so 111 min against 80-100 min is 11 %
+    over and 184 W against 135-180 W is 2 % over (ai-trainer-ops#390).
+    """
+    if low is not None and actual < low:
+        return "slightly under" if (low - actual) / low <= tolerance else "under"
+    if high is not None and actual > high:
+        return "slightly over" if (actual - high) / high <= tolerance else "over"
+    return "within"
+
+
+def _pace_verdict(speed: float, speeds: tuple[float, float]) -> str:
+    # Faster than the fastest pace is "over": harder than planned, like watts.
+    return deviation_verdict(speed, speeds[0], speeds[1])
+
+
+def _duration_component(
+    duration_seconds: float, day: dict, score: int, weight: float
+) -> ScoreComponent:
+    lo, hi = duration_range(day)
+    minutes = duration_seconds / 60
+    return ScoreComponent(
+        kind="duration",
+        actual=round(minutes, 2),
+        low=lo,
+        high=hi,
+        unit="min",
+        score=score,
+        weight=weight,
+        verdict=deviation_verdict(minutes, lo, hi),
+    )
+
+
+def _effort_component(ride: RideLike, day: dict, kind: str) -> ScoreComponent | None:
+    """The heart-rate or pace part of an interval session's score (#133)."""
+    score = score_structured_interval_effort(ride, day)
+    if score is None:
+        return None
+    if kind == "heart rate":
+        rates = _interval_heart_rates(day)
+        actual_hr = float(getattr(ride, "avg_heart_rate_bpm", 0) or 0)
+        return ScoreComponent(
+            kind="heart rate",
+            actual=actual_hr,
+            low=min(rates),
+            high=max(rates),
+            unit="bpm",
+            score=score,
+            weight=1,
+            verdict=deviation_verdict(actual_hr, min(rates), max(rates)),
+        )
+    speed = _actual_speed_m_s(ride) or 0.0
+    paces = _interval_paces(day)
+    speeds = (1000 / max(paces), 1000 / min(paces))
+    return ScoreComponent(
+        kind="pace",
+        actual=round(1000 / speed),
+        low=min(paces),
+        high=max(paces),
+        unit="s/km",
+        score=score,
+        weight=1,
+        verdict=_pace_verdict(speed, speeds),
+    )
+
+
+def _power_component(
+    ride: RideLike, day: dict, interval_workout: bool
+) -> ScoreComponent | None:
+    normalized = getattr(ride, "normalized_power_w", None)
+    actual_power = normalized or getattr(ride, "avg_power_w", None)
+    if actual_power is None:
+        return None
+    target = _target_power(day)
+    if interval_workout:
+        powers = _interval_powers(day)
+        if target is None and powers:
+            target = (min(powers), max(powers))
+        if target is None:
+            # No interval watts to compare: the session's load stands in, as
+            # in :func:`compute_match_score`.
+            tss = getattr(ride, "tss", None)
+            return ScoreComponent(
+                kind="interval load",
+                actual=round(float(tss), 1) if tss is not None else 0.0,
+                low=None,
+                high=None,
+                unit="TSS",
+                score=88 if (tss is not None and tss >= 70) else 70,
+                weight=1,
+                verdict=None,
+            )
+        score = score_structured_interval_power(actual_power, day) or 0
+    elif target is None:
+        return None
+    else:
+        score = score_target_power(actual_power, target)
+    return ScoreComponent(
+        kind="power",
+        actual=float(actual_power),
+        low=target[0],
+        high=target[1],
+        unit="W",
+        score=score,
+        weight=1,
+        verdict=deviation_verdict(float(actual_power), target[0], target[1]),
+        metric="NP" if normalized else "average",
+    )
+
+
+def _execution_components(ride: RideLike, day: dict) -> list[ScoreComponent]:
+    """The parts the generic and interval ladders average into the score."""
+    duration_seconds = getattr(ride, "duration_seconds", None)
+    planned_minutes = _planned_minutes(day)
     interval_workout = is_interval_workout_plan(day)
+    components: list[ScoreComponent] = []
 
     if duration_seconds is not None and planned_minutes is not None:
         planned = effective_planned_minutes(day, duration_seconds)
@@ -406,32 +575,174 @@ def compute_match_score(ride: RideLike, day: dict | None) -> int | None:
             # warm-up/cool-down around them is not a compliance failure.
             if 1 < ratio <= 2:
                 duration_score = max(duration_score, 40)
-        parts.append(duration_score)
+        components.append(_duration_component(duration_seconds, day, duration_score, 1))
 
     effort_kind = interval_target_kind(day) if interval_workout else None
     if effort_kind in ("heart rate", "pace"):
         # Heart-rate or pace intervals are scored on that signal, never on watts
         # the plan did not ask for. Without it, the clock is all there is (#133).
-        effort_score = score_structured_interval_effort(ride, day)
-        if effort_score is not None:
-            parts.append(effort_score)
-    elif actual_power is not None:
-        if interval_workout:
-            interval_score = score_structured_interval_power(actual_power, day)
-            if interval_score is None:
-                interval_score = 88 if (tss is not None and tss >= 70) else 70
-            parts.append(interval_score)
+        effort = _effort_component(ride, day, effort_kind)
+        if effort is not None:
+            components.append(effort)
+    else:
+        power = _power_component(ride, day, interval_workout)
+        if power is not None:
+            components.append(power)
+
+    if interval_workout and len(components) == 2:
+        duration_part, effort_part = components
+        components = [
+            _with_weight(duration_part, 0.25),
+            _with_weight(effort_part, 0.75),
+        ]
+    else:
+        components = [_with_weight(c, 1 / len(components)) for c in components]
+    return components
+
+
+def _with_weight(component: ScoreComponent, weight: float) -> ScoreComponent:
+    return ScoreComponent(**{**component.as_dict(), "weight": weight})
+
+
+def score_components(ride: RideLike, day: dict | None) -> list[ScoreComponent]:
+    """What :func:`compute_match_score` measured, part by part (#390).
+
+    Empty when there is nothing to compare. For the generic and interval
+    ladders the parts are exactly the ones the score is averaged from; for rest,
+    recovery and strength days they are the one figure the score was read off,
+    plus, for a recovery ride that ran far over, the duration that capped it.
+    """
+    if not isinstance(day, dict):
+        return []
+    duration_seconds = getattr(ride, "duration_seconds", None)
+    tss = getattr(ride, "tss", None)
+    intensity_factor = getattr(ride, "intensity_factor", None)
+    planned_minutes = _planned_minutes(day)
+
+    if is_load_graded_plan(day):
+        if is_recovery_plan(day):
+            components: list[ScoreComponent] = []
+            if intensity_factor is not None:
+                components.append(
+                    ScoreComponent(
+                        kind="intensity",
+                        actual=round(float(intensity_factor), 2),
+                        low=None,
+                        high=RECOVERY_IF_EASY,
+                        unit="IF",
+                        score=_score_recovery_ride(intensity_factor, tss) or 0,
+                        weight=1,
+                        verdict=deviation_verdict(
+                            float(intensity_factor), None, RECOVERY_IF_EASY
+                        ),
+                    )
+                )
+            elif tss is not None:
+                components.append(_load_component(float(tss)))
+            if components and duration_seconds and planned_minutes:
+                ratio = duration_seconds / 60 / planned_minutes
+                capped = _cap_for_recovery_overrun(components[0].score, ratio)
+                if capped < components[0].score:
+                    components.append(
+                        _duration_component(duration_seconds, day, capped, 0)
+                    )
+            return components
+        if tss is not None:
+            return [_load_component(float(tss))]
+        if duration_seconds and planned_minutes is not None:
+            score = score_duration_match(
+                duration_seconds, effective_planned_minutes(day, duration_seconds)
+            )
+            return [_duration_component(duration_seconds, day, score, 1)]
+        return []
+
+    if is_strength_plan(day):
+        if not duration_seconds or planned_minutes is None:
+            return []
+        effective = effective_planned_minutes(day, duration_seconds)
+        score = min(100, round((duration_seconds / 60 / effective) * 100))
+        return [_duration_component(duration_seconds, day, score, 1)]
+
+    return _execution_components(ride, day)
+
+
+def _load_component(tss: float) -> ScoreComponent:
+    return ScoreComponent(
+        kind="load",
+        actual=round(tss, 1),
+        low=None,
+        high=REST_TSS_EASY,
+        unit="TSS",
+        score=_score_rest_day(tss) or 0,
+        weight=1,
+        verdict=deviation_verdict(tss, None, REST_TSS_EASY),
+    )
+
+
+def _fmt(value: float) -> str:
+    return f"{value:g}" if isinstance(value, float) else str(value)
+
+
+def _pace_text(seconds: float) -> str:
+    seconds = round(seconds)
+    return f"{seconds // 60}:{seconds % 60:02d}/km"
+
+
+def describe_component(component: ScoreComponent) -> str:
+    """One part of the score, with its verdict, as a terse prompt phrase.
+
+    The verdict is the app's, so the coach repeats it instead of judging the
+    numbers itself (#390).
+    """
+    unit = component.unit
+    if component.kind == "duration":
+        actual = f"{round(component.actual)} min"
+    elif component.kind == "pace":
+        actual = _pace_text(component.actual)
+    elif unit == "IF":
+        actual = f"IF {component.actual:.2f}"
+    else:
+        actual = f"{_fmt(round(component.actual))} {unit}"
+    name = {
+        "duration": "duration",
+        "power": "NP" if component.metric == "NP" else "average power",
+        "heart rate": "average heart rate",
+        "pace": "average pace",
+        "intensity": "intensity",
+        "load": "load",
+        "interval load": "load (no interval target to compare)",
+    }.get(component.kind, component.kind)
+    text = f"{name} {actual}"
+    low, high = component.low, component.high
+    if low is not None or high is not None:
+        if component.kind == "pace":
+            span = f"{_pace_text(low or 0)}–{_pace_text(high or 0)}"
+        elif unit == "IF":
+            span = f"up to {high:.2f}" if low is None else f"{low:.2f}–{high:.2f}"
+        elif low is None:
+            span = f"up to {_fmt(high)} {unit}"
+        elif low == high:
+            span = f"{_fmt(low)} {unit}"
         else:
-            target = _target_power(day)
-            if target is not None:
-                parts.append(score_target_power(actual_power, target))
-
-    # For an interval session the watts held are the session; the clock is
-    # supporting evidence.
-    if interval_workout and len(parts) == 2:
-        return round(parts[0] * 0.25 + parts[1] * 0.75)
-
-    return round(sum(parts) / len(parts)) if parts else None
+            span = f"{_fmt(low)}–{_fmt(high)} {unit}"
+        text += f" vs {span} planned"
+    if component.verdict:
+        verdict = component.verdict
+        if component.kind == "pace":
+            verdict = verdict.replace("over", "faster").replace("under", "slower")
+        if verdict.startswith("slightly"):
+            verdict += (
+                f" (within the {round(DEVIATION_TOLERANCE * 100)}% tolerance, "
+                "not a fault)"
+            )
+        elif verdict in ("over", "under") and component.kind == "duration":
+            bound = high if verdict == "over" else low
+            if bound is not None:
+                verdict += f" by {abs(round(component.actual - bound))} min"
+        text += f": {verdict}"
+    if component.weight == 0:
+        return f"{text}, capped the score at {component.score}"
+    return f"{text}, {component.score}/100"
 
 
 def match_score_label(score: int | None, day: dict | None) -> str | None:
@@ -517,4 +828,8 @@ def describe_badge(
         return None
     if score is None:
         return f'"{label}"'
-    return f'"{label}" (score {score}/100 on {grading_basis(day, ride)})'
+    described = f'"{label}" (score {score}/100 on {grading_basis(day, ride)}'
+    components = score_components(ride, day) if ride is not None else []
+    if components:
+        described += "; " + "; ".join(describe_component(c) for c in components)
+    return described + ")"

@@ -1261,7 +1261,7 @@ describe('DashboardPage — plan comparison row', () => {
     expect(await screen.findByText('planned:')).toBeInTheDocument()
     expect(screen.getByText(/Tempo Intervals/)).toBeInTheDocument()
     // Score badge should show a label
-    const badge = await screen.findByTitle('Ask coach about this match')
+    const badge = await screen.findByTitle('Why this rating?')
     expect(['Perfect', 'Solid', 'Close', 'Off plan', 'Needs work', '?']).toContain(badge.textContent)
   })
 
@@ -1278,7 +1278,7 @@ describe('DashboardPage — plan comparison row', () => {
     expect(await screen.findByText('Free Ride')).toBeInTheDocument()
     expect(screen.getByText('planned:')).toBeInTheDocument()
     expect(screen.getByText('No planned workout found')).toBeInTheDocument()
-    expect(screen.queryByTitle('Ask coach about this match')).not.toBeInTheDocument()
+    expect(screen.queryByTitle('Why this rating?')).not.toBeInTheDocument()
   })
 
   it('falls back to the same-date training plan when the ride has no matched snapshot', async () => {
@@ -1370,7 +1370,7 @@ describe('DashboardPage — plan comparison row', () => {
 
     expect(await screen.findByText('planned:')).toBeInTheDocument()
     expect(screen.getByText(/Complete Rest Day/)).toBeInTheDocument()
-    expect(screen.getByTitle('Ask coach about this match')).toHaveTextContent('OK')
+    expect(screen.getByTitle('Why this rating?')).toHaveTextContent('OK')
   })
 
   it('uses the current same-date training plan over an older matched snapshot', async () => {
@@ -1472,12 +1472,17 @@ describe('DashboardPage — plan comparison row', () => {
     ).toBeInTheDocument()
   })
 
-  it('clicking the score badge sets pendingCoachMessage in the store', async () => {
+  it('clicking the score badge explains it, and the coach is one tap further (ai-trainer-ops#390)', async () => {
     const matchedRide = makeRide({
       activityDate: yesterday,
       activityName: 'Hill Repeats',
       durationSeconds: 3600,
       planMatchStatus: 'auto_matched',
+      matchScore: 100,
+      matchLabel: 'Perfect',
+      matchComponents: [
+        { kind: 'duration', actual: 60, low: 60, high: 60, unit: 'min', score: 100, weight: 1, verdict: 'within' },
+      ],
       matchedPlanSnapshot: {
         title: 'Hill Session',
         workoutType: 'intervals',
@@ -1487,13 +1492,27 @@ describe('DashboardPage — plan comparison row', () => {
     setupStore({ rideMetricsHistory: [matchedRide] })
     renderDashboard()
 
-    const badge = await screen.findByTitle('Ask coach about this match')
-    badge.click()
+    const badge = await screen.findByTitle('Why this rating?')
+    expect(badge).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(badge)
 
+    expect(badge).toHaveAttribute('aria-expanded', 'true')
+    const explanation = await screen.findByTestId('rating-explanation')
+    expect(explanation).toHaveTextContent('Why "Perfect" (100%)')
+    expect(explanation).toHaveTextContent('Duration 60 min, inside the planned 60 min.')
+    // Opening the explanation asks the coach nothing by itself.
+    expect(useAppStore.getState().pendingCoachMessage).toBeNull()
+    // And the card's edge takes the rating's calm tone.
+    expect(screen.getByTestId('feed-activity')).toHaveAttribute('data-rating-tone', 'positive')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the coach about it' }))
     const msg = useAppStore.getState().pendingCoachMessage
-    expect(msg).not.toBeNull()
     expect(msg).toContain('Hill Repeats')
     expect(msg).toContain('Hill Session')
+    expect(msg).toContain('Duration 60 min, inside the planned 60 min.')
+
+    fireEvent.click(badge)
+    expect(screen.queryByTestId('rating-explanation')).not.toBeInTheDocument()
   })
 })
 
