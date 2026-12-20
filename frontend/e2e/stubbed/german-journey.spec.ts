@@ -74,7 +74,7 @@ test('a German account goes from sign-up to a chat error without English', async
   await noFormerEnglish(page, '/register')
 
   await page.getByPlaceholder('Dein Name').fill(athlete.name)
-  await page.getByPlaceholder('you@example.com').fill(athlete.email)
+  await page.getByPlaceholder('du@example.com').fill(athlete.email)
   await page.getByPlaceholder('Sicheres Passwort').fill(athlete.password)
   await page.getByPlaceholder('Passwort wiederholen').fill(athlete.password)
   // Health data need explicit consent (ai-trainer-ops#2).

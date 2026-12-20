@@ -644,7 +644,7 @@ describe('useStravaSync', () => {
     })
   })
 
-  it('uses Intervals.icu as the active polling source when Strava is not connected', async () => {
+  it('uses intervals.icu as the active polling source when Strava is not connected', async () => {
     mockGetIntervalsActivities.mockResolvedValue(mockActivities)
     setProfile(baseProfile)
     useAppStore.setState({
@@ -677,7 +677,7 @@ describe('useStravaSync', () => {
     )
   })
 
-  it('does not fetch Intervals.icu activities when automatic sync is disabled', () => {
+  it('does not fetch intervals.icu activities when automatic sync is disabled', () => {
     setProfile(baseProfile)
     useAppStore.setState({
       authToken: 'tok',

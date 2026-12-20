@@ -63,9 +63,9 @@ Der Schlüssel ist wie ein Passwort für deine Trainingsdaten. Gib ihn nur in de
 ## 5. In der App verbinden
 
 1. Wähl im Onboarding **intervals.icu verbinden**. Später findest du dasselbe in der App unter **Einstellungen → Aktivitäten → Datenquellen**.
-2. Füge den API-Schlüssel ein und tippe auf **Intervals.icu verbinden**. Die Konto-ID brauchst du nicht, der Schlüssel weiß, wem er gehört.
+2. Füge den API-Schlüssel ein und tippe auf **intervals.icu verbinden**. Die Konto-ID brauchst du nicht, der Schlüssel weiß, wem er gehört.
 3. Die App prüft den Schlüssel sofort. Stimmt alles, siehst du zum Beispiel: *„Der Schlüssel funktioniert: 12 Aktivitäten aus dem letzten Monat gefunden.“*
-4. Lass **Automatische Synchronisierung mit Intervals.icu einschalten** an.
+4. Lass **Automatische Synchronisierung mit intervals.icu einschalten** an.
 
 ![Die App nach der Verbindung: „Der Schlüssel funktioniert …“](img/05-app-verbunden.png)
 
@@ -89,7 +89,7 @@ Der Schlüssel ist wie ein Passwort für deine Trainingsdaten. Gib ihn nur in de
 
 - **Die App nimmt den Schlüssel nicht an:** Kopiere ihn noch einmal vollständig aus den **Entwicklereinstellungen**, ohne Leerzeichen, und verbinde neu.
 - **Der Schlüssel funktioniert, aber es werden 0 Fahrten gefunden:** Wahrscheinlich kommen deine Fahrten bisher nur über Strava. Verbinde dein Gerät wie in Schritt 3. Neue Fahrten kommen dann von selbst.
-- **Fahrten sind in intervals.icu, aber nicht in der App:** Prüf unter **Einstellungen → Aktivitäten**, ob **Automatische Synchronisierung mit Intervals.icu einschalten** an ist.
+- **Fahrten sind in intervals.icu, aber nicht in der App:** Prüf unter **Einstellungen → Aktivitäten**, ob **Automatische Synchronisierung mit intervals.icu einschalten** an ist.
 - **Etwas anderes:** Nutze im Menü der App **Problem melden**.
 
 Die Verbindung kannst du jederzeit in den Einstellungen der App trennen.

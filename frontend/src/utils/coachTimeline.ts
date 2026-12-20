@@ -31,14 +31,21 @@ export interface TimelineEvent {
 }
 
 /**
- * One concise sentence for a whole coach run. A single-day run keeps its detailed
- * field diff ("type … → …, duration … → … min"); a multi-day run collapses to a
- * count with a short breakdown so a 21-day plan generation is one line, not 21
- * (#435). The full per-day detail stays in the plan-history DB for debugging.
+ * One plain sentence for a whole coach run (ai-trainer-ops#391 U5). A single-day
+ * run names the day and what changed on it ("Wed, Oct 29: rest instead of
+ * endurance"); a multi-day run collapses to a count with a short breakdown so a
+ * 21-day plan generation is one line, not 21 (#435). The full per-day detail
+ * stays in the plan-history DB for debugging.
  */
-function summarizeBatch(entries: PlanDayHistoryEntry[], t: Translate, shown: (text: string) => string): string {
+function summarizeBatch(
+  entries: PlanDayHistoryEntry[],
+  t: Translate,
+  shown: (text: string) => string,
+  locale?: string,
+): string {
   if (entries.length === 1) {
-    return summarizeDayChange(entries[0].oldDay, entries[0].newDay, t, shown)
+    const [entry] = entries
+    return `${dayLabel(entry.date, locale)}: ${summarizeDayChange(entry.oldDay, entry.newDay, t, shown)}`
   }
   let added = 0
   let removed = 0
@@ -50,11 +57,11 @@ function summarizeBatch(entries: PlanDayHistoryEntry[], t: Translate, shown: (te
   }
   const parts: string[] = []
   if (changed) parts.push(t('{n} changed', { n: changed }))
-  if (added) parts.push(t('{n} added', { n: added }))
-  if (removed) parts.push(t('{n} removed', { n: removed }))
+  if (added) parts.push(t('{n} new', { n: added }))
+  if (removed) parts.push(t('{n} dropped', { n: removed }))
   // Every entry falls into exactly one bucket, so with ≥2 entries `parts` is
   // always non-empty — no empty-breakdown branch to guard.
-  return t('{count} days updated ({parts})', { count: entries.length, parts: parts.join(', ') })
+  return t('Your plan changed on {count} days ({parts})', { count: entries.length, parts: parts.join(', ') })
 }
 
 /**
@@ -94,7 +101,7 @@ export function planUpdateEvents(
       group[0].recordedAt,
     ),
     title: sourceLabel(group[0].source, t),
-    body: summarizeBatch(group, t, shown),
+    body: summarizeBatch(group, t, shown, locale),
     details:
       group.length > 1
         ? [...group]
@@ -223,9 +230,12 @@ export function buildFeed(
   const exchangeItems: FeedItem[] = exchanges.map((exchange) => ({
     type: 'exchange',
     id: exchange.id,
-    // An exchange is placed by its most recent message; the empty welcome state
-    // sorts to the end (no timestamp) so real events surface above it.
-    timestamp: exchange.messages.at(-1)?.timestamp ?? '',
+    // An exchange is placed by the message that opened it: a plan change the
+    // athlete's message set off is recorded after it, so its line sits below
+    // the exchange, not above the message that caused it (ai-trainer-ops#391
+    // U5). The empty welcome state sorts to the end (no timestamp) so real
+    // events surface above it.
+    timestamp: exchange.messages[0]?.timestamp ?? '',
     exchange,
   }))
   const eventItems: FeedItem[] = events.map((event) => ({

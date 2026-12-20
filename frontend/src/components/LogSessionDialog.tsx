@@ -52,10 +52,11 @@ function plannedMinutes(day: TrainingDay): string | number {
 type Sport = ManualActivityInput['sport']
 
 const SPORTS: { value: Sport; label: string }[] = [
-  { value: 'cycling', label: 'Ride' },
-  { value: 'running', label: 'Run' },
+  // The sports by the names they have everywhere else (ai-trainer-ops#391 U2).
+  { value: 'cycling', label: 'Cycling' },
+  { value: 'running', label: 'Running' },
   { value: 'strength', label: 'Strength' },
-  { value: 'walking', label: 'Walk' },
+  { value: 'walking', label: 'Walking' },
 ]
 
 // The server's bounds (schemas.ManualActivityRequest, WorkoutFeedbackRequest):
@@ -277,7 +278,7 @@ export default function LogSessionDialog({
     }
   }
 
-  const title = editing ? t('Edit activity') : t('Log a session')
+  const title = editing ? t('Edit activity') : t('Log an activity')
   const fixedDay = Boolean(editing || session)
 
   return (

@@ -175,6 +175,8 @@ describe('ColdStartNote', () => {
 describe('ColdStartNote: bringing a history in (ai-trainer-ops#157)', () => {
   it('offers to connect a service and to upload when nothing is connected', async () => {
     setState({}, 0)
+    // Where a direct Strava connection is offered; milestone 1 offers none (ai-trainer-ops#391 U6).
+    useAppStore.setState({ stravaAvailable: true })
     render(<ColdStartNote />)
 
     expect(screen.getByRole('link', { name: 'Connect intervals.icu or Strava' })).toHaveAttribute(
@@ -193,9 +195,10 @@ describe('ColdStartNote: bringing a history in (ai-trainer-ops#157)', () => {
     expect(screen.getByText(/Choose or drop .fit, .gpx, .tcx or .zip files/)).toBeInTheDocument()
   })
 
-  it('offers intervals.icu alone while Strava is switched off (#991)', () => {
+  it('offers intervals.icu alone while Strava is switched off (#991), as in milestone 1 (ai-trainer-ops#391 U6)', () => {
     setState({}, 0)
-    useAppStore.setState({ stravaAvailable: false })
+    useAppStore.getState().resetAll()
+    setState({}, 0)
     render(<ColdStartNote />)
 
     expect(screen.getByRole('link', { name: 'Connect intervals.icu' })).toHaveAttribute(

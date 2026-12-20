@@ -53,7 +53,7 @@ describe('saveIntervalsConnection', () => {
 
     await expect(
       saveIntervalsConnection('tok-123', { apiKey: 'key', athleteId: 'i1234' })
-    ).rejects.toThrow('Intervals.icu connection was not saved')
+    ).rejects.toThrow('intervals.icu connection was not saved')
   })
 
   it('throws when the backend response is not a valid connection', async () => {
@@ -61,7 +61,7 @@ describe('saveIntervalsConnection', () => {
 
     await expect(
       saveIntervalsConnection('tok-123', { apiKey: 'key', athleteId: 'i1234' })
-    ).rejects.toThrow('Intervals.icu connection was not saved')
+    ).rejects.toThrow('intervals.icu connection was not saved')
   })
 })
 

@@ -49,19 +49,19 @@ describe('WeekGlance', () => {
 
     expect(cards).toHaveLength(7)
     expect(cards.map((card) => card.lastElementChild!.textContent)).toEqual([
-      'Bike90′',
-      'Off',
-      'Strength45′',
-      'Run40′',
-      'Intervals2–3h',
+      'Cycling90 min',
+      'Rest day',
+      'Strength45 min',
+      'Running40 min',
+      'Intervals2–3 h',
       '',
-      '2 sessions50′',
+      '2 sessions50 min',
     ])
     // The label says it in full, for a screen reader.
-    expect(cards[0]).toHaveAccessibleName(/: Bike 1h 30m$/)
-    expect(cards[1]).toHaveAccessibleName(/: Rest$/)
+    expect(cards[0]).toHaveAccessibleName(/: Cycling 1 h 30 min$/)
+    expect(cards[1]).toHaveAccessibleName(/: Rest day$/)
     expect(cards[5]).toHaveAccessibleName(/: nothing planned$/)
-    expect(cards[6]).toHaveAccessibleName(/: Bike 30 min; Strength 20 min$/)
+    expect(cards[6]).toHaveAccessibleName(/: Cycling 30 min; Strength 20 min$/)
   })
 
   it('keeps the details out: no title, no description', () => {
@@ -74,13 +74,13 @@ describe('WeekGlance', () => {
     useAppStore.setState({ uiLanguage: 'de' })
     const cards = renderGlance()
     expect(cards.map((card) => card.lastElementChild!.textContent)).toEqual([
-      'Rad90′',
-      'Ruhe',
-      'Kraft45′',
-      'Lauf40′',
-      'Intervalle2–3h',
+      'Radfahren90 min',
+      'Ruhetag',
+      'Kraft45 min',
+      'Laufen40 min',
+      'Intervalle2–3 h',
       '',
-      '2 Einheiten50′',
+      '2 Einheiten50 min',
     ])
     expect(cards[5]).toHaveAccessibleName(/: nichts geplant$/)
   })
@@ -98,15 +98,15 @@ describe('WeekGlance', () => {
 
   it('keeps the word on a phone only where there is no duration to show', () => {
     const cards = renderGlance()
-    expect(within(cards[0]).getByText('Bike')).toHaveClass('hidden', 'sm:block')
-    expect(within(cards[1]).getByText('Off')).not.toHaveClass('hidden')
+    expect(within(cards[0]).getByText('Cycling')).toHaveClass('hidden', 'sm:block')
+    expect(within(cards[1]).getByText('Rest day')).not.toHaveClass('hidden')
   })
 
   it('names the training on a day that also lists a rest slot', () => {
     const cards = renderGlance({
       plan: [plan(0, { workoutType: 'rest', title: 'Rest', durationMinutes: undefined, slot: 0 }), plan(0, { durationMinutes: 30, slot: 1 })],
     })
-    expect(cards[0].lastElementChild).toHaveTextContent(/^Bike30′$/)
+    expect(cards[0].lastElementChild).toHaveTextContent(/^Cycling30 min$/)
   })
 
   it('ticks a day that is done', () => {
@@ -134,12 +134,12 @@ describe('shortSessionLabel', () => {
 
 describe('formatPlanDurationShort', () => {
   it('uses minutes up to two hours and hours beyond', () => {
-    expect(formatPlanDurationShort({ durationMinutes: 45 })).toBe('45′')
-    expect(formatPlanDurationShort({ durationMinutes: 119 })).toBe('119′')
-    expect(formatPlanDurationShort({ durationMinMinutes: 45, durationMaxMinutes: 60 })).toBe('45–60′')
-    expect(formatPlanDurationShort({ durationMinutes: 120 })).toBe('2h')
-    expect(formatPlanDurationShort({ durationMinutes: 150 }, 'de')).toBe('2,5h')
-    expect(formatPlanDurationShort({ durationMinMinutes: 90, durationMaxMinutes: 150 }, 'en')).toBe('1.5–2.5h')
+    expect(formatPlanDurationShort({ durationMinutes: 45 })).toBe('45 min')
+    expect(formatPlanDurationShort({ durationMinutes: 119 })).toBe('119 min')
+    expect(formatPlanDurationShort({ durationMinMinutes: 45, durationMaxMinutes: 60 })).toBe('45–60 min')
+    expect(formatPlanDurationShort({ durationMinutes: 120 })).toBe('2 h')
+    expect(formatPlanDurationShort({ durationMinutes: 150 }, 'de')).toBe('2,5 h')
+    expect(formatPlanDurationShort({ durationMinMinutes: 90, durationMaxMinutes: 150 }, 'en')).toBe('1.5–2.5 h')
     expect(formatPlanDurationShort({})).toBe('')
   })
 })

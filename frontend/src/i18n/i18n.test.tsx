@@ -118,7 +118,7 @@ describe('logging in German (ai-trainer-ops#104)', () => {
 
     render(<LogSessionDialog open session={day} onLogPlanned={async () => {}} onClose={() => {}} />)
 
-    expect(screen.getByRole('heading', { name: 'Einheit eintragen' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Aktivität eintragen' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '2 von 5 — Kontrolliert' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Einheit speichern' })).toBeInTheDocument()
   })

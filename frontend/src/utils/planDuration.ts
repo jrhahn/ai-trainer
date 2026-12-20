@@ -1,4 +1,5 @@
 import type { Language } from '../i18n'
+import { formatHourRange, formatMinuteRange } from './duration'
 
 /**
  * Planned-duration helpers for training days (#368).
@@ -35,26 +36,10 @@ export function planDurationRange(day: PlanDurationFields | null | undefined): [
   return lo <= hi ? [lo, hi] : [hi, lo]
 }
 
-// German writes a space before the unit and a decimal comma: "2,5–3 h", "1 h 30 min"
-// (ai-trainer-ops#121). English keeps its compact "2.5–3h", "1h 30m".
-function formatMinutes(min: number, language: Language): string {
-  const de = language === 'de'
-  if (min % 60 === 0) return de ? `${min / 60} h` : `${min / 60}h`
-  if (min < 60) return `${min} min`
-  const hours = Math.floor(min / 60)
-  const rest = min % 60
-  return de ? `${hours} h ${rest} min` : `${hours}h ${rest}m`
-}
-
-/** Bound label in hours, trimming trailing zeros: 150 → "2.5", 180 → "3". */
-function hoursLabel(min: number, language: Language): string {
-  const label = String(Math.round((min / 60) * 100) / 100)
-  return language === 'de' ? label.replace('.', ',') : label
-}
-
 /**
- * Human-readable planned duration: "3h" / "45 min" for a single value, or a
- * window like "2.5–3h" (both bounds ≥ 1h) or "50–70 min". Empty when unknown.
+ * Human-readable planned duration, in the app's one format (utils/duration):
+ * "3 h" / "45 min" / "1 h 30 min" for a single value, or a window like
+ * "2,5–3 h" (German) / "2.5–3 h" (English) or "50–70 min". Empty when unknown.
  */
 export function formatPlanDuration(
   day: PlanDurationFields | null | undefined,
@@ -62,13 +47,7 @@ export function formatPlanDuration(
 ): string {
   const range = planDurationRange(day)
   if (!range) return ''
-  const [lo, hi] = range
-  if (lo === hi) return formatMinutes(lo, language)
-  if (lo >= 60 && hi >= 60) {
-    return `${hoursLabel(lo, language)}–${hoursLabel(hi, language)}${language === 'de' ? ' h' : 'h'}`
-  }
-  if (lo < 60 && hi < 60) return `${lo}–${hi} min`
-  return `${formatMinutes(lo, language)}–${formatMinutes(hi, language)}`
+  return formatMinuteRange(range[0], range[1], language)
 }
 
 /**
@@ -89,16 +68,11 @@ export function effectivePlannedMinutes(
   return actualMinutes
 }
 
-/** Hours with at most one decimal, in the language's own decimal mark: 150 → "2.5" / "2,5". */
-function shortHours(min: number, language: Language): string {
-  const label = String(Math.round((min / 60) * 10) / 10)
-  return language === 'de' ? label.replace('.', ',') : label
-}
-
 /**
  * The planned duration as short as it goes, for the week's day cards on a
- * phone, where a column is about 44 px wide: "90′", "45–60′", "2,5h", "2–3h".
- * Minutes up to two hours, hours beyond; empty when there is no duration.
+ * phone, where a column is about 44 px wide. The same units as everywhere else
+ * (ai-trainer-ops#391 U2): minutes up to two hours ("90 min", "45–60 min"),
+ * hours with one decimal beyond ("2,5 h", "2–3 h"). Empty when there is none.
  */
 export function formatPlanDurationShort(
   day: PlanDurationFields | null | undefined,
@@ -107,6 +81,6 @@ export function formatPlanDurationShort(
   const range = planDurationRange(day)
   if (!range) return ''
   const [lo, hi] = range
-  if (hi < 120) return lo === hi ? `${lo}′` : `${lo}–${hi}′`
-  return lo === hi ? `${shortHours(lo, language)}h` : `${shortHours(lo, language)}–${shortHours(hi, language)}h`
+  if (hi < 120) return lo === hi ? `${lo} min` : `${lo}–${hi} min`
+  return formatHourRange(lo / 60, hi / 60, language)
 }

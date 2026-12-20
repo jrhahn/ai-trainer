@@ -62,9 +62,9 @@ async function enterRun(page: Page, minutes: string) {
   // Behind the "+" beside the chat input (ai-trainer-ops#353).
   await page.getByRole('button', { name: 'Add an activity or a race' }).click()
   await page.getByRole('button', { name: /add activity/i }).click()
-  const dialog = page.getByRole('heading', { name: 'Log a session' })
+  const dialog = page.getByRole('heading', { name: 'Log an activity' })
   await expect(dialog).toBeVisible()
-  await page.getByRole('button', { name: /^run$/i }).click()
+  await page.getByRole('button', { name: /^running$/i }).click()
   await page.getByLabel('Duration (minutes)').fill(minutes)
   await page.getByRole('button', { name: 'Save session' }).click()
   await expect(dialog).toHaveCount(0)
@@ -92,7 +92,7 @@ test('two runs entered on one day are two activities, and one can go again', asy
   await page.getByLabel('Duration (minutes)').fill('75')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('heading', { name: 'Edit activity' })).toHaveCount(0)
-  await expect(page.getByText('1h 15m')).toBeVisible()
+  await expect(page.getByText('1 h 15 min')).toBeVisible()
   await expect(entries).toHaveCount(2)
 
   page.once('dialog', (dialog) => void dialog.accept())

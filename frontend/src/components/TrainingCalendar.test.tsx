@@ -309,8 +309,8 @@ describe('TrainingCalendar', () => {
       </MemoryRouter>
     )
 
-    expect(screen.getByText('1h 0m')).toBeInTheDocument()
-    expect(screen.getByTitle(/Logged: ride · 1h 0m \(unplanned\)/)).toBeInTheDocument()
+    expect(screen.getByText('1 h')).toBeInTheDocument()
+    expect(screen.getByTitle(/Logged: ride · 1 h \(unplanned\)/)).toBeInTheDocument()
   })
 
   it('keeps the accent for the ride that waits for an answer, and grey for the rest (#574)', () => {
@@ -352,7 +352,7 @@ describe('TrainingCalendar', () => {
       </MemoryRouter>
     )
 
-    expect(screen.queryByText('1h 0m')).not.toBeInTheDocument()
+    expect(screen.queryByText('1 h')).not.toBeInTheDocument()
   })
 
   it('marks a logged ride as matched when it is tied to a planned day', () => {
@@ -421,7 +421,7 @@ describe('TrainingCalendar', () => {
       </MemoryRouter>
     )
 
-    expect(screen.getByText('30m')).toBeInTheDocument()
+    expect(screen.getByText('30 min')).toBeInTheDocument()
   })
 
   it('labels ambiguous, manually matched, and unmatched-with-plan rides', () => {
@@ -919,7 +919,7 @@ describe('TrainingCalendar on a phone (ai-trainer-ops#338 A7)', () => {
         </MemoryRouter>,
       )
 
-      expect(screen.getByRole('button', { name: `Calendar day ${ridden}` })).toHaveTextContent(/Logged: ride · 1h 0m/)
+      expect(screen.getByRole('button', { name: `Calendar day ${ridden}` })).toHaveTextContent(/Logged: ride · 1 h/)
       expect(screen.getByRole('button', { name: `Calendar day ${missed}` })).toHaveTextContent('missed')
     } finally {
       vi.useRealTimers()

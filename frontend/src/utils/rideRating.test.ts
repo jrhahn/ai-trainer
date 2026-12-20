@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { english, translate, type Translate } from '../i18n'
 import type { MatchComponent, RideMetricPoint, TrainingDay } from '../types/domain'
 import { buildMatchCoachPrompt } from './rideMatch'
-import { RATING_TONE_BORDER, describePart, explainRating, ratingTone } from './rideRating'
+import { RATING_TONE_BORDER, describePart, explainRating, ratingTone, ratingWord } from './rideRating'
 
 const de: Translate = (text, vars) => translate('de', text, vars)
 
@@ -250,5 +250,23 @@ describe('buildMatchCoachPrompt with the scorer parts (ai-trainer-ops#390)', () 
     expect(prompt).toContain('I did 111 min, 184 W NP; the plan had "Sunday Aerobic Base Ride" for 80–100 min, 135–180 W.')
     const average = buildMatchCoachPrompt({ ...bare, normalizedPowerW: undefined }, { title: 'Ride', durationMinutes: 60 }, 85)
     expect(average).toContain('I did 111 min, 184 W average; the plan had "Ride" for 60 min.')
+  })
+})
+
+describe('ratingWord (ai-trainer-ops#391 U2)', () => {
+  const german: Translate = (text, vars) => translate('de', text, vars)
+
+  it('shows "Close" as words that cannot pass for a close button', () => {
+    expect(ratingWord('Close', english)).toBe('Nearly on plan')
+    expect(ratingWord('Close', german)).toBe('Knapp')
+  })
+
+  it('leaves every other label as it was', () => {
+    expect(ratingWord('Solid', english)).toBe('Solid')
+    expect(ratingWord('Solid', german)).toBe('Solide')
+  })
+
+  it('names the rating in the heading of its explanation', () => {
+    expect(explainRating([], 'Close', 72, null, english, 'en').heading).toBe('Why "Nearly on plan" (72%)')
   })
 })

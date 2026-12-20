@@ -62,7 +62,7 @@ export default function WeekGlance({
           sessions.length === 0
             ? ''
             : rest
-              ? t('Off')
+              ? t('Rest day')
               : training.length > 1
                 ? t('{count} sessions', { count: training.length })
                 : t(shortSessionLabel(training[0]))

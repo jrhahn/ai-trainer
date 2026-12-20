@@ -91,7 +91,7 @@ test('a German page gets the reset mail in German (ai-trainer-ops#220)', async (
   const tab = await german.newPage()
   await tab.goto('/register')
   await tab.getByPlaceholder('Dein Name').fill(athlete.name)
-  await tab.getByPlaceholder('you@example.com').fill(athlete.email)
+  await tab.getByPlaceholder('du@example.com').fill(athlete.email)
   await tab.getByPlaceholder('Sicheres Passwort').fill(athlete.password)
   await tab.getByPlaceholder('Passwort wiederholen').fill(athlete.password)
   await tab.getByRole('checkbox', { name: /Datenschutzerklärung/ }).check()

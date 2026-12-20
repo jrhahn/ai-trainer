@@ -29,13 +29,13 @@ describe('planDurationRange', () => {
 
 describe('formatPlanDuration', () => {
   it('formats single values', () => {
-    expect(formatPlanDuration({ durationMinutes: 180 })).toBe('3h')
+    expect(formatPlanDuration({ durationMinutes: 180 })).toBe('3 h')
     expect(formatPlanDuration({ durationMinutes: 45 })).toBe('45 min')
-    expect(formatPlanDuration({ durationMinutes: 90 })).toBe('1h 30m')
+    expect(formatPlanDuration({ durationMinutes: 90 })).toBe('1 h 30 min')
   })
 
-  it('formats an hour window as "2.5–3h"', () => {
-    expect(formatPlanDuration({ durationMinMinutes: 150, durationMaxMinutes: 180 })).toBe('2.5–3h')
+  it('formats an hour window as "2.5–3 h"', () => {
+    expect(formatPlanDuration({ durationMinMinutes: 150, durationMaxMinutes: 180 })).toBe('2.5–3 h')
   })
 
   it('formats a sub-hour window in minutes', () => {
@@ -43,7 +43,7 @@ describe('formatPlanDuration', () => {
   })
 
   it('formats a window straddling the hour boundary with full labels', () => {
-    expect(formatPlanDuration({ durationMinMinutes: 50, durationMaxMinutes: 90 })).toBe('50 min–1h 30m')
+    expect(formatPlanDuration({ durationMinMinutes: 50, durationMaxMinutes: 90 })).toBe('50 min–1 h 30 min')
   })
 
   it('is empty when there is no duration', () => {
@@ -83,8 +83,8 @@ describe('formatPlanDuration in German (ai-trainer-ops#121)', () => {
     expect(formatPlanDuration({ durationMinMinutes: 50, durationMaxMinutes: 90 }, 'de')).toBe('50 min–1 h 30 min')
   })
 
-  it('keeps English as it was', () => {
-    expect(formatPlanDuration({ durationMinMinutes: 150, durationMaxMinutes: 180 })).toBe('2.5–3h')
-    expect(formatPlanDuration({ durationMinutes: 90 }, 'en')).toBe('1h 30m')
+  it('writes English in the same format, with its own decimal point (ai-trainer-ops#391 U2)', () => {
+    expect(formatPlanDuration({ durationMinMinutes: 150, durationMaxMinutes: 180 })).toBe('2.5–3 h')
+    expect(formatPlanDuration({ durationMinutes: 90 }, 'en')).toBe('1 h 30 min')
   })
 })

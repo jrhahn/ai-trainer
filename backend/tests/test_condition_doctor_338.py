@@ -131,7 +131,7 @@ async def test_a_warning_sign_with_a_condition_gets_the_warning_only(
         "Ich habe Bluthochdruck und heute Brustschmerzen beim Bergauffahren.",
     )
 
-    assert _kinds(body)[0] == "red_flag"
+    assert _kinds(body)[:2] == ["red_flag_emergency", "red_flag"]
     assert "condition_doctor" not in _kinds(body)
 
 

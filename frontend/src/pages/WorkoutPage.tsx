@@ -193,7 +193,7 @@ export default function WorkoutPage() {
           className={`flex items-center gap-1.5 ${textButton}`}
         >
           <ArrowLeft size={16} aria-hidden="true" />
-          {t('Back to Dashboard')}
+          {t('Back to Coach')}
         </button>
 
         <div className={card}>
@@ -241,7 +241,7 @@ export default function WorkoutPage() {
         className={`flex items-center gap-1.5 ${textButton}`}
       >
         <ArrowLeft size={16} aria-hidden="true" />
-        {t('Back to Dashboard')}
+        {t('Back to Coach')}
       </button>
 
       <h1 className="text-2xl font-bold text-gray-900">

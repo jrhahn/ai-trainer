@@ -65,9 +65,9 @@ The key is like a password for your training data. Enter it only in the app, and
 ## 5. Connect in the app
 
 1. In onboarding, choose **intervals.icu**. Later you find the same in the app under **Settings → Activities → Data Sources**.
-2. Paste the API key and press **Connect Intervals.icu**. You do not need the athlete ID: the key knows whose it is.
+2. Paste the API key and press **Connect intervals.icu**. You do not need the athlete ID: the key knows whose it is.
 3. The app checks the key right away. If everything is right, you see something like: *"The key works: 12 activities found from the last month."*
-4. Leave **Turn on automatic sync with Intervals.icu** on.
+4. Leave **Turn on automatic sync with intervals.icu** on.
 
 ![The app after connecting: "The key works …"](img/05-app-verbunden.png)
 
@@ -91,7 +91,7 @@ Open the chat with your coach and say what you are training for, how your typica
 
 - **The app does not accept the key:** copy it again, completely and without spaces, from **Developer Settings**, and connect again.
 - **The key works, but 0 rides are found:** your rides probably reach intervals.icu only through Strava so far. Connect your device as in step 3. New rides then come in by themselves.
-- **Rides are in intervals.icu but not in the app:** check under **Settings → Activities** that **Turn on automatic sync with Intervals.icu** is on.
+- **Rides are in intervals.icu but not in the app:** check under **Settings → Activities** that **Turn on automatic sync with intervals.icu** is on.
 - **Anything else:** use **Report a problem** in the app's menu.
 
 You can disconnect intervals.icu in the app's settings at any time.

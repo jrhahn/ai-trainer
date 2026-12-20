@@ -88,9 +88,9 @@ describe('PlanChangesPanel', () => {
     expect(await screen.findByText('Recent plan changes')).toBeInTheDocument()
     // applied vs blocked counts surfaced
     expect(screen.getByText('Kept yours')).toBeInTheDocument()
-    expect(screen.getByText('Coach chat: Added intervals — VO2max')).toBeInTheDocument()
+    expect(screen.getByText('From our chat: Added intervals — VO2max')).toBeInTheDocument()
     expect(
-      screen.getByText('Auto-adaptation wanted to type intervals → recovery but kept your version'),
+      screen.getByText('Automatic adjustment: suggested recovery instead of intervals, your version stayed'),
     ).toBeInTheDocument()
   })
 
@@ -111,7 +111,7 @@ describe('PlanChangesPanel', () => {
 
     // The 12th entry (well past the old 6-item cap) must still be rendered.
     expect(
-      await screen.findByText('Your edit: title “Old 11” → “New 11”'),
+      await screen.findByText('Your edit: “New 11” instead of “Old 11”'),
     ).toBeInTheDocument()
   })
 })

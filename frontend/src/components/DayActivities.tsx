@@ -5,10 +5,11 @@ import type { RideMetricPoint, WorkoutFeedback } from '../store/useAppStore'
 import { enteredActivitySlot } from '../utils/enteredActivity'
 import { sportTypeText } from '../utils/activityType'
 import { effortLabel } from '../utils/effort'
+import { formatSeconds } from '../utils/duration'
 import { fetchWorkoutLogs } from '../services/user'
 import { useEnteredActivityActions } from '../hooks/useEnteredActivityActions'
 import LogSessionDialog, { type EditedActivity } from './LogSessionDialog'
-import { useLanguage, useT, type Language } from '../i18n'
+import { useT } from '../i18n'
 import { card, cardTitle, dotted, iconButton, iconDeleteButton } from './ui'
 import { RideLoadLine } from './RideLoad'
 
@@ -27,15 +28,6 @@ import { RideLoadLine } from './RideLoad'
  * That includes days before the plan began: entering past sessions by hand is
  * one way to give the coach a history.
  */
-
-function durationLabel(seconds: number | undefined, language: Language): string {
-  if (!seconds) return ''
-  const h = Math.floor(seconds / 3600)
-  const m = Math.floor((seconds % 3600) / 60)
-  // "1 h 30 min" in German, "1h 30m" in English (ai-trainer-ops#121).
-  if (h > 0) return language === 'de' ? `${h} h ${m} min` : `${h}h ${m}m`
-  return `${m} min`
-}
 
 function identity(ride: RideMetricPoint): string {
   return ride.externalActivityId ? `external:${ride.externalActivityId}` : `strava:${ride.stravaActivityId}`
@@ -74,7 +66,6 @@ export default function DayActivities({ date }: { date: string }) {
   const rides = useAppStore((s) => s.rideMetricsHistory)
   const authToken = useAppStore((s) => s.authToken)
   const t = useT()
-  const language = useLanguage()
   const actions = useEnteredActivityActions()
   const [logs, setLogs] = useState<Record<string, WorkoutFeedback>>({})
   const [editing, setEditing] = useState<EditedActivity | null>(null)
@@ -124,7 +115,7 @@ export default function DayActivities({ date }: { date: string }) {
                   <span className={dotted}>{slot != null ? t('Entered by you') : (ride.activityName ?? t('Activity'))}</span>
                 </span>
                 {ride.durationSeconds ? (
-                  <span className="shrink-0 text-gray-500">{durationLabel(ride.durationSeconds, language)}</span>
+                  <span className="shrink-0 text-gray-500">{formatSeconds(ride.durationSeconds)}</span>
                 ) : null}
                 {slot != null && (
                   <>

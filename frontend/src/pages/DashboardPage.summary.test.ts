@@ -23,17 +23,12 @@ describe('formatDuration', () => {
     expect(formatDuration(45 * 60)).toBe('45 min')
   })
 
-  it('formats hours and minutes in German (ai-trainer-ops#121)', () => {
-    expect(formatDuration(90 * 60, 'de')).toBe('1 h 30 min')
-    expect(formatDuration(45 * 60, 'de')).toBe('45 min')
+  it('formats hours and minutes in the one format of both languages (ai-trainer-ops#391 U2)', () => {
+    expect(formatDuration(90 * 60)).toBe('1 h 30 min')
   })
 
-  it('formats hours and minutes', () => {
-    expect(formatDuration(90 * 60)).toBe('1h 30m')
-  })
-
-  it('formats exact hours with zero minutes', () => {
-    expect(formatDuration(2 * 3600)).toBe('2h 0m')
+  it('formats exact hours without a zero for the minutes', () => {
+    expect(formatDuration(2 * 3600)).toBe('2 h')
   })
 })
 

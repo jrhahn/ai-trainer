@@ -5,7 +5,7 @@ import { sessionsForDate } from '../utils/planSessions'
 import { formatLocalDate, parseLocalDate } from '../utils/workout'
 import { sessionTypeStyle } from '../utils/sessionType'
 import { sessionIcon } from '../utils/sessionIcon'
-import { formatPlanDuration, planDurationRange } from '../utils/planDuration'
+import { formatPlanDuration, formatPlanDurationShort, planDurationRange } from '../utils/planDuration'
 import { localeTag, useLanguage, useT } from '../i18n'
 import { usePlanText, usePlanTextPending } from '../hooks/usePlanTranslations'
 import { useProfile } from '../queries/profile'
@@ -110,8 +110,10 @@ export default function WeekStrip({
           // A two-a-day shows the day's total, window ends summed: two durations
           // do not fit. A session without one leaves no total to claim.
           const ranges = sessions.map((session) => planDurationRange(session))
+          // The week cards' short form, so a window fits a phone's column:
+          // "90 min", "45–60 min", "2,5 h" (ai-trainer-ops#391 U3).
           const duration = ranges.every((range) => range)
-            ? formatPlanDuration({
+            ? formatPlanDurationShort({
                 durationMinMinutes: ranges.reduce((sum, range) => sum + range![0], 0),
                 durationMaxMinutes: ranges.reduce((sum, range) => sum + range![1], 0),
               }, language)
@@ -158,13 +160,16 @@ export default function WeekStrip({
               </span>
               {/* The day's own title and its duration, at every width
                   (ai-trainer-ops#90). A phone leaves about 44 px a column, so
-                  there the title is a size smaller, wraps at a hyphen and stops
-                  after two lines. No `truncate`: one line would cut every title
-                  after five letters. */}
+                  there the title is in the week cards' size, wraps between
+                  words or at a hyphen and stops after two lines. No `truncate`:
+                  one line would cut every title after five letters. And no
+                  break inside a word: "break-words" split "Sweetspot" into
+                  "Swee" and "t…" (ai-trainer-ops#391 U3); a word too long for
+                  the column ends in an ellipsis instead. */}
               {/* Dimmed while its German is being written (ai-trainer-ops#271). */}
               <span
                 lang={titleLang}
-                className={`mt-1.5 line-clamp-2 w-full hyphens-auto break-words text-xs leading-tight text-gray-700 sm:text-sm${
+                className={`mt-1.5 line-clamp-2 w-full overflow-hidden text-ellipsis break-normal hyphens-auto text-[11px] leading-tight text-gray-700 sm:text-sm${
                   sessions.length === 1 && isPending(sessions[0].title) ? ' opacity-60' : ''
                 }`}
               >
@@ -174,7 +179,7 @@ export default function WeekStrip({
                     ? (shownTitle && withoutOwnWeekday(shownTitle, date)) || t(styles[0].label)
                     : t('{count} sessions', { count: sessions.length })}
               </span>
-              {duration && <span className="mt-0.5 text-xs tabular-nums sm:text-sm">{duration}</span>}
+              {duration && <span className="mt-0.5 text-[11px] leading-tight tabular-nums sm:text-sm">{duration}</span>}
               {keptFree && <span className="mt-0.5 text-[10px] leading-tight text-gray-400 sm:text-xs">{t('kept free')}</span>}
               {sessions.length > 0 && sessions.every((s) => s.completed) && (
                 <Check size={12} className="mt-1 text-gray-500" aria-hidden="true" />

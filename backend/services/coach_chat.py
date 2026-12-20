@@ -151,6 +151,11 @@ async def apply_reply(
     notes: list[reply_notes.ReplyNote] = []
     if captured.red_flag:
         notes.append(
+            reply_notes.note(
+                reply_notes.RED_FLAG_EMERGENCY, red_flags.emergency(notes_in_german)
+            )
+        )
+        notes.append(
             reply_notes.note(reply_notes.RED_FLAG, red_flags.note(notes_in_german))
         )
     if captured.heart_rate_newly_off:

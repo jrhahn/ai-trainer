@@ -41,6 +41,8 @@ LOCATION = "location"
 # From what the athlete said about their health (ai-trainer-ops#338): a warning
 # sign to stop and see a doctor, and a doctor's word on heart-rate medication.
 RED_FLAG = "red_flag"
+# The emergency line that opens the warning-sign box: call 112 (ai-trainer-ops#391 U4).
+RED_FLAG_EMERGENCY = "red_flag_emergency"
 MEDICATION_DOCTOR = "medication_doctor"
 # A known condition (high blood pressure, heart, diabetes): see a doctor before
 # hard training, said once (ai-trainer-ops#338).

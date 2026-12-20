@@ -110,22 +110,32 @@ def _negated_compound(match: re.Match[str]) -> bool:
 
 
 # The app's words, never the model's: under the reply, in the athlete's
-# language. 112 is the emergency number across the EU.
+# language. 112 is the emergency number across the EU. The emergency line is a
+# note of its own and comes first, so the warning-sign box can open with it
+# (ai-trainer-ops#391 U4); the words are the ones the note always had.
+EMERGENCY = {
+    "German": "Bei akuten Beschwerden ruf den Notruf 112.",
+    "English": "If it is acute, call emergency services (112 in the EU).",
+}
+
 NOTE = {
     "German": (
         "Brustschmerzen, Ohnmacht, Herzrasen, Atemnot oder Schwindel beim "
         "Training sind ein Grund, aufzuhören und das ärztlich abklären zu lassen, "
-        "bevor du weitertrainierst. Bei akuten Beschwerden ruf den Notruf 112. "
-        "Bis dahin plant dein Plan keine Einheiten. Sag mir Bescheid, wenn ein "
-        "Arzt es abgeklärt hat."
+        "bevor du weitertrainierst. Bis dahin plant dein Plan keine Einheiten. "
+        "Sag mir Bescheid, wenn ein Arzt es abgeklärt hat."
     ),
     "English": (
         "Chest pain, fainting, a racing heart, shortness of breath or dizziness "
         "during exercise are a reason to stop and have it checked by a doctor "
-        "before you train again. If it is acute, call 112. Until then your plan "
-        "holds no sessions. Tell me once a doctor has checked it."
+        "before you train again. Until then your plan holds no sessions. Tell me "
+        "once a doctor has checked it."
     ),
 }
+
+
+def emergency(german: bool) -> str:
+    return EMERGENCY["German" if german else "English"]
 
 
 def note(german: bool) -> str:

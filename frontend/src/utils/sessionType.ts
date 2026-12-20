@@ -24,7 +24,8 @@ interface TypeStyle {
  * ("kein Kunterbunt"). The shape says the type; the name says it in words.
  */
 const TYPE_STYLES: Record<WorkoutType, TypeStyle> = {
-  rest: { label: 'Rest', Icon: Moon },
+  // "Rest day", as the plan's filled rest days are titled (ai-trainer-ops#391 U2).
+  rest: { label: 'Rest day', Icon: Moon },
   recovery: { label: 'Recovery', Icon: Wind },
   endurance: { label: 'Endurance', Icon: Bike },
   tempo: { label: 'Tempo', Icon: Gauge },

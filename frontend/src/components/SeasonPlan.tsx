@@ -4,7 +4,8 @@ import { card, cardTitle, textButton } from './ui'
 import { useAppStore } from '../store/useAppStore'
 import { fetchSeasonPlan, writeWeekGoals, type SeasonWeek } from '../services/ai'
 import { parseLocalDate } from '../utils/workout'
-import { localeTag, useLanguage, useT, type Translate } from '../i18n'
+import { localeTag, useLanguage, useT, type Language, type Translate } from '../i18n'
+import { formatHourRange } from '../utils/duration'
 
 const PHASE_LABEL: Record<SeasonWeek['phase'], string> = {
   base: 'Base',
@@ -27,7 +28,7 @@ function hardLabel(t: Translate, min: number, max: number): string {
 }
 
 /** Rhythm, hours and hard sessions, the targets the days are checked against. */
-function weekTargets(t: Translate, week: SeasonWeek): string {
+function weekTargets(t: Translate, week: SeasonWeek, language: Language): string {
   const rhythm = week.recovery
     ? t('Recovery week')
     : week.loadWeek
@@ -36,9 +37,8 @@ function weekTargets(t: Translate, week: SeasonWeek): string {
   const hours =
     week.hoursMax == null
       ? null
-      : week.hoursMin === week.hoursMax
-        ? `${week.hoursMax} h`
-        : `${week.hoursMin}–${week.hoursMax} h`
+      : // A decimal comma in German: "3–3,5 h" (ai-trainer-ops#391 U2).
+        formatHourRange(week.hoursMin ?? week.hoursMax, week.hoursMax, language)
   return [rhythm, hours, hardLabel(t, week.hardSessionsMin, week.hardSessionsMax)].filter(Boolean).join(' · ')
 }
 
@@ -123,7 +123,7 @@ export default function SeasonPlan() {
         <h2 id="season-plan-title" className={cardTitle}>
           {t('This week')}: {t(PHASE_LABEL[current.phase])} · {t(current.focus)}
         </h2>
-        <p className="text-gray-500">{weekTargets(t, current)}</p>
+        <p className="text-gray-500">{weekTargets(t, current, language)}</p>
         {current.goal && <p>{current.goal}</p>}
         {goals === 'writing' && <p className="text-gray-500">{t('Writing the week goals…')}</p>}
         {goals === 'failed' && (
@@ -152,7 +152,7 @@ export default function SeasonPlan() {
                   </span>{' '}
                   · {t(PHASE_LABEL[week.phase])} · {t(week.focus)}
                 </p>
-                <p className="text-gray-500">{weekTargets(t, week)}</p>
+                <p className="text-gray-500">{weekTargets(t, week, language)}</p>
                 {week.goal && <p>{week.goal}</p>}
               </li>
             ))}

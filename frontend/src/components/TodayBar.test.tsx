@@ -30,13 +30,13 @@ describe('TodayBar (ai-trainer-ops#353)', () => {
   it("names today's session in one line, with the week as small cards, closed", () => {
     renderBar()
     const toggle = screen.getByRole('button', { expanded: false })
-    expect(toggle).toHaveTextContent(/Today · .*Base Ride · 1h/)
+    expect(toggle).toHaveTextContent(/Today · .*Base Ride · 1 h/)
     const cards = screen.getAllByTestId('week-card')
     expect(cards).toHaveLength(7)
     // Today is the first card, selected, so in the accent; short, no details.
     expect(cards[0]).toHaveAttribute('aria-current', 'date')
     expect(cards[0]).toHaveClass('border-amber-500')
-    expect(cards[0]).toHaveTextContent('Bike60′')
+    expect(cards[0]).toHaveTextContent('Cycling60 min')
     expect(screen.queryByTestId('session-hero')).not.toBeInTheDocument()
     expect(screen.queryByText('Steady.')).not.toBeInTheDocument()
   })

@@ -13,14 +13,17 @@ import { planUpdateEvents } from './coachTimeline'
 
 describe('sourceLabel', () => {
   it('maps known trigger keys to friendly labels', () => {
-    expect(sourceLabel('coach_chat')).toBe('Coach chat')
-    expect(sourceLabel('ride_review')).toBe('Post-ride adaptation')
-    expect(sourceLabel('activity_import')).toBe('Activity synced')
+    // Plain words, not the pipeline's (ai-trainer-ops#391 U5).
+    expect(sourceLabel('coach_chat')).toBe('From our chat')
+    expect(sourceLabel('ride_review')).toBe('After your ride')
+    expect(sourceLabel('activity_import')).toBe('After a synced activity')
+    expect(sourceLabel('generate')).toBe('Your new plan')
+    expect(sourceLabel('nightly_maintenance')).toBe('Nightly plan check')
     // Resolving an ambiguous match ticks the session; the history has to say it
     // was the athlete's own answer, not another automatic sync (#574).
     expect(sourceLabel('manual_match')).toBe('Match you confirmed')
     // Logging a session ticks it too, under its own trigger (ai-trainer-ops#111).
-    expect(sourceLabel('workout_log')).toBe('Session you logged')
+    expect(sourceLabel('workout_log')).toBe('Activity you logged')
     // Well again: the illness's rest days came back (ai-trainer-ops#232).
     expect(sourceLabel('illness_return')).toBe('Sessions back after the illness')
     expect(sourceLabel('clearance_hold')).toBe('Paused until a doctor has checked it')
@@ -52,7 +55,7 @@ describe('sourceLabel', () => {
 
   it('names a logged session in German', () => {
     const t: Translate = (key, values) => translate('de', key, values)
-    expect(sourceLabel('workout_log', t)).toBe('Von dir eingetragene Einheit')
+    expect(sourceLabel('workout_log', t)).toBe('Von dir eingetragene Aktivität')
     expect(sourceLabel('illness_return', t)).toBe('Einheiten nach der Krankheit zurück')
     expect(sourceLabel('history_review', t)).toBe('Blick auf deine importierten Fahrten')
     expect(sourceLabel('history_rebuild', t)).toBe('Neu aufgebaut aus deinen importierten Fahrten')
@@ -90,24 +93,23 @@ describe('summarizeDayChange', () => {
       { workoutType: 'endurance', durationMinutes: 90 },
       { workoutType: 'recovery', durationMinutes: 45 },
     )
-    expect(summary).toContain('type endurance → recovery')
-    expect(summary).toContain('duration 90 → 45 min')
+    // In plain words, the duration in the app's one format (ai-trainer-ops#391 U2, U5).
+    expect(summary).toBe('recovery instead of endurance, 45 min instead of 1 h 30 min')
   })
 
   it('describes a title change', () => {
     expect(
       summarizeDayChange({ title: 'Old title' }, { title: 'New title' }),
-    ).toBe('title “Old title” → “New title”')
+    ).toBe('“New title” instead of “Old title”')
   })
 
-  it('renders em-dash placeholders for missing fields on either side', () => {
+  it('says what a day no longer has, or now has, when one side is missing', () => {
     const summary = summarizeDayChange(
       { workoutType: 'endurance', title: 'A', durationMinutes: 60 },
       {},
     )
-    expect(summary).toContain('type endurance → —')
-    expect(summary).toContain('title “A” → “—”')
-    expect(summary).toContain('duration 60 → — min')
+    expect(summary).toBe('no longer endurance, no longer “A”, no longer 1 h')
+    expect(summarizeDayChange({}, { workoutType: 'tempo', durationMinutes: 45 })).toBe('now tempo, now 45 min')
   })
 
   it('falls back to "Minor adjustment" when the compared fields are unchanged', () => {
@@ -117,7 +119,7 @@ describe('summarizeDayChange', () => {
 
   it('reports when a day is marked complete', () => {
     const day = { workoutType: 'endurance' as const, title: 'A', durationMinutes: 60 }
-    expect(summarizeDayChange(day, { ...day, completed: true })).toBe('marked complete')
+    expect(summarizeDayChange(day, { ...day, completed: true })).toBe('marked as done')
   })
 })
 
@@ -134,12 +136,12 @@ describe('describeEntry', () => {
   }
 
   it('frames an applied change plainly', () => {
-    expect(describeEntry(base)).toBe('Auto-adaptation: type endurance → recovery')
+    expect(describeEntry(base)).toBe('Automatic adjustment: recovery instead of endurance')
   })
 
   it('frames a blocked change as kept-your-version', () => {
     expect(describeEntry({ ...base, applied: false })).toBe(
-      'Auto-adaptation wanted to type endurance → recovery but kept your version',
+      'Automatic adjustment: suggested recovery instead of endurance, your version stayed',
     )
   })
 })
@@ -188,7 +190,7 @@ describe('in German (ai-trainer-ops#103 Q27)', () => {
     } as PlanDayHistoryEntry
 
     expect(describeEntry(entry, 'de')).toBe(
-      'Nächtliche Feinabstimmung wollte ändern: Art Ruhetag → Ausdauer – deine Version bleibt',
+      'Nächtliche Planprüfung: vorgeschlagen war Ausdauer statt Ruhetag, deine Version bleibt',
     )
   })
 
@@ -206,8 +208,8 @@ describe('in German (ai-trainer-ops#103 Q27)', () => {
 
     const [event] = planUpdateEvents([day('2026-10-16'), day('2026-10-17')], t, 'de-DE')
 
-    expect(event.title).toBe('Planerstellung')
-    expect(event.body).toBe('2 Tage aktualisiert (2 hinzugefügt)')
+    expect(event.title).toBe('Dein neuer Plan')
+    expect(event.body).toBe('Dein Plan hat sich an 2 Tagen geändert (2 neu)')
   })
 })
 
@@ -230,13 +232,13 @@ describe('describeEntry in the interface language (ai-trainer-ops#258)', () => {
     expect(text).toContain('„DE Recovery Spin“')
   })
 
-  it('keeps the dash for a side without a title, and the English without `shown`', () => {
+  it('names a side without a title plainly, and keeps the English without `shown`', () => {
     const shown = (title: string) => `DE ${title}`
     expect(summarizeDayChange({ workoutType: 'endurance', title: 'Base' }, { workoutType: 'endurance' }, undefined, shown)).toBe(
-      'title “DE Base” → “—”',
+      'no longer “DE Base”',
     )
     expect(summarizeDayChange({ workoutType: 'endurance' }, { workoutType: 'endurance', title: 'Spin' }, undefined, shown)).toBe(
-      'title “—” → “DE Spin”',
+      'now “DE Spin”',
     )
     expect(
       describeEntry({

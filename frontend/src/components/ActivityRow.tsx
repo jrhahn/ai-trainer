@@ -17,6 +17,7 @@ import { sportTypeText } from '../utils/activityType'
 import { enteredActivitySlot } from '../utils/enteredActivity'
 import { formatPlanDuration } from '../utils/planDuration'
 import { buildMatchCoachPrompt, planForRide, rideMatchBadge } from '../utils/rideMatch'
+import { ratingWord } from '../utils/rideRating'
 import { formatTemperature } from '../utils/weather'
 import { formatDuration, parseLocalDate } from '../utils/workout'
 
@@ -121,7 +122,7 @@ export default function ActivityRow({
           </span>
         )}
         {ride.durationSeconds != null && (
-          <span className="shrink-0 text-gray-500">{formatDuration(ride.durationSeconds, language)}</span>
+          <span className="shrink-0 text-gray-500">{formatDuration(ride.durationSeconds)}</span>
         )}
         <RideLoadInRow ride={ride} />
         {enteredActivitySlot(ride) != null && (
@@ -184,7 +185,7 @@ export default function ActivityRow({
             className="inline-flex shrink-0 items-center gap-1 font-medium text-gray-700 hover:text-gray-900"
           >
             <Info size={12} aria-hidden="true" />
-            {t(scoreLabel)}
+            {ratingWord(scoreLabel, t)}
           </button>
         )}
         {authToken && (

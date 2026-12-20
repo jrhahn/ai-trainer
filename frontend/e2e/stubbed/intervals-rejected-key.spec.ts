@@ -2,7 +2,7 @@
  * A key intervals.icu refuses is no connection (ai-trainer-ops#212).
  *
  * The review of 2026-10-23 typed a wrong key on step 4 and got "Mit
- * Intervals.icu verbunden" beside "hat diesen Schlüssel nicht angenommen", and
+ * intervals.icu verbunden" beside "hat diesen Schlüssel nicht angenommen", and
  * an "Analyse & Generate Plan" that could only fail. The backend now asks
  * intervals.icu before it stores a key and answers 403 for a refused one. The
  * stub stack has no intervals.icu, so that answer is mocked at the app's own
@@ -46,12 +46,12 @@ test('a refused intervals.icu key is not shown as connected', async ({ page }) =
   await expect(intervals).toHaveAttribute('aria-pressed', 'true')
   const key = page.getByLabel('API Key', { exact: true })
   await key.fill('typed-wrong')
-  await page.getByRole('button', { name: 'Connect Intervals.icu', exact: true }).click()
+  await page.getByRole('button', { name: 'Connect intervals.icu', exact: true }).click()
 
   await expect(
     page.getByText('intervals.icu did not accept this key. Copy the whole API key again and paste it here.')
   ).toBeVisible()
-  await expect(page.getByText('Connected to Intervals.icu')).toHaveCount(0)
+  await expect(page.getByText('Connected to intervals.icu')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Analyse & Generate Plan' })).toHaveCount(0)
   await expect(next).toBeDisabled()
   await expect(key).toHaveValue('typed-wrong')

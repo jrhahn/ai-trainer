@@ -97,13 +97,13 @@ export default function DataSources() {
       showIntervalsSyncMsg(
         {
           type: 'success',
-          text: enabled ? t('Automatic Intervals.icu sync enabled.') : t('Automatic Intervals.icu sync disabled.'),
+          text: enabled ? t('Automatic intervals.icu sync enabled.') : t('Automatic intervals.icu sync disabled.'),
         },
         3000,
       )
     } catch {
       setIntervalsAutoSyncEnabled(previous)
-      showIntervalsSyncMsg({ type: 'error', text: t('Could not save Intervals.icu sync setting. Please try again.') })
+      showIntervalsSyncMsg({ type: 'error', text: t('Could not save intervals.icu sync setting. Please try again.') })
     } finally {
       setIntervalsSyncSaving(false)
     }
@@ -148,7 +148,7 @@ export default function DataSources() {
         <div className="py-4 space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-gray-900">Intervals.icu</p>
+              <p className="text-sm font-semibold text-gray-900">intervals.icu</p>
             </div>
             {/* The state is in the block below; which source is read only
                 matters with both connected (ai-trainer-ops#49). */}
@@ -169,7 +169,7 @@ export default function DataSources() {
           {intervalsConnection && (
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-sm text-gray-900">{t('Turn on automatic sync with Intervals.icu')}</p>
+                <p className="text-sm text-gray-900">{t('Turn on automatic sync with intervals.icu')}</p>
                 {intervalsSyncMsg && (
                   <p className={`mt-2 ${note(intervalsSyncMsg.type === 'success')}`}>
                     {intervalsSyncMsg.text}
@@ -182,7 +182,7 @@ export default function DataSources() {
                   className="peer sr-only"
                   checked={intervalsAutoSyncEnabled}
                   disabled={intervalsSyncSaving}
-                  aria-label={t('Turn on automatic sync with Intervals.icu')}
+                  aria-label={t('Turn on automatic sync with intervals.icu')}
                   onChange={(e) => void handleIntervalsAutoSyncChange(e.target.checked)}
                 />
                 <span className="h-6 w-11 rounded-full bg-gray-200 transition peer-checked:bg-amber-500 peer-disabled:opacity-50" />
@@ -211,7 +211,7 @@ export default function DataSources() {
                 connected sources and a sync from one read as a bug. */}
             {activeSource === 'intervals' && stravaConnection && (
               <p className="text-sm text-gray-500">
-                {t('Intervals.icu is the primary source, so activities are read from there. Strava stays connected and is used if you turn off Intervals.icu sync.')}
+                {t('intervals.icu is the primary source, so activities are read from there. Strava stays connected and is used if you turn off intervals.icu sync.')}
               </p>
             )}
             <StravaConnect />

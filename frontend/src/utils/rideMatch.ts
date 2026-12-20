@@ -1,7 +1,7 @@
 import { english, type Language, type Translate } from '../i18n'
 import type { RideMetricPoint, TrainingDay } from '../types/domain'
 import { effectivePlannedMinutes, planDurationRange } from './planDuration'
-import { describePart } from './rideRating'
+import { describePart, ratingWord } from './rideRating'
 import { sessionAtSlot, sessionSlot, sessionsForDate } from './planSessions'
 
 /*
@@ -325,7 +325,7 @@ export function buildMatchCoachPrompt(
 ): string {
   const rideName = ride.activityName ?? t('my ride')
   const planLabel = plan.title ?? plan.workoutType ?? t('the planned session')
-  const label = t(matchScoreLabel(score, plan, ride.labelOverride ?? ride.matchLabel))
+  const label = ratingWord(matchScoreLabel(score, plan, ride.labelOverride ?? ride.matchLabel), t)
   const shown = score !== null ? `${label} (${score}%)` : label
 
   if (ride.matchComponents?.length) {

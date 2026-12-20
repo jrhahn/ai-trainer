@@ -818,7 +818,7 @@ describe('SettingsPage', () => {
   it('lists intervals.icu before Strava among the data sources (ai-trainer-ops#20)', () => {
     setup()
 
-    const intervals = screen.getByText('Intervals.icu')
+    const intervals = screen.getByText('intervals.icu')
     const strava = screen.getByText('Strava')
     expect(
       intervals.compareDocumentPosition(strava) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -832,7 +832,7 @@ describe('SettingsPage', () => {
     expect(screen.queryByText('Strava')).not.toBeInTheDocument()
     expect(screen.queryByTestId('strava-connect-stub')).not.toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: /turn on automatic sync with strava/i })).not.toBeInTheDocument()
-    expect(screen.getByText('Intervals.icu')).toBeInTheDocument()
+    expect(screen.getByText('intervals.icu')).toBeInTheDocument()
     expect(screen.getByText('Upload files')).toBeInTheDocument()
     expect(screen.getByText('How your rides get in through intervals.icu')).toBeInTheDocument()
     // Not "a paid Strava subscription": rides only from Strava do not get through.
@@ -855,7 +855,7 @@ describe('SettingsPage', () => {
     expect(screen.getByText(/come in through intervals\.icu or as files \(\.fit, \.gpx, \.tcx\)/i)).toBeInTheDocument()
     expect(screen.getByText(/only through Strava do not reach us/i)).toBeInTheDocument()
     expect(screen.getByText('Strava')).toBeInTheDocument()
-    expect(screen.getByText('Intervals.icu')).toBeInTheDocument()
+    expect(screen.getByText('intervals.icu')).toBeInTheDocument()
     expect(screen.getByText('Upload files')).toBeInTheDocument()
     expect(screen.getByTestId('strava-connect-stub')).toBeInTheDocument()
     expect(screen.getByTestId('intervals-connect-stub')).toBeInTheDocument()
@@ -916,7 +916,7 @@ describe('SettingsPage', () => {
     expect(useAppStore.getState().stravaAutoSyncEnabled).toBe(false)
   })
 
-  it('lets users disable Intervals.icu automatic sync', async () => {
+  it('lets users disable intervals.icu automatic sync', async () => {
     useAppStore.setState({ intervalsAutoSyncEnabled: true })
     setup()
 
@@ -928,7 +928,7 @@ describe('SettingsPage', () => {
     expect(useAppStore.getState().intervalsAutoSyncEnabled).toBe(false)
   })
 
-  it('puts the Intervals.icu toggle back and says so when saving it fails', async () => {
+  it('puts the intervals.icu toggle back and says so when saving it fails', async () => {
     useAppStore.setState({ intervalsAutoSyncEnabled: true })
     mockUpdateCurrentUser.mockRejectedValueOnce(new Error('offline'))
     setup()
@@ -936,7 +936,7 @@ describe('SettingsPage', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: /turn on automatic sync with intervals\.icu/i }))
 
     expect(
-      await screen.findByText('Could not save Intervals.icu sync setting. Please try again.'),
+      await screen.findByText('Could not save intervals.icu sync setting. Please try again.'),
     ).toBeInTheDocument()
     expect(useAppStore.getState().intervalsAutoSyncEnabled).toBe(true)
   })
@@ -1094,7 +1094,7 @@ describe('SettingsPage', () => {
 
     expect(screen.getAllByText('Active source')).toHaveLength(1)
     expect(
-      screen.getByText(/Intervals\.icu is the primary source/)
+      screen.getByText(/intervals\.icu is the primary source/)
     ).toBeInTheDocument()
   })
 
@@ -1110,7 +1110,7 @@ describe('SettingsPage', () => {
     expect(screen.getAllByText('Active source')).toHaveLength(1)
     // The explanation belongs to the intervals-is-active case only; saying it
     // here would be false.
-    expect(screen.queryByText(/Intervals\.icu is the primary source/)).toBeNull()
+    expect(screen.queryByText(/intervals\.icu is the primary source/)).toBeNull()
   })
 
   it('marks no source as active when neither syncs', () => {
@@ -1438,7 +1438,7 @@ describe('the messages Settings can show', () => {
     expect(await screen.findByText('Automatic Strava sync enabled.')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('checkbox', { name: /turn on automatic sync with intervals\.icu/i }))
-    expect(await screen.findByText('Automatic Intervals.icu sync enabled.')).toBeInTheDocument()
+    expect(await screen.findByText('Automatic intervals.icu sync enabled.')).toBeInTheDocument()
   })
 
   it('says it is recalculating while a recalculation runs', async () => {

@@ -6,7 +6,7 @@ import { useAppStore } from '../store/useAppStore'
 import { useProfile } from '../queries/profile'
 import type { PlanRebuild } from '../store/useAppStore'
 import { fetchPlanInputsChanged } from '../services/ai'
-import { useT } from '../i18n'
+import { useLanguage, useT } from '../i18n'
 import { readLocal, writeLocal } from '../lib/storage'
 import { NOTICE_MAX_AGE_MS, REASON_TEXT, seenKey } from '../utils/planRebuild'
 
@@ -21,6 +21,7 @@ import { NOTICE_MAX_AGE_MS, REASON_TEXT, seenKey } from '../utils/planRebuild'
  */
 export default function PlanRebuildNotice() {
   const t = useT()
+  const language = useLanguage()
   const account = useProfile()?.email ?? ''
   const { authToken, planRebuild, planRebuilding } = useAppStore(
     useShallow((s) => ({ authToken: s.authToken, planRebuild: s.planRebuild, planRebuilding: s.planRebuilding }))
@@ -64,6 +65,11 @@ export default function PlanRebuildNotice() {
   if ((dismissed?.key === key ? dismissed.at : readLocal(key)) === rebuild.at) return null
   if (now - new Date(rebuild.at).getTime() > NOTICE_MAX_AGE_MS) return null
 
+  const joined = rebuild.reasons.map((reason) => t(REASON_TEXT[reason] ?? reason)).join(', ')
+  // The reasons are whole sentences: after the colon German starts them with a
+  // capital, English goes on in lower case (ai-trainer-ops#391 U2).
+  const reasonsText = language === 'de' ? joined.charAt(0).toUpperCase() + joined.slice(1) : joined
+
   const dismiss = () => {
     // A private window: hidden for this visit only.
     writeLocal(key, rebuild.at)
@@ -76,9 +82,7 @@ export default function PlanRebuildNotice() {
       className={`${card} flex items-center gap-3 text-sm text-gray-700`}
     >
       <p className="min-w-0 flex-1">
-        {t('Your plan is rebuilt: {reasons}.', {
-          reasons: rebuild.reasons.map((reason) => t(REASON_TEXT[reason] ?? reason)).join(', '),
-        })}{' '}
+        {t('Your plan is rebuilt: {reasons}.', { reasons: reasonsText })}{' '}
         {t('Done and logged sessions stay as they are.')}
       </p>
       <button

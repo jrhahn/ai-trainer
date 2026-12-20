@@ -84,6 +84,7 @@ import type {
   RiderAssessment,
 } from '../types/domain'
 import type { ImportProgress } from '../services/strava'
+import { STRAVA_DIRECT_CONNECT } from '../utils/stravaRoute'
 
 export type {
   AiProvider,
@@ -222,7 +223,8 @@ const dataState = {
   planTranslationsPending: false,
   stravaConnection: null as StravaConnection | null,
   intervalsConnection: null as IntervalsConnection | null,
-  stravaAvailable: true,
+  // No direct Strava connection in milestone 1 (ai-trainer-ops#391 U6).
+  stravaAvailable: STRAVA_DIRECT_CONNECT,
   riderAssessment: null as RiderAssessment | null,
   ftpPlausibilityWarning: null as string | null,
   stravaAnalysisComplete: false,

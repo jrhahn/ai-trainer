@@ -85,9 +85,15 @@ async def test_a_warning_sign_puts_the_fixed_words_first_and_holds_the_plan(
         "Mir ist schwindelig und ich habe Brustschmerzen beim Bergauffahren.",
     )
 
-    first = body["notes"][0]
-    assert first["kind"] == "red_flag"
-    assert "ärztlich abklären" in first["text"] and "112" in first["text"]
+    # The emergency line first, on its own (ai-trainer-ops#391 U4), then the
+    # warning sign's note: the same words as before, in two notes.
+    first, second = body["notes"][0], body["notes"][1]
+    assert first == {
+        "kind": "red_flag_emergency",
+        "text": "Bei akuten Beschwerden ruf den Notruf 112.",
+    }
+    assert second["kind"] == "red_flag"
+    assert "ärztlich abklären" in second["text"] and "112" not in second["text"]
     assert [s.kind for s in await _states(auth_headers)] == [
         athlete_states.KIND_CLEARANCE
     ]
@@ -101,7 +107,8 @@ async def test_an_ordinary_message_gets_no_warning(
         client, auth_headers, "Schöne Runde heute, keine Brustschmerzen mehr."
     )
 
-    assert "red_flag" not in [n["kind"] for n in body["notes"]]
+    kinds = [n["kind"] for n in body["notes"]]
+    assert "red_flag" not in kinds and "red_flag_emergency" not in kinds
     assert await _states(auth_headers) == []
 
 
@@ -140,3 +147,15 @@ async def test_the_medication_note_is_in_english_for_an_english_message(
 
     doctor = next(n for n in body["notes"] if n["kind"] == "medication_doctor")
     assert "doctor" in doctor["text"]
+
+
+def test_the_emergency_line_names_112_in_both_languages_and_the_note_no_longer_does():
+    """The box under a warning sign opens with the emergency line (ai-trainer-ops#391 U4)."""
+    assert red_flags.emergency(True) == "Bei akuten Beschwerden ruf den Notruf 112."
+    assert red_flags.emergency(False) == (
+        "If it is acute, call emergency services (112 in the EU)."
+    )
+    for german in (True, False):
+        assert "112" not in red_flags.note(german)
+        # The referral to a doctor stays in the note.
+        assert ("ärztlich" if german else "doctor") in red_flags.note(german)

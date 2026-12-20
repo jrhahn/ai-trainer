@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/shallow'
 import { useAppStore } from '../store/useAppStore'
 import { useProfile } from '../queries/profile'
 import { parseLocalDate } from '../utils/workout'
-import { localeTag, useLanguage, useT } from '../i18n'
+import { formatNumber, localeTag, useLanguage, useT } from '../i18n'
 import FitFileUpload, { MAX_FILES_PER_UPLOAD } from './FitFileUpload'
 import { button, card, cardTitle, dotted } from './ui'
 import { triggerIntervalsHistoryImport } from '../services/intervals'
@@ -59,7 +59,7 @@ export default function ColdStartNote() {
       : t('general fitness')
   const used = [
     goal,
-    profile.weeklyHours != null && t('{hours} h a week', { hours: profile.weeklyHours }),
+    profile.weeklyHours != null && t('{hours} h a week', { hours: formatNumber(profile.weeklyHours, language) }),
     profile.trainingDays?.length &&
       profile.trainingDays.map((d) => t(d[0].toUpperCase() + d.slice(1, 3))).join(', '),
     profile.fitnessLevel && t('{level} level', { level: t(profile.fitnessLevel) }),
