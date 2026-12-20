@@ -37,9 +37,33 @@ function isIntervalWorkoutPlan(plan: Partial<TrainingDay>): boolean {
   return workoutType === 'intervals' || title.includes('interval') || title.includes('vo2')
 }
 
+/*
+ * The deviation curve, in step with `deviation_score` in
+ * backend/domain/plan_compliance.py, which owns the numbers (ai-trainer-ops#390):
+ * nothing off within 5 % of the nearest bound, then a deduction that eases in
+ * quadratically over the next 5 % and runs on at the full slope after that.
+ * Only rides the backend has not scored reach this.
+ */
+const DEVIATION_TOLERANCE = 0.05
+const DEVIATION_RAMP = 0.05
+const POWER_DEDUCTION_SLOPE = 300
+const DURATION_DEDUCTION_SLOPE = 200
+
+export function deviationScore(deviation: number, slope: number): number {
+  const excess = deviation - DEVIATION_TOLERANCE
+  if (excess <= 0) return 100
+  const deduction =
+    excess < DEVIATION_RAMP
+      ? (slope * excess * excess) / (2 * DEVIATION_RAMP)
+      : slope * (excess - DEVIATION_RAMP / 2)
+  // Same operations as the backend, so both land on the same integer.
+  const snapped = Math.floor((100 - deduction) * 1e6 + 0.5) / 1e6
+  return Math.max(0, Math.floor(snapped + 0.5))
+}
+
 function scoreDurationMatch(actualSeconds: number, plannedMinutes: number): number {
   const ratio = actualSeconds / 60 / plannedMinutes
-  return Math.max(0, Math.round(100 - Math.abs(1 - ratio) * 200))
+  return deviationScore(Math.abs(1 - ratio), DURATION_DEDUCTION_SLOPE)
 }
 
 function scoreTargetPower(actualPower: number, targetPower: { low: number; high: number }): number {
@@ -50,7 +74,7 @@ function scoreTargetPower(actualPower: number, targetPower: { low: number; high:
 
   const edge = actualPower < low ? low : high
   const deviation = Math.abs(actualPower - edge) / edge
-  return Math.max(0, Math.round(100 - deviation * 300))
+  return deviationScore(deviation, POWER_DEDUCTION_SLOPE)
 }
 
 function scoreStructuredIntervalPower(

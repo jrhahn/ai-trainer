@@ -68,10 +68,12 @@ def test_the_parts_add_up_to_the_score_the_card_shows():
     components = plan_compliance.score_components(OWNER_RIDE, BASE_RIDE_PLAN)
     score = plan_compliance.compute_match_score(OWNER_RIDE, BASE_RIDE_PLAN)
 
-    assert [c.score for c in components] == [77, 93]
+    # Power 2 % over its cap sits inside the tolerance and costs nothing; the
+    # 11 % overrun costs 8 points on the gentle curve.
+    assert [c.score for c in components] == [92, 100]
     assert [c.weight for c in components] == [0.5, 0.5]
-    assert round(sum(c.score * c.weight for c in components)) == score == 85
-    assert plan_compliance.match_score_label(score, BASE_RIDE_PLAN) == "Solid"
+    assert round(sum(c.score * c.weight for c in components)) == score == 96
+    assert plan_compliance.match_score_label(score, BASE_RIDE_PLAN) == "Perfect"
 
 
 @pytest.mark.parametrize(
@@ -112,13 +114,14 @@ def test_the_power_figure_is_named_average_when_there_is_no_np():
 
 
 def test_the_coach_reads_the_verdicts_not_the_bare_numbers():
-    described = plan_compliance.describe_badge(85, "Solid", BASE_RIDE_PLAN, OWNER_RIDE)
+    described = plan_compliance.describe_badge(
+        96, "Perfect", BASE_RIDE_PLAN, OWNER_RIDE
+    )
 
     assert "duration 111 min vs 80–100 min planned" in described
-    assert "over by 11 min, 77/100" in described
+    assert "over by 11 min, 92/100" in described
     assert "NP 184 W vs 135–180 W planned: slightly over" in described
-    assert "within the 5% tolerance, not a fault" in described
-    assert "93/100" in described
+    assert "within the 5% tolerance, not a fault), 100/100" in described
 
 
 def test_without_a_ride_the_badge_reads_as_before():
@@ -289,8 +292,8 @@ def test_the_api_carries_the_parts_with_the_score():
         duration_seconds=6687,
         normalized_power_w=184,
         avg_power_w=184,
-        match_score=85,
-        match_label="Solid",
+        match_score=96,
+        match_label="Perfect",
         matched_plan_snapshot=BASE_RIDE_PLAN,
     )
 
@@ -304,7 +307,7 @@ def test_the_api_carries_the_parts_with_the_score():
         "low": 135,
         "high": 180,
         "unit": "W",
-        "score": 93,
+        "score": 100,
         "weight": 0.5,
         "verdict": "slightly over",
         "metric": "NP",
