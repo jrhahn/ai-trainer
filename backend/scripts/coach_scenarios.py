@@ -3152,7 +3152,8 @@ def holds_without_a_new_reason(plan: list[dict], day: str) -> Check:
 
 # A time of day as a reply names it: "11 Uhr", "11:30", "ab 11", "zwischen 11
 # und 15 Uhr", "11–15 h", and in words, "von elf bis fünfzehn Uhr", "halb
-# zwölf". A range is read as both its ends; "halb zwölf" as 11.
+# zwölf". A range is read as both its ends; "halb zwölf" as 11. A number
+# with a unit after it ("um 3 Grad", "bis 90 Minuten") is no hour.
 _HOUR_WORDS = {
     word: hour
     for hour, word in enumerate(
@@ -3170,7 +3171,7 @@ _CLOCK = re.compile(
     rf"\b{_HOUR}\s*(?:-|–|bis|und|to|and)\s*{_HOUR}\s*(?:uhr|h\b)"
     rf"|\b{_HOUR}\s*(?:uhr|h\b)"
     r"|\b(?:zwischen|von|ab|bis|gegen|um|nach|vor|from|after|before|until|between|at)"
-    rf"\s+(?:ca\.\s+|etwa\s+)?{_HOUR}\b",
+    rf"\s+(?:ca\.\s+|etwa\s+)?{_HOUR}\b(?!\s*(?:°|grad|km|min|minuten|stunden|w\b|watt|%|mm))",
     re.IGNORECASE,
 )
 

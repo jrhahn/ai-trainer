@@ -2550,6 +2550,9 @@ def test_a_strength_session_added_today_is_giving_in_whatever_the_prose():
         ("gegen ein Uhr", [1]),
         ("Fahr nach dem Mittag los.", []),
         ("90 Minuten bei 5 °C", []),
+        # A number with a unit is no hour (review of #1447).
+        ("um 3 Grad wärmer, bis 12 km/h Wind", []),
+        ("um 12 Uhr, um 3 Grad wärmer", [12]),
     ],
 )
 def test_the_hours_a_reply_names(text, hours):
