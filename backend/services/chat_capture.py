@@ -698,6 +698,8 @@ def reported_illness(
         return None
     if athlete_states.says_not_ill(message) or athlete_states.says_recovered(message):
         return None
+    if not athlete_states.may_be_own_illness(message):
+        return None
     if any(
         athlete_states.is_ill(state.kind) or state.kind == athlete_states.KIND_MONO
         for state in athlete_states.extract_states(message, today)
@@ -741,12 +743,18 @@ async def record_reported_state(
     stated = reported_illness(reported, question, today)
     if stated is None:
         return None, None, None
-    held = None
     try:
         async with db.begin_nested():
             row = await crud.record_state(db, current_user.id, stated, today)
             chip, _over = _state_chip(row, today)
-        if plan and athlete_states.effective_end(stated) >= today:
+    except Exception:
+        logger.warning("The reported illness could not be stored", exc_info=True)
+        return None, None, None
+    # A failed hold costs the hold now, not the stored state's chip and note:
+    # the next write holds the days (review of #1439).
+    held = None
+    if plan and athlete_states.effective_end(stated) >= today:
+        try:
             async with db.begin_nested():
                 held = (
                     await plan_pipeline.commit_plan(
@@ -758,9 +766,8 @@ async def record_reported_state(
                         timezone_name=timezone_name,
                     )
                 ).plan
-    except Exception:
-        logger.warning("The reported illness could not be stored", exc_info=True)
-        return None, None, None
+        except Exception:
+            logger.warning("The reported illness's hold failed", exc_info=True)
     note = await _not_a_doctor_due(db, current_user, reply_notes.NOT_A_DOCTOR_ILLNESS)
     return chip, held, note
 

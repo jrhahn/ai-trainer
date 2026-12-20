@@ -28,7 +28,7 @@ from domain.athlete_states import (
     StatedState,
 )
 from domain.plan_day import planned_minutes
-from services import metrics, reply_notes
+from services import metrics, plan_pipeline, reply_notes
 from services.chat_capture import reported_illness
 from services.coach_schema import COACH_REPLY_SCHEMA
 from services.dates import app_today
@@ -142,6 +142,10 @@ def test_a_date_at_the_window_s_edge_is_kept():
         # The message ends the illness or takes it back.
         (_reported(KIND_ILL), "Ich bin wieder gesund."),
         (_reported(KIND_ILL), "Ich war gar nicht krank."),
+        # A fear or an "if", and someone else's illness (review of #1439).
+        (_reported(KIND_ILL), "Ich hoffe, ich werde nicht krank."),
+        (_reported(KIND_ILL), "Falls ich krank werde, was dann?"),
+        (_reported(KIND_FEVER), "Meine Frau liegt flach."),
     ],
 )
 def test_no_state_from_the_model_where_the_message_decides(reported, message):
@@ -344,6 +348,53 @@ async def test_no_state_where_the_model_heard_none(
     assert body["capturedStates"] == []
     async with TestSessionLocal() as db:
         assert (await db.scalars(select(models.AthleteState))).all() == []
+
+
+def test_a_hope_beside_a_statement_still_lets_the_model_report():
+    message = "Mir ist ganz komisch. Ich hoffe, das wird nichts."
+    assert reported_illness(_reported(KIND_ILL), message, MONDAY) == StatedState(
+        KIND_ILL, MONDAY, None
+    )
+
+
+def test_someone_else_beside_the_athlete_still_lets_the_model_report():
+    message = "Meine Frau hat mich angesteckt."
+    assert reported_illness(_reported(KIND_ILL), message, MONDAY) == StatedState(
+        KIND_ILL, MONDAY, None
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_failed_hold_keeps_the_chip_and_the_note(
+    client, auth_headers, mock_ai_service, monkeypatch
+):
+    today = app_today()
+    user_id = _user_id(auth_headers)
+    async with TestSessionLocal() as db:
+        await crud.upsert_training_plan(db, user_id, [_hard(today + timedelta(1))])
+        await db.commit()
+    real = plan_pipeline.commit_plan
+
+    async def commit_plan(*args, source, **kwargs):
+        if source == "illness_hold":
+            raise RuntimeError("database gone")
+        return await real(*args, source=source, **kwargs)
+
+    monkeypatch.setattr(plan_pipeline, "commit_plan", commit_plan)
+    mock_ai_service["ask_trainer"].side_effect = lambda *args, **kwargs: {
+        "response": "Ok.",
+        "plan_updates": None,
+        "reported_state": {"kind": "ill", "since": None, "until": None},
+    }
+
+    response = await client.post(
+        ASK, headers=auth_headers, json={"question": UNKNOWN_TO_THE_REGEX}
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["capturedStates"]) == 1
+    assert reply_notes.NOT_A_DOCTOR_ILLNESS in [n["kind"] for n in body["notes"]]
 
 
 @pytest.mark.asyncio

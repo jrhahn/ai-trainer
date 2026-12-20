@@ -718,9 +718,15 @@ _SYMPTOM_GONE = re.compile(
 )
 # A past clause: "Ich hatte letzte Woche Halsschmerzen" is the past illness's
 # (``_HAD_ILLNESS``), not one now.
+# English "was" only after a subject: German "was" is "what" or "something"
+# ("Halsschmerzen und weiß nicht was ich tun soll", review of #1439).
 _SYMPTOM_PAST = re.compile(
-    r"\b(?:hatte\w*|had|gehabt|gewesen|war|waren|was|were)\b", re.IGNORECASE
+    r"\b(?:hatte\w*|had|gehabt|gewesen|war|waren|were)\b"
+    r"|\b(?:i|it|that|this|he|she|we|they|you)\s+was\b",
+    re.IGNORECASE,
 )
+# The symptom as the subject of an English "was": "My sore throat was bad".
+_SYMPTOM_WAS = re.compile(r"\s+was\b", re.IGNORECASE)
 _FIRST_PERSON_ANY = re.compile(r"\b(?:ich|i|mich|mir|me)\b", re.IGNORECASE)
 
 
@@ -744,6 +750,7 @@ def _symptom(sentence: str) -> re.Match[str] | None:
             or (gone and not _NEGATION.search(gone.group()))
             or _HYPOTHETICAL.search(before)
             or _SYMPTOM_PAST.search(around)
+            or _SYMPTOM_WAS.match(sentence, match.end())
             or _LONG_AGO.search(sentence)
         ):
             continue
@@ -769,6 +776,18 @@ def _illness_in(sentence: str) -> re.Match[str] | None:
     ):
         return match
     return _symptom(sentence)
+
+
+def may_be_own_illness(message: str) -> bool:
+    """Whether ``message`` can report an illness of the athlete's own now, for
+    the model's reading of it (ai-trainer-ops#391, review of #1439): not when
+    every statement in it is a fear or an "if" ("Falls ich krank werde, was
+    dann?"), and not when it names someone else and never the athlete ("Meine
+    Frau ist krank")."""
+    statements = _statements(message)
+    if statements and all(_HYPOTHETICAL.search(s) for s in statements):
+        return False
+    return not (_SOMEONE.search(message) and not _FIRST_PERSON_ANY.search(message))
 
 
 def extract_states(message: str, today: date) -> list[StatedState]:

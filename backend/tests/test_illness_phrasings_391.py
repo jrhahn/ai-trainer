@@ -54,6 +54,9 @@ MONDAY = date(2026, 11, 2)
         "Ich kränkle seit ein paar Tagen.",
         "Ich glaube, da bahnt sich was an.",
         "Bei mir bahnt sich eine Erkältung an.",
+        # German "was" is "what", no past (review of #1439).
+        "Ich habe Halsschmerzen und weiß nicht was ich tun soll.",
+        "Schnupfen und keine Ahnung was ich heute fahren soll.",
         # A "nicht" two words before is about something else.
         "Leider nicht fit wegen Schnupfen.",
         # English.
@@ -152,6 +155,8 @@ def test_a_symptom_since_a_day_starts_then(message, start):
         # Past.
         "Ich hatte letzte Woche Halsschmerzen.",
         "I had a runny nose in 2024.",
+        "My sore throat was bad, today it's fine.",
+        "I think it was a runny nose, nothing more.",
         "Letztes Jahr hatte ich ständig Schnupfen.",
         "Vor zwei Jahren ständig Halsschmerzen.",
         # A question, or a tip asked for.

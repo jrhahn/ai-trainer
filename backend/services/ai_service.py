@@ -2413,10 +2413,7 @@ def _reply_findings(
 
 
 def _count_prose_checks(
-    result: dict,
-    findings: _Findings,
-    question: str = "",
-    today: datetime.date | None = None,
+    result: dict, findings: _Findings, question: str, today: datetime.date
 ) -> None:
     """Count a first draft's prose checks beside the fields that may replace
     them (ai-trainer-ops#266). Only the first draft: a rewrite is asked for by
@@ -2463,15 +2460,11 @@ def _count_prose_checks(
         )
 
 
-def _count_state_check(
-    result: dict, question: str, today: datetime.date | None
-) -> None:
+def _count_state_check(result: dict, question: str, today: datetime.date) -> None:
     """Count an illness as the regex over the athlete's message reads it beside
     the reply's ``reportedState`` (ai-trainer-ops#391), so the counts show which
     source covers what: ``prose`` is the regex's verdict on the message,
     ``fields`` the model's (``absent`` when it left the field out)."""
-    if today is None:
-        return
     regex = any(
         athlete_states.is_ill(state.kind)
         for state in athlete_states.extract_states(question, today)
