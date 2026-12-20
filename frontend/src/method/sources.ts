@@ -336,6 +336,11 @@ export const SOURCES: readonly Source[] = [
   },
   {
     group: 'Durability and Fatigue Resistance',
+    citation: 'Allen H, Coggan AR, McGregor S (2019). Training and Racing with a Power Meter (3rd ed.). VeloPress.',
+    isbn: '978-1-937715-93-9',
+  },
+  {
+    group: 'Durability and Fatigue Resistance',
     citation:
       'Barsumyan A, Soost C, Shyla R, Graw JA, Bliemel C, Burchard R (2025). Durability as an independent parameter of endurance performance in cycling. BMC Sports Science, Medicine & Rehabilitation, 17(1), 192.',
     doi: '10.1186/s13102-025-01238-8',
@@ -345,6 +350,12 @@ export const SOURCES: readonly Source[] = [
     citation:
       'Coyle EF, González-Alonso J (2001). Cardiovascular drift during prolonged exercise: new perspectives. Exercise and Sport Sciences Reviews, 29(2), 88–92.',
     doi: '10.1097/00003677-200104000-00009',
+  },
+  {
+    group: 'Durability and Fatigue Resistance',
+    citation:
+      'Gillinov S, Etiwy M, Wang R, Blackburn G, Phelan D, Gillinov AM, Houghtaling P, Javadikasgari H, Desai MY (2017). Variable accuracy of wearable heart rate monitors during aerobic exercise. Medicine & Science in Sports & Exercise, 49(8), 1697–1703.',
+    doi: '10.1249/MSS.0000000000001284',
   },
   {
     group: 'Durability and Fatigue Resistance',

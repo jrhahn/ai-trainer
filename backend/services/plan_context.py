@@ -27,6 +27,7 @@ from pathlib import Path
 
 import crud
 import schemas
+from domain import efficiency_factor
 from services import (
     goal_progress,
     plan_priors,
@@ -41,6 +42,7 @@ from services.plan_coherence import find_repeated_sessions
 from services.plan_commitments import commitment_to_dict
 from services.prompts import (
     athlete_words_section,
+    efficiency_factor_section,
     plan_change_history_section,
     plan_coherence_section,
     plan_commitments_section,
@@ -148,6 +150,9 @@ async def plan_writer_context(
     goals = await goal_section_for_user(db, user_id, today)
     inputs = await prior_inputs(db, user_id, today, activity_rows)
     priors = _priors_section(plan, today, inputs) if inputs else ""
+    efficiency = await efficiency_section_for_user(
+        db, user_id, today, activity_rows, priors
+    )
     sections = _coherence_sections(
         plan,
         today,
@@ -157,6 +162,7 @@ async def plan_writer_context(
         season=season,
         goals=goals,
         priors=priors,
+        efficiency=efficiency,
     )
     return PlanWriterContext(
         change_history=plan_change_history_section(history_rows, today),
@@ -266,6 +272,34 @@ async def priors_section_for_user(
     """
     inputs = await prior_inputs(db, user_id, today, activity_rows)
     return _priors_section(plan, today, inputs) if inputs else ""
+
+
+async def efficiency_section_for_user(
+    db, user_id: str, today, activity_rows: list, priors: str = ""
+) -> str:
+    """The Efficiency Factor trend as a prompt block, when it moved (ai-trainer-ops#389).
+
+    Read from the activity rows the other audits already share. An illness is
+    looked up only for a falling trend, the one case it changes what is said;
+    the health rule is not repeated when the athlete-state section in ``priors``
+    already carries it.
+    """
+    trend = efficiency_factor.efficiency_trend(activity_rows, today)
+    if trend.direction not in (efficiency_factor.RISING, efficiency_factor.FALLING):
+        return ""
+    illness_until = None
+    if trend.direction == efficiency_factor.FALLING:
+        illness_until = await crud.last_illness_end(
+            db,
+            user_id,
+            today,
+            today - timedelta(days=efficiency_factor.EF_WINDOW_DAYS - 1),
+        )
+    return efficiency_factor_section(
+        trend,
+        illness_until=illness_until,
+        health_rule_present=plan_priors.HEALTH_REPLY_RULE in priors,
+    )
 
 
 async def prior_check_for_user(
@@ -440,6 +474,7 @@ def _coherence_block(
     goals: str = "",
     priors: str = "",
     season: str = "",
+    efficiency: str = "",
 ) -> str:
     """The deterministic audits of the week, as one prompt block.
 
@@ -475,12 +510,22 @@ def _coherence_block(
         season=season,
         goals=goals,
         priors=priors,
+        efficiency=efficiency,
     )
     return "\n\n".join(text for _key, text in sections)
 
 
 def _coherence_sections(
-    plan, today, exposure, distribution, *, phase="", season="", goals="", priors=""
+    plan,
+    today,
+    exposure,
+    distribution,
+    *,
+    phase="",
+    season="",
+    goals="",
+    priors="",
+    efficiency="",
 ) -> list[tuple[str, str]]:
     """The non-empty sections of :func:`_coherence_block`, in order, with keys."""
     sections = [
@@ -493,6 +538,7 @@ def _coherence_sections(
         ),
         ("running", _durability_section(plan, today, exposure)),
         ("monotony", training_monotony_section(distribution)),
+        ("efficiency", efficiency),
         ("priors", priors),
         ("goals", goals),
     ]
@@ -509,6 +555,7 @@ SECTION_SOURCES = {
     "interference": ("Strength before key sessions", find_interference),
     "running": ("Running ceiling", run_durability.run_volume_ceiling),
     "monotony": ("Load distribution", training_monotony.load_distribution),
+    "efficiency": ("Efficiency Factor", efficiency_factor.efficiency_trend),
     "priors": ("Planning priors", plan_priors.find_prior_departures),
     "goals": ("Goals", goal_progress.goal_progress),
 }

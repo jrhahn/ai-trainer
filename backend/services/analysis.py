@@ -14,7 +14,7 @@ import math
 from dataclasses import dataclass, field
 
 import schemas
-from domain import run_model
+from domain import efficiency_factor, run_model
 from domain.activity_identity import (
     SPORT_CYCLING,
     SPORT_RUNNING,
@@ -2104,6 +2104,9 @@ def compute_ride_performance_signals(
     - ``first_half_power`` / ``second_half_power`` and the HR equivalents: split at
       the time midpoint, so the engine can score fatigue resistance and aerobic
       decoupling (little degradation -> durable).
+    - ``hr_coverage`` / ``hr_spike_share`` / ``hr_valid_avg``: how clean the HR
+      stream is, and its average over plausible samples, for the Efficiency
+      Factor trend (:mod:`domain.efficiency_factor`, ai-trainer-ops#389).
     """
     watts: list[float] = streams.get("watts", {}).get("data", []) or []
     time_data: list[float] = streams.get("time", {}).get("data", []) or []
@@ -2135,6 +2138,12 @@ def compute_ride_performance_signals(
         drift = compute_hr_drift(usable_hr)
         if drift is not None:
             signals["hr_drift_slope"] = round(drift, 5)
+        # How clean the heart-rate stream is, so the Efficiency Factor trend can
+        # keep to rides whose heart rate it can trust (ai-trainer-ops#389). The
+        # stream is not kept, so this is the only time it can be measured.
+        quality = efficiency_factor.hr_stream_quality(usable_hr, time_data)
+        if quality is not None:
+            signals.update(quality)
 
     # Split at the time midpoint (robust to uneven sampling) for fatigue resistance.
     mid_time = time_data[0] + total_secs / 2.0

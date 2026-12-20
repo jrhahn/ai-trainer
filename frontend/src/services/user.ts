@@ -14,7 +14,12 @@ import type {
   WorkoutFeedback,
 } from '../types/domain'
 import { apiFetch, LONG_REQUEST_TIMEOUT_MS } from './api'
-import type { ChatMessageSchema, PlanResponse, UserResponse } from '../types/api.gen'
+import type {
+  ChatMessageSchema,
+  EfficiencyFactorResponse,
+  PlanResponse,
+  UserResponse,
+} from '../types/api.gen'
 
 // What `/users/me` answers, from the backend's schema (ai-trainer-ops#276):
 // hand-written, it had drifted to non-null for fields the backend sends as null.
@@ -1450,4 +1455,9 @@ export async function updateCoachReviewConsent(
     method: 'PUT',
     body: { consented },
   })
+}
+
+/** Power per heartbeat on comparable rides, and its trend (ai-trainer-ops#389). */
+export async function fetchEfficiencyFactor(token: string): Promise<EfficiencyFactorResponse> {
+  return apiFetch<EfficiencyFactorResponse>('/users/me/efficiency-factor', { token })
 }

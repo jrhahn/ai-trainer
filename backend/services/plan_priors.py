@@ -1050,18 +1050,24 @@ def athlete_states_section(states, today: date) -> str:
     )
 
 
+# How the coach speaks about health (ai-trainer-ops#387). Shared with the
+# Efficiency Factor section, which draws the same line when it links a falling
+# EF to an illness the athlete-state section no longer carries (#389).
+HEALTH_REPLY_RULE = (
+    "Health in your reply: you are not a doctor. Present these rules as "
+    "caution for the training, never as a diagnosis or a treatment, and send "
+    "health questions to a doctor. The app puts one short not-a-doctor line "
+    "under your reply; do not repeat it in every message."
+)
+
+
 def _health_lines(states, today: date) -> list[str]:
     """How the coach speaks about a health state (ai-trainer-ops#387): only
     when one is there, so the static prompt carries none of it."""
     kinds = {state.kind for state in states or ()}
     if not kinds & _HEALTH_KINDS:
         return []
-    lines = [
-        "Health in your reply: you are not a doctor. Present these rules as "
-        "caution for the training, never as a diagnosis or a treatment, and send "
-        "health questions to a doctor. The app puts one short not-a-doctor line "
-        "under your reply; do not repeat it in every message."
-    ]
+    lines = [HEALTH_REPLY_RULE]
     if any(_back_from_fever(state, today) for state in states or ()):
         lines.append(
             "Back from a fever: name the warning signs once, in plain words: chest "

@@ -33,6 +33,7 @@ import { useLogPlannedSession } from '../hooks/useLogPlannedSession'
 import { useStravaSync } from '../hooks/useStravaSync'
 import { useTrainingSummary } from '../hooks/useTrainingSummary'
 import PredictionScoreboard from '../components/PredictionScoreboard'
+import EfficiencyFactorCard from '../components/EfficiencyFactorCard'
 import { useScoredPredictions } from '../hooks/useScoredPredictions'
 import { formatLocalDate, parseLocalDate } from '../utils/workout'
 import { accountKey, readLocal, writeLocal } from '../lib/storage'
@@ -319,6 +320,8 @@ export default function DashboardPage() {
               <ProgressionChart />
             </Suspense>
           )}
+          {/* Power per heartbeat on comparable rides, across weeks (ai-trainer-ops#389). */}
+          {isExpertMode && <EfficiencyFactorCard />}
           {/* Coach's model of the athlete + its confidences — expert mode only */}
           {isExpertMode && <AthletePerformanceModelCard />}
           {/* Recent plan changes / override analytics — expert mode only (#357) */}

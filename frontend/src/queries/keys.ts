@@ -16,6 +16,7 @@ export const MEMORY_PRIVACY_QUERY_KEY = 'memory-privacy-settings'
 export const ATHLETE_MODEL_QUERY_KEY = 'athlete-model'
 export const PERFORMANCE_MODEL_QUERY_KEY = 'athlete-performance-model'
 export const PERFORMANCE_HYPOTHESES_QUERY_KEY = 'athlete-performance-hypotheses'
+export const EFFICIENCY_FACTOR_QUERY_KEY = 'efficiency-factor'
 export const MOTIVATION_MODEL_QUERY_KEY = 'motivation-model'
 export const WEIGHT_HISTORY_QUERY_KEY = 'motivation-weight-history'
 

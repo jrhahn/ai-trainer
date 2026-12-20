@@ -83,6 +83,7 @@ function Sources({ t }: { t: Translate }) {
  * - training load: backend/domain/training_load.py
  * - fitness, fatigue, form: backend/domain/fitness_ledger.py
  * - performance estimate: backend/services/athlete_model_inference.py
+ * - Efficiency Factor: backend/domain/efficiency_factor.py
  * - periodisation: backend/services/training_phase.py, season_plan.py
  * - model and guards: backend/config.py, backend/services/plan_pipeline.py
  * - hypotheses and predictions: services/hypothesis_engine.py, prediction_evaluation.py
@@ -192,6 +193,24 @@ export default function MethodPage({ language }: { language: Language }) {
             <p>
               {t(
                 'Every value carries a confidence and the evidence behind it. Where data are missing, it says unknown instead of guessing. Fixed rules compute all of this, with no language model, so the same data always give the same result.',
+              )}
+            </p>
+          </Card>
+
+          <Card title={t('Efficiency Factor')}>
+            <p>
+              {t(
+                'The Efficiency Factor (EF) is your normalized power divided by your average heart rate: the power you produce per heartbeat, after Allen and Coggan. The app computes it only on comparable rides: steady endurance rides of at least 45 minutes, with even power (normalized power at most 5 % above average power), an intensity of 55 to 80 % of your FTP and a clean heart-rate recording.',
+              )}
+            </p>
+            <p>
+              {t(
+                'It compares the median of the last 28 days with the 28 days before, once each holds at least three such rides. A rising EF is a sign of aerobic progress; a clearly falling one makes the coach more careful, especially after an illness. It never stops a session on its own.',
+              )}
+            </p>
+            <p>
+              {t(
+                'Heat, fuelling, fatigue, caffeine and heart rate measured optically at the wrist distort EF, so the coach takes EF as a hint, not as a measurement. Rides analysed before this feature have no heart-rate check stored and do not count.',
               )}
             </p>
           </Card>
