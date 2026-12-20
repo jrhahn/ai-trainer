@@ -133,7 +133,7 @@ from .prompts import (
     process_pending_feedbacks_system,
     process_pending_feedbacks_user,
 )
-from domain import uncertainty_lifecycle
+from domain import athlete_states, uncertainty_lifecycle
 
 MAX_CONVERSATION_HISTORY = 10
 MAX_PLAN_DAYS_PAST = 7
@@ -267,6 +267,31 @@ def _affected_until_of(parsed: dict) -> datetime.date | None:
         return None
 
 
+def _iso_date_of(value: object) -> datetime.date | None:
+    try:
+        return datetime.date.fromisoformat(str(value or "")[:10])
+    except ValueError:
+        return None
+
+
+# The kinds ``reportedState`` may name (ai-trainer-ops#391).
+_REPORTED_KINDS = ("none", *sorted(athlete_states.ILL_KINDS))
+
+
+def _reported_state_of(parsed: dict) -> dict | None:
+    """The illness the reply says the athlete reported (ai-trainer-ops#391):
+    ``{"kind", "since", "until"}`` with dates or ``None``, kind ``"none"`` for
+    none; ``None`` when the reply left the field out or gave no kind it knows."""
+    state = parsed.get("reportedState")
+    if not isinstance(state, dict) or state.get("kind") not in _REPORTED_KINDS:
+        return None
+    return {
+        "kind": state["kind"],
+        "since": _iso_date_of(state.get("since")),
+        "until": _iso_date_of(state.get("until")),
+    }
+
+
 def _coach_result(parsed: dict, response: str) -> dict:
     """Shape one coach reply for the router; *parsed* is empty for prose."""
     updates, summaries = _split_day_summaries(_plan_updates_of(parsed))
@@ -277,6 +302,7 @@ def _coach_result(parsed: dict, response: str) -> dict:
         "day_summaries": summaries,
         "claims": _claims_of(parsed),
         "affected_until": _affected_until_of(parsed),
+        "reported_state": _reported_state_of(parsed),
         "sources": parsed.get("sources") or [],
         "ride_note_update": parsed.get("ride_note_update"),
         "ride_label_update": parsed.get("ride_label_update"),
@@ -2386,10 +2412,13 @@ def _reply_findings(
     )
 
 
-def _count_prose_checks(result: dict, findings: _Findings) -> None:
+def _count_prose_checks(
+    result: dict, findings: _Findings, question: str, today: datetime.date
+) -> None:
     """Count a first draft's prose checks beside the fields that may replace
     them (ai-trainer-ops#266). Only the first draft: a rewrite is asked for by
     the prose checks, so the second would be counted against its own cause."""
+    _count_state_check(result, question, today)
     claims = result.get("claims") or {}
     plan_changed = claims.get("plan_changed")
     if plan_changed is None:
@@ -2429,6 +2458,23 @@ def _count_prose_checks(result: dict, findings: _Findings) -> None:
             prose=findings.span_claim is not None,
             fields=findings.span_fields,
         )
+
+
+def _count_state_check(result: dict, question: str, today: datetime.date) -> None:
+    """Count an illness as the regex over the athlete's message reads it beside
+    the reply's ``reportedState`` (ai-trainer-ops#391), so the counts show which
+    source covers what: ``prose`` is the regex's verdict on the message,
+    ``fields`` the model's (``absent`` when it left the field out)."""
+    regex = any(
+        athlete_states.is_ill(state.kind)
+        for state in athlete_states.extract_states(question, today)
+    )
+    reported = result.get("reported_state")
+    if reported is None:
+        fields = "absent"
+    else:
+        fields = "found" if athlete_states.is_ill(reported["kind"]) else "clean"
+    metrics.record_prose_check(check="state", prose=regex, fields=fields)
 
 
 def _standing_request(departures: list[PriorDeparture]) -> str:
@@ -2907,7 +2953,7 @@ async def ask_trainer(
     # provider ignores the schema (services.llm), so its replies would count as
     # fields missing (ai-trainer-ops#266).
     if provider == "gemini":
-        _count_prose_checks(result, findings)
+        _count_prose_checks(result, findings, question, today_date)
     result["notes"] = []
     if not findings:
         return result
@@ -2920,6 +2966,7 @@ async def ask_trainer(
     # affectedUntil the span check read (ai-trainer-ops#375).
     rewrite_reasons = findings.reasons()
     draft_affected_until = result.get("affected_until")
+    draft_reported_state = result.get("reported_state")
     retry_messages = [
         *messages,
         {"role": "assistant", "content": raw},
@@ -2953,6 +3000,10 @@ async def ask_trainer(
     rewritten["rewritten"] = True
     rewritten["rewrite_reasons"] = rewrite_reasons
     rewritten["draft_affected_until"] = draft_affected_until
+    # A rewrite asked about other things may leave the illness out: the
+    # draft's still says what the athlete reported (ai-trainer-ops#391).
+    if rewritten.get("reported_state") is None:
+        rewritten["reported_state"] = draft_reported_state
     # A departure the coach kept on purpose still gets the note: the owner's
     # choice was a visible note rather than a block, and the reply carries the
     # coach's reason beside it.

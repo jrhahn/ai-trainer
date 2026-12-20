@@ -602,8 +602,8 @@ SUNDAY = MONDAY - timedelta(days=1)
         "I've got the flu jab on Friday",
         "Ich habe morgen einen Corona-Test",
         "Ich habe heute die Grippeimpfung bekommen",
-        # A negated symptom, and one that was.
-        "Ich habe kein Fieber, nur ein bisschen Halskratzen.",
+        # A symptom that was. "Kein Fieber, nur Halskratzen" is the mildest
+        # illness since ai-trainer-ops#391 (test_illness_phrasings_391).
         "Ich habe gestern Fieber gehabt, heute geht es.",
         # Words that only contain "sick" or "ill".
         "I'm sick and tired of the rain.",

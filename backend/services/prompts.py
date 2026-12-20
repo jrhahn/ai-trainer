@@ -3624,6 +3624,11 @@ def ask_trainer_system_sections(
         '(YYYY-MM-DD) it still affects their training; "" otherwise. Every '
         "session up to that date must fit it: change it in planUpdates, or say "
         "in the reply why it stays.\n"
+        # Beside the regex over the message, which missed everyday words for a
+        # cold (ai-trainer-ops#391).
+        '- "reportedState": an illness the athlete reports in this message as their own now, '
+        '{"kind": "fever" (fever or symptoms below the neck), "ill" (a cold or '
+        'its first signs) or "none", "since"/"until": YYYY-MM-DD if said}\n'
         f"{plan_updates_rule}"
     )
 

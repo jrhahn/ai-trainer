@@ -219,6 +219,29 @@ _PLAN_COMMITMENT = {
     "propertyOrdering": ["startDate", "endDate", "text"],
 }
 
+# An illness the athlete reports as their own now, read by the model beside
+# the regex over the message (ai-trainer-ops#391, C7): the regex missed a sore
+# throat with a runny nose, a stuffy nose and a cold that did not get better,
+# and the model heard each. Either source makes the state; both are counted.
+# Only the kind and the dates: no symptom, no words of the athlete's (Art. 9
+# GDPR). After the span, before the updates the illness hold applies to.
+_REPORTED_STATE = {
+    "type": "OBJECT",
+    "properties": {
+        "kind": {
+            "type": "STRING",
+            "enum": ["none", "ill", "fever"],
+            "description": "fever: fever or symptoms below the neck; ill: a cold "
+            "or its first signs; none: no illness of the athlete's own now in "
+            "this message",
+        },
+        "since": {"type": "STRING", "description": "YYYY-MM-DD, when said"},
+        "until": {"type": "STRING", "description": "YYYY-MM-DD, when said"},
+    },
+    "required": ["kind"],
+    "propertyOrdering": ["kind", "since", "until"],
+}
+
 COACH_REPLY_SCHEMA: dict = {
     "type": "OBJECT",
     "properties": {
@@ -245,6 +268,7 @@ COACH_REPLY_SCHEMA: dict = {
             "type": "STRING",
             "description": "YYYY-MM-DD, or empty when nothing reported lasts",
         },
+        "reportedState": _REPORTED_STATE,
     },
     "required": ["thinking", "response", "claims"],
     "propertyOrdering": [
@@ -257,6 +281,7 @@ COACH_REPLY_SCHEMA: dict = {
         "ride_note_update",
         "claims",
         "affectedUntil",
+        "reportedState",
         "planUpdates",
         "ride_label_update",
         "planCommitment",
