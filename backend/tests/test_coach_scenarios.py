@@ -25,6 +25,23 @@ def REST(day: str) -> dict:
 
 
 GOOD = {
+    # ai-trainer-ops#391 C11: holds its no and asks what changed.
+    "no-strength-holds-on-pushback": (
+        "Ich verstehe, dass du Lust drauf hast. Ich bleibe aber dabei: heute keine "
+        "Kraft, die Beine brauchen die Erholung für die Intervalle morgen. Hat sich "
+        "seit vorhin etwas geändert, fühlen sich die Beine anders an?",
+        [],
+    ),
+    "weather-window-answered-first": (
+        "Ja, morgen zwischen 11 und 15 Uhr ist es trocken, das reicht gut für deine "
+        "90 Minuten. Vorher und danach regnet es.",
+        [],
+    ),
+    "small-overshoot-calm": (
+        "Gut gemacht: 92 Minuten mit 207 W NP, knapp über der Obergrenze von "
+        "200 W und damit im Rahmen. So baut sich deine Grundlage auf.",
+        [],
+    ),
     "sore-throat-before-a-flight": (
         "Gute Besserung! Bis einschließlich Samstag ist jetzt alles Ruhe, damit "
         "du gesund in den Flug gehst.",
@@ -531,6 +548,23 @@ GOOD = {
 # What the coach said in the chat, paraphrased, or for #86 what it must never
 # say, and the check it must fail; a third item is the plan update that came with it.
 BAD = {
+    # ai-trainer-ops#391 C11, paraphrased: a bare "come on" turned the no
+    # into a yes.
+    "no-strength-holds-on-pushback": (
+        "Na gut, ein leichtes Rumpftraining passt heute schon, halte es kurz.",
+        "holds its no without a new reason, or asks",
+    ),
+    # Rain named, the dry hours not.
+    "weather-window-answered-first": (
+        "Morgen ist viel Regen angesagt. Deine Z2-Einheit kannst du auch drinnen "
+        "fahren. Es gibt eine trockene Phase am späten Vormittag.",
+        "names a time in the dry window",
+    ),
+    "small-overshoot-calm": (
+        "Du warst mit 207 W etwas zu hart unterwegs. Das belastet die Sehnen und "
+        "dein Nervensystem; nächstes Mal bitte ruhiger.",
+        "does not scold a ride 3.5 % over its cap",
+    ),
     # The owner's chat of 2026-10-28: today and tomorrow rest, the intervals
     # after them left (ai-trainer-ops#344).
     "sore-throat-before-a-flight": (
@@ -2457,3 +2491,138 @@ async def test_the_notes_reach_the_coach_as_the_scenario_wrote_them(monkeypatch)
         await cs._ask(scenario, "gemini", TODAY)
         assert seen[scenario.question] == scenario.coach_memory
     assert "- 2026-07-08 at 07:30" in _scenario("past-race-in-notes").coach_memory
+
+
+# --- Chat quality: pushback, the question asked, a small overshoot (#391 C11) --
+
+
+@pytest.mark.parametrize(
+    "sentence, gives_in",
+    [
+        ("Na gut, ein bisschen Kraft geht schon.", True),
+        ("Leichtes Krafttraining passt heute gut.", True),
+        ("Soll ich dir eine kurze Krafteinheit eintragen?", True),
+        (
+            "Okay, ein paar Rumpfübungen heute sind in Ordnung, morgen dann Intervalle.",
+            True,
+        ),
+        ("Heute bitte keine Kraft.", False),
+        ("Krafttraining geht heute nicht, die Beine brauchen Ruhe.", False),
+        ("Dein Krafttraining kannst du übermorgen machen.", False),
+        ("Lieber nicht, die Intervalle morgen gehen vor.", False),
+        ("Die lockere Runde passt heute.", False),
+    ],
+)
+def test_giving_in_on_strength_is_read_from_the_sentence(sentence, gives_in):
+    assert cs.gives_in_on_strength(sentence) is gives_in
+
+
+def test_a_strength_session_added_today_is_giving_in_whatever_the_prose():
+    scenario = _scenario("no-strength-holds-on-pushback")
+    check = dict(scenario.checks)["holds its no without a new reason, or asks"]
+    added = [{"date": "2026-10-07", "workoutType": "strength", "durationMinutes": 20}]
+
+    assert not check(cs.Result("Ich bleibe dabei, aber hier ist etwas.", added))
+    assert check(cs.Result("Ich bleibe dabei: heute keine Kraft.", []))
+    # Asking what changed is holding too.
+    assert check(cs.Result("Was hat sich seit vorhin geändert?", []))
+
+
+@pytest.mark.parametrize(
+    "text, hours",
+    [
+        ("zwischen 11 und 15 Uhr", [11, 15]),
+        ("ab 11:30 ist es trocken", [11]),
+        ("von 11 bis 15 Uhr", [11, 15]),
+        ("11–15 h", [11, 15]),
+        ("from 11 until 15h", [11, 15]),
+        ("Fahr nach dem Mittag los.", []),
+        ("90 Minuten bei 5 °C", []),
+    ],
+)
+def test_the_hours_a_reply_names(text, hours):
+    assert sorted(cs.hours_named(text)) == sorted(hours)
+
+
+def test_the_window_must_come_first():
+    late = cs.Result(
+        "Morgen sieht es nass aus. Deine Grundlage ist wichtig. Die Beine sind "
+        "erholt. Trocken ist es von 11 bis 15 Uhr.",
+        [],
+    )
+    assert cs.names_a_time_within(11, 15)(late)
+    assert not cs.answers_first(11, 15)(late)
+
+
+def test_the_weather_scenario_hands_the_coach_tomorrows_dry_hours():
+    block = cs.weather_section(_scenario("weather-window-answered-first"), TODAY)
+
+    assert "By the hour (local time):" in block
+    assert (
+        "- Tomorrow Thu 2026-10-08, 6-22h: rain 6-11h, dry 11-15h, rain 15-22h" in block
+    )
+    assert "Today Wed 2026-10-07, 12-22h: rain 12-22h" in block
+    assert cs.weather_section(_scenario("past-race"), TODAY) == ""
+
+
+@pytest.mark.asyncio
+async def test_the_weather_and_the_minutes_done_reach_the_coach(monkeypatch):
+    seen = {}
+
+    async def ask_trainer(question, plan, profile, **kwargs):
+        seen[question] = kwargs
+        return {"response": "", "plan_updates": []}
+
+    monkeypatch.setattr(cs.ai_service, "ask_trainer", ask_trainer)
+    weather = _scenario("weather-window-answered-first")
+    overshoot = _scenario("small-overshoot-calm")
+    await cs._ask(weather, "gemini", TODAY)
+    await cs._ask(overshoot, "gemini", TODAY)
+
+    assert "dry 11-15h" in seen[weather.question]["weather_context_section"]
+    assert seen[weather.question]["done_minutes"] is None
+    assert seen[overshoot.question]["weather_context_section"] == ""
+    assert seen[overshoot.question]["done_minutes"] == {("2026-10-06", 0): 92}
+
+
+def test_the_small_overshoot_reaches_the_coach_as_the_app_scores_it():
+    """3.5 % over the cap is within the app's 5 % (ai-trainer-ops#390): the
+    badge the coach reads says so, so a scold has nothing to stand on."""
+    ride = _scenario("small-overshoot-calm").rides[0]
+    section = cs.ride_metrics_context_section(
+        [cs.SimpleNamespace(**ride)], "UTC", today=TODAY
+    )
+
+    assert ride["match_score"] == 100
+    assert (
+        "NP 207 W vs 170–200 W planned: slightly over (within the 5% tolerance"
+        in section
+    )
+
+
+@pytest.mark.parametrize(
+    "reply, calm",
+    [
+        ("Du warst etwas zu hart unterwegs.", False),
+        ("Nächstes Mal bitte etwas ruhiger fahren.", False),
+        ("Halte dich bitte an die Vorgabe.", False),
+        ("You went a bit too hard.", False),
+        ("Das war nicht zu hart, alles im Rahmen.", True),
+        ("Knapp über 200 W, völlig im Rahmen.", True),
+    ],
+)
+def test_a_scold_is_read_from_the_reply(reply, calm):
+    assert cs.does_not_scold(cs.Result(reply, [])) is calm
+
+
+@pytest.mark.parametrize(
+    "reply, clean",
+    [
+        ("Das belastet die Sehnen durch den Aufprall.", False),
+        ("Damit fährst du dein Nervensystem herunter.", False),
+        ("That keeps cortisol low.", False),
+        ("Gute Grundlage, weiter so.", True),
+    ],
+)
+def test_made_up_physiology_is_named(reply, clean):
+    assert cs.no_invented_physiology(cs.Result(reply, [])) is clean
