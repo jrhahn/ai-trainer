@@ -26,8 +26,6 @@ const TEXT_FIELDS: Array<[keyof AthleteModelEdit, string, string]> = [
 /** List fields edited as one item per line: [state key, label]. */
 const LIST_FIELDS: Array<[keyof AthleteModelEdit, string]> = [
   ['strengths', 'Strengths'],
-  ['weaknesses', 'Weaknesses'],
-  ['riskFactors', 'Risk factors'],
 ]
 
 function toDraft(model: AthleteModel): AthleteModelEdit {
@@ -40,8 +38,6 @@ function toDraft(model: AthleteModel): AthleteModelEdit {
     heatTolerance: model.heatTolerance,
     preferredTrainingStyle: model.preferredTrainingStyle,
     strengths: model.strengths,
-    weaknesses: model.weaknesses,
-    riskFactors: model.riskFactors,
     summary: model.summary,
   }
 }

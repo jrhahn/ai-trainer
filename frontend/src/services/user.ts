@@ -565,8 +565,6 @@ export interface AthleteModel {
   heatTolerance: string
   preferredTrainingStyle: string
   strengths: string[]
-  weaknesses: string[]
-  riskFactors: string[]
   summary: string
   confidence: number
   updatedAt: string | null

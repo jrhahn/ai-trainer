@@ -196,8 +196,6 @@ async def upsert_athlete_model(
     heat_tolerance: str = "",
     preferred_training_style: str = "",
     strengths: list[str] | None = None,
-    weaknesses: list[str] | None = None,
-    risk_factors: list[str] | None = None,
     summary: str = "",
     confidence: float | None = None,
 ) -> models.AthleteModel:
@@ -215,8 +213,6 @@ async def upsert_athlete_model(
         "heat_tolerance": heat_tolerance,
         "preferred_training_style": preferred_training_style,
         "strengths": list(strengths or []),
-        "weaknesses": list(weaknesses or []),
-        "risk_factors": list(risk_factors or []),
         "summary": summary,
         "updated_at": datetime.now(timezone.utc),
     }

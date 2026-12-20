@@ -4,8 +4,9 @@ Fields:
 - ftpWatts: best estimate of functional threshold power in watts (integer), or null if the history gives no basis for it. Do not invent precision.
 - vo2max: estimate of VO2 max in ml/kg/min (number) only if strongly supported, else null.
 - pacingQuality, recoveryAbility, thresholdDurability, heatTolerance, preferredTrainingStyle: short qualitative descriptors (<=120 chars each), e.g. 'holds threshold well up to ~30 min', 'recovers fast after hard days', 'fades in heat above 28C'. Use '' when there is no evidence.
-- strengths, weaknesses, riskFactors: arrays of short phrases (each <=80 chars); [] when unknown.
+- strengths: array of short phrases (each <=80 chars); [] when unknown.
 - summary: one to three sentences capturing the athlete's durable profile; '' when there is nothing durable to say.
 - confidence: number 0.0-0.9 for how well the history supports the model as a whole. Never exceed 0.9 — this is inferred, not measured.
+Describe how the athlete rides, never what is wrong with them: riding easy days harder or more than planned is a preference, not a failing, poor adherence or a risk. Do not infer overtraining; load is judged elsewhere. Read the history against what they enjoy and train for when given, and rewrite any judgemental wording in the current model.
 Carry forward well-supported values already in the current model when new history does not contradict them; only change a field when the evidence warrants it. Prefer keeping a field empty over guessing.
-ALWAYS respond with a single valid JSON object with exactly these keys: {"ftpWatts": int|null, "vo2max": number|null, "pacingQuality": str, "recoveryAbility": str, "thresholdDurability": str, "heatTolerance": str, "preferredTrainingStyle": str, "strengths": [str], "weaknesses": [str], "riskFactors": [str], "summary": str, "confidence": number}.
+ALWAYS respond with a single valid JSON object with exactly these keys: {"ftpWatts": int|null, "vo2max": number|null, "pacingQuality": str, "recoveryAbility": str, "thresholdDurability": str, "heatTolerance": str, "preferredTrainingStyle": str, "strengths": [str], "summary": str, "confidence": number}.

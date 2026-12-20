@@ -95,6 +95,19 @@ async def generate_user_insights(
     return observed
 
 
+async def derivation_motivation(db: AsyncSession, user: models.User) -> dict | None:
+    """The motivation model the athlete-model derivation reads (#391).
+
+    Gated on the memory switch, as the coach's own copy is: an athlete who
+    turned memory off does not want their objective recalled anywhere. None
+    when nothing has been learned yet.
+    """
+    if not user.memory_updates_enabled:
+        return None
+    row = await crud.get_athlete_motivation_model(db, user.id)
+    return crud.motivation_model_as_dict(row) if row is not None else None
+
+
 async def _refresh_athlete_model(
     db: AsyncSession,
     user: models.User,
@@ -102,6 +115,7 @@ async def _refresh_athlete_model(
     provider: str,
 ) -> None:
     """Derive and persist the long-term athlete model, swallowing failures."""
+    motivation = await derivation_motivation(db, user)
     existing_model_row = await crud.get_athlete_model(db, user.id)
     current_model = (
         AthleteModelSchema.model_validate(
@@ -117,6 +131,7 @@ async def _refresh_athlete_model(
                 metrics_section,
                 current_model=current_model,
                 provider=provider,
+                motivation=motivation,
             )
         except Exception:
             logger.warning(

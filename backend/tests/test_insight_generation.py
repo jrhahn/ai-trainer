@@ -74,7 +74,7 @@ def _stub_derive_athlete_model(monkeypatch):
     Tests that care about it override this with their own stub.
     """
 
-    async def _noop(metrics_section, *, current_model=None, provider="openai"):
+    async def _noop(metrics_section, *, current_model=None, provider="openai", **_):
         return None
 
     monkeypatch.setattr(insight_generation.ai_service, "derive_athlete_model", _noop)
@@ -265,7 +265,9 @@ async def test_derives_and_stores_long_term_athlete_model(monkeypatch):
 
     seen_current: list[object] = []
 
-    async def fake_derive(metrics_section, *, current_model=None, provider="openai"):
+    async def fake_derive(
+        metrics_section, *, current_model=None, provider="openai", **_
+    ):
         assert metrics_section
         seen_current.append(current_model)
         return {
@@ -277,8 +279,6 @@ async def test_derives_and_stores_long_term_athlete_model(monkeypatch):
             "heat_tolerance": "fades above 28C",
             "preferred_training_style": "structured intervals",
             "strengths": ["threshold", "consistency"],
-            "weaknesses": ["sprint"],
-            "risk_factors": ["ramps volume quickly"],
             "summary": "Durable threshold rider.",
             "confidence": 0.7,
         }
@@ -316,7 +316,7 @@ async def test_model_derivation_failure_keeps_insights(monkeypatch):
     async def fake_generate(metrics_section, *, existing_facts, provider):
         return [_SAMPLE_CANDIDATES[0]]
 
-    async def boom(metrics_section, *, current_model=None, provider="openai"):
+    async def boom(metrics_section, *, current_model=None, provider="openai", **_):
         raise RuntimeError("derive exploded")
 
     monkeypatch.setattr(

@@ -298,12 +298,10 @@ export type AthleteModelRequest = {
   pacingQuality?: string
   preferredTrainingStyle?: string
   recoveryAbility?: string
-  riskFactors?: string[]
   strengths?: string[]
   summary?: string
   thresholdDurability?: string
   vo2max?: number | null
-  weaknesses?: string[]
 }
 
 export type AthleteModelSchema = {
@@ -313,13 +311,11 @@ export type AthleteModelSchema = {
   pacingQuality?: string
   preferredTrainingStyle?: string
   recoveryAbility?: string
-  riskFactors?: string[]
   strengths?: string[]
   summary?: string
   thresholdDurability?: string
   updatedAt?: string | null
   vo2max?: number | null
-  weaknesses?: string[]
 }
 
 export type AthleteMotivationModelRequest = {

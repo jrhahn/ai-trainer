@@ -3457,7 +3457,7 @@ _ATHLETE_MODEL_TEXT_FIELDS = (
     "preferred_training_style",
     "summary",
 )
-_ATHLETE_MODEL_LIST_FIELDS = ("strengths", "weaknesses", "risk_factors")
+_ATHLETE_MODEL_LIST_FIELDS = ("strengths",)
 # camelCase JSON key -> snake_case model field.
 _ATHLETE_MODEL_KEY_MAP = {
     "ftpWatts": "ftp_watts",
@@ -3468,8 +3468,6 @@ _ATHLETE_MODEL_KEY_MAP = {
     "heatTolerance": "heat_tolerance",
     "preferredTrainingStyle": "preferred_training_style",
     "strengths": "strengths",
-    "weaknesses": "weaknesses",
-    "riskFactors": "risk_factors",
     "summary": "summary",
     "confidence": "confidence",
 }
@@ -3541,20 +3539,23 @@ async def derive_athlete_model(
     metrics_section: str,
     current_model: dict | None = None,
     provider: str = "openai",
+    motivation: dict | None = None,
 ) -> dict | None:
     """Derive/refresh the long-term structured athlete model (#384).
 
     ``metrics_section`` is a structured-text summary of recent activities (see
     :func:`services.prompts.ride_metrics_context_section`); ``current_model`` is
     the athlete's existing model (camelCase dict) so well-supported values are
-    carried forward. Returns snake_case kwargs for
+    carried forward; ``motivation`` is the athlete's motivation model (see
+    :func:`crud.motivation_model_as_dict`) so the profile is read against what
+    they enjoy and train for (ai-trainer-ops#391). Returns snake_case kwargs for
     :func:`crud.upsert_athlete_model`, or ``None`` when the history is too thin.
     """
     if not metrics_section.strip():
         return None
 
     system_prompt = derive_athlete_model_system()
-    user_msg = derive_athlete_model_user(metrics_section, current_model)
+    user_msg = derive_athlete_model_user(metrics_section, current_model, motivation)
     raw = await _chat(
         provider, system_prompt, user_msg, json_mode=True, task=TASK_CLASSIFY
     )
