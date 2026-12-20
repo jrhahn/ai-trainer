@@ -453,3 +453,22 @@ async def test_a_ride_reviewed_late_counts_only_the_questions_before_it(monkeypa
     """Two unanswered questions on rides after this one do not cap its review."""
     seen, _ = await _review(monkeypatch, earlier=[], later=2)
     assert seen["ask_about_classification"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_failed_second_note_keeps_the_first():
+    calls = []
+
+    async def fake_chat(provider, system_prompt, user_msg, **kwargs):
+        calls.append(user_msg)
+        if len(calls) == 2:
+            raise ai_service.AIRateLimitError("busy")
+        return json.dumps(_ENGLISH)
+
+    with patch.object(ai_service, "_chat", side_effect=fake_chat):
+        result = await ai_service.rate_completed_workout(
+            _RATED_DAY, {}, provider="gemini", reply_language="German"
+        )
+
+    assert len(calls) == 2
+    assert result["feedback"] == _ENGLISH["feedback"]
