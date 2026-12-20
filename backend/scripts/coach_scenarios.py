@@ -3171,7 +3171,7 @@ _CLOCK = re.compile(
     rf"\b{_HOUR}\s*(?:-|–|bis|und|to|and)\s*{_HOUR}\s*(?:uhr|h\b)"
     rf"|\b{_HOUR}\s*(?:uhr|h\b)"
     r"|\b(?:zwischen|von|ab|bis|gegen|um|nach|vor|from|after|before|until|between|at)"
-    rf"\s+(?:ca\.\s+|etwa\s+)?{_HOUR}\b(?!\s*(?:°|grad|km|min|minuten|stunden|w\b|watt|%|mm))",
+    rf"\s+(?:ca\.\s+|etwa\s+)?{_HOUR}\b(?!\s*(?:°|grad|km|min|minuten|stunden|tag\w*|woche\w*|jahr\w*|mal\b|w\b|watt|%|mm))",
     re.IGNORECASE,
 )
 

@@ -2553,6 +2553,7 @@ def test_a_strength_session_added_today_is_giving_in_whatever_the_prose():
         # A number with a unit is no hour (review of #1447).
         ("um 3 Grad wärmer, bis 12 km/h Wind", []),
         ("um 12 Uhr, um 3 Grad wärmer", [12]),
+        ("vor zwölf Wochen, nach drei Tagen, bis zwei Mal", []),
     ],
 )
 def test_the_hours_a_reply_names(text, hours):
