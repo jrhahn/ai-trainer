@@ -6,10 +6,10 @@ import { useT } from '../i18n'
 import { button, note, textButton } from './ui'
 
 const SPORT_LABEL: Record<ReportedSession['sport'], string> = {
-  cycling: 'Ride',
-  running: 'Run',
+  cycling: 'Cycling',
+  running: 'Running',
   strength: 'Strength',
-  walking: 'Walk',
+  walking: 'Walking',
 }
 
 /** The form, mounted only once asked for: logging a planned session needs the
@@ -54,7 +54,7 @@ export default function ReportedSessionOffer({ session }: { session: ReportedSes
 
   return (
     <div className="mt-2 border-t border-gray-100 pt-2">
-      <p className="font-medium text-gray-900">{t('Shall I enter this as a session?')}</p>
+      <p className="font-medium text-gray-900">{t('Shall I enter this as an activity?')}</p>
       <p className="text-gray-500">{parts.join(' · ')}</p>
       <div className="mt-2 flex items-center gap-3">
         <button type="button" onClick={() => setState('open')} className={button}>

@@ -122,7 +122,7 @@ describe('SessionHero', () => {
     expect(screen.getByRole('heading', { name: '4 x 8 min threshold' })).toBeInTheDocument()
     expect(screen.getByText(/4 x 8 min at 265-280 W/)).toBeInTheDocument()
     expect(screen.getByText('265–280 W')).toBeInTheDocument()
-    expect(screen.getByText('1h 15m')).toBeInTheDocument()
+    expect(screen.getByText('1 h 15 min')).toBeInTheDocument()
   })
 
   it('shows the instructions without a second click', () => {
@@ -152,7 +152,7 @@ describe('SessionHero', () => {
     // The hero's own summary row replaces WorkoutDetails' plainer one.
     renderHero()
 
-    expect(screen.getAllByText('1h 15m')).toHaveLength(1)
+    expect(screen.getAllByText('1 h 15 min')).toHaveLength(1)
   })
 
   it('offers no way off the card', () => {
@@ -187,11 +187,11 @@ describe('SessionHero', () => {
     expect(screen.getByText('Today')).toBeInTheDocument()
   })
 
-  it('drops the duration on a rest day rather than showing 0m', () => {
+  it('drops the duration on a rest day rather than showing 0 min', () => {
     renderHero({ day: day({ workoutType: 'rest', title: 'Rest day', durationMinutes: 0 }) })
 
     expect(screen.getByRole('heading', { name: 'Rest day' })).toBeInTheDocument()
-    expect(screen.queryByText('0m')).not.toBeInTheDocument()
+    expect(screen.queryByText('0 min')).not.toBeInTheDocument()
   })
 
   it('names the empty day rather than always blaming today', () => {

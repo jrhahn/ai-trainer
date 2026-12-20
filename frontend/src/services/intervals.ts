@@ -28,7 +28,7 @@ export async function saveIntervalsConnection(
     body: credentials,
   })
   const connection = normalizeIntervalsConnection(response)
-  if (!connection) throw new Error('Intervals.icu connection was not saved')
+  if (!connection) throw new Error('intervals.icu connection was not saved')
   return connection
 }
 

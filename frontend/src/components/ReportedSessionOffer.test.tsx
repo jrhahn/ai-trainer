@@ -57,19 +57,19 @@ beforeEach(() => {
 describe('ReportedSessionOffer (ai-trainer-ops#166)', () => {
   it('asks, and says what it would enter', () => {
     renderOffer()
-    expect(screen.getByText('Shall I enter this as a session?')).toBeInTheDocument()
-    expect(screen.getByText('Ride · 60 min · 30 km · 200 W NP')).toBeInTheDocument()
+    expect(screen.getByText('Shall I enter this as an activity?')).toBeInTheDocument()
+    expect(screen.getByText('Cycling · 60 min · 30 km · 200 W NP')).toBeInTheDocument()
   })
 
   it('opens the form prefilled, and says so once the athlete saved it', async () => {
     const user = renderOffer()
     await user.click(screen.getByRole('button', { name: 'Enter it' }))
 
-    expect(screen.getByRole('heading', { name: 'Log a session' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Log an activity' })).toBeInTheDocument()
     expect(screen.getByLabelText('Duration (minutes)')).toHaveValue(60)
     expect(screen.getByLabelText(/Distance/)).toHaveValue(30)
     expect(screen.getByLabelText(/Normalized power/)).toHaveValue(200)
-    expect(screen.getByRole('button', { name: /Ride/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /Cycling/ })).toHaveAttribute('aria-pressed', 'true')
 
     await user.click(screen.getByRole('button', { name: '4 of 5 — Very Hard' }))
     await user.click(screen.getByRole('button', { name: 'Save session' }))
@@ -115,12 +115,12 @@ describe('ReportedSessionOffer (ai-trainer-ops#166)', () => {
     await user.click(screen.getByRole('button', { name: 'Enter it' }))
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
-    expect(screen.getByText('Shall I enter this as a session?')).toBeInTheDocument()
+    expect(screen.getByText('Shall I enter this as an activity?')).toBeInTheDocument()
     expect(mockAdd).not.toHaveBeenCalled()
 
     await user.click(screen.getByRole('button', { name: 'No thanks' }))
     await waitFor(() =>
-      expect(screen.queryByText('Shall I enter this as a session?')).not.toBeInTheDocument()
+      expect(screen.queryByText('Shall I enter this as an activity?')).not.toBeInTheDocument()
     )
   })
 })

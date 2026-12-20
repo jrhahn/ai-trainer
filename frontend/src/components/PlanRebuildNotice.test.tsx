@@ -41,6 +41,20 @@ describe('PlanRebuildNotice (ai-trainer-ops#206)', () => {
     expect(screen.queryByRole('button', { name: /rebuild/i })).not.toBeInTheDocument()
   })
 
+  it('starts the reasons with a capital after the colon in German, a full sentence (ai-trainer-ops#391 U2)', () => {
+    signIn()
+    useAppStore.setState({
+      uiLanguage: 'de',
+      planRebuild: { at: new Date().toISOString(), reasons: ['training_days', 'race'] },
+    })
+    render(<PlanRebuildNotice />)
+
+    expect(
+      screen.getByText(/^Dein Plan ist neu gebaut: Deine Trainingstage haben sich geändert, dein Rennen hat sich geändert\./),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /rebuild/i })).not.toBeInTheDocument()
+  })
+
   it('says the plan is being adapted while a rebuild runs, in German too (#338 F2)', () => {
     signIn()
     useAppStore.setState({
@@ -125,7 +139,7 @@ describe('PlanRebuildNotice (ai-trainer-ops#206)', () => {
     useAppStore.setState({ planRebuild: { at: new Date().toISOString(), reasons: ['sports', 'level'] } })
     render(<PlanRebuildNotice />)
     expect(
-      screen.getByText(/^Dein Plan ist neu gebaut: deine Sportarten haben sich geändert, dein Niveau hat sich geändert\./),
+      screen.getByText(/^Dein Plan ist neu gebaut: Deine Sportarten haben sich geändert, dein Niveau hat sich geändert\./),
     ).toBeInTheDocument()
   })
 

@@ -74,7 +74,7 @@ describe('IntervalsConnect', () => {
     useAppStore.setState({ intervalsConnection: { athleteId: '0', athleteName: '' } })
     render(<IntervalsConnect />)
 
-    expect(screen.getByText('Connected to Intervals.icu')).toBeInTheDocument()
+    expect(screen.getByText('Connected to intervals.icu')).toBeInTheDocument()
     expect(screen.queryByText(/Athlete 0/)).not.toBeInTheDocument()
   })
 
@@ -89,7 +89,7 @@ describe('IntervalsConnect', () => {
     expect(screen.getByText('Alice')).toBeInTheDocument()
   })
 
-  it('saves Intervals.icu credentials and updates the app store', async () => {
+  it('saves intervals.icu credentials and updates the app store', async () => {
     render(<IntervalsConnect />)
 
     await userEvent.type(screen.getByLabelText(/API Key/i), 'secret-key')
@@ -120,7 +120,7 @@ describe('IntervalsConnect', () => {
     await userEvent.click(screen.getByRole('button', { name: /Connect Intervals\.icu/i }))
 
     expect(
-      await screen.findByText('Could not save the Intervals.icu connection. Please check the credentials and try again.')
+      await screen.findByText('Could not save the intervals.icu connection. Please check the credentials and try again.')
     ).toBeInTheDocument()
   })
 
@@ -137,7 +137,7 @@ describe('IntervalsConnect', () => {
     expect(
       await screen.findByText('intervals.icu did not accept this key. Copy the whole API key again and paste it here.')
     ).toBeInTheDocument()
-    expect(screen.queryByText('Connected to Intervals.icu')).not.toBeInTheDocument()
+    expect(screen.queryByText('Connected to intervals.icu')).not.toBeInTheDocument()
     expect(screen.getByLabelText(/API Key/i)).toHaveValue('typed-wrong')
     expect(useAppStore.getState().intervalsConnection).toBeNull()
     expect(onChange).not.toHaveBeenCalled()
@@ -296,7 +296,7 @@ describe('IntervalsConnect', () => {
     expect(screen.queryByRole('button', { name: 'Hold to show key' })).not.toBeInTheDocument()
   })
 
-  it('shows connected state and disconnects Intervals.icu', async () => {
+  it('shows connected state and disconnects intervals.icu', async () => {
     useAppStore.setState({
       intervalsConnection: {
         athleteId: 'i123',
@@ -307,7 +307,7 @@ describe('IntervalsConnect', () => {
 
     render(<IntervalsConnect />)
 
-    expect(screen.getByText('Connected to Intervals.icu')).toBeInTheDocument()
+    expect(screen.getByText('Connected to intervals.icu')).toBeInTheDocument()
     expect(screen.getByText('Alex Interval')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: /Disconnect/i }))

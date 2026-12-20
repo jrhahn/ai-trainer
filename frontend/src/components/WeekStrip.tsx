@@ -5,7 +5,7 @@ import { sessionsForDate } from '../utils/planSessions'
 import { formatLocalDate, parseLocalDate } from '../utils/workout'
 import { sessionTypeStyle } from '../utils/sessionType'
 import { sessionIcon } from '../utils/sessionIcon'
-import { formatPlanDuration, planDurationRange } from '../utils/planDuration'
+import { formatPlanDuration, formatPlanDurationShort, planDurationRange } from '../utils/planDuration'
 import { localeTag, useLanguage, useT } from '../i18n'
 import { usePlanText, usePlanTextPending } from '../hooks/usePlanTranslations'
 import { useProfile } from '../queries/profile'
@@ -110,8 +110,10 @@ export default function WeekStrip({
           // A two-a-day shows the day's total, window ends summed: two durations
           // do not fit. A session without one leaves no total to claim.
           const ranges = sessions.map((session) => planDurationRange(session))
+          // The week cards' short form, so a window fits a phone's column:
+          // "90 min", "45–60 min", "2,5 h" (ai-trainer-ops#391 U3).
           const duration = ranges.every((range) => range)
-            ? formatPlanDuration({
+            ? formatPlanDurationShort({
                 durationMinMinutes: ranges.reduce((sum, range) => sum + range![0], 0),
                 durationMaxMinutes: ranges.reduce((sum, range) => sum + range![1], 0),
               }, language)
@@ -156,15 +158,21 @@ export default function WeekStrip({
                   icons.map((Icon, i) => <Icon key={i} size={13} aria-hidden="true" />)
                 )}
               </span>
-              {/* The day's own title and its duration, at every width
-                  (ai-trainer-ops#90). A phone leaves about 44 px a column, so
-                  there the title is a size smaller, wraps at a hyphen and stops
-                  after two lines. No `truncate`: one line would cut every title
-                  after five letters. */}
+              {/* The day's own title and its duration (ai-trainer-ops#90).
+                  A phone leaves about 44 px a column: there the open week
+                  reads like the closed one, the icon and the duration, and the
+                  title only on a day without a duration ("Ruhetag"); the hero
+                  below names the chosen day in full. Squeezed into the column,
+                  "Sweetspot-Intervalle" broke into "Swee" and "t…" or
+                  "Swe…"/"pot-…" (ai-trainer-ops#391 U3). From `sm` up the
+                  title wraps between words or at a hyphen, stops after two
+                  lines, and a word too long ends in an ellipsis. */}
               {/* Dimmed while its German is being written (ai-trainer-ops#271). */}
               <span
                 lang={titleLang}
-                className={`mt-1.5 line-clamp-2 w-full hyphens-auto break-words text-xs leading-tight text-gray-700 sm:text-sm${
+                className={`mt-1.5 line-clamp-2 w-full overflow-hidden text-ellipsis break-normal hyphens-auto text-[11px] leading-tight text-gray-700 sm:text-sm${
+                  duration ? ' max-sm:hidden' : ''
+                }${
                   sessions.length === 1 && isPending(sessions[0].title) ? ' opacity-60' : ''
                 }`}
               >
@@ -174,7 +182,7 @@ export default function WeekStrip({
                     ? (shownTitle && withoutOwnWeekday(shownTitle, date)) || t(styles[0].label)
                     : t('{count} sessions', { count: sessions.length })}
               </span>
-              {duration && <span className="mt-0.5 text-xs tabular-nums sm:text-sm">{duration}</span>}
+              {duration && <span className="mt-0.5 text-[11px] leading-tight tabular-nums max-sm:mt-1.5 sm:text-sm">{duration}</span>}
               {keptFree && <span className="mt-0.5 text-[10px] leading-tight text-gray-400 sm:text-xs">{t('kept free')}</span>}
               {sessions.length > 0 && sessions.every((s) => s.completed) && (
                 <Check size={12} className="mt-1 text-gray-500" aria-hidden="true" />

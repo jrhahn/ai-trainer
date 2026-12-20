@@ -116,7 +116,7 @@ export default function SessionHero({
   /** Session keys already ridden.  Per session rather than per date: one ride
    *  on a two-a-day must not mark both done (see utils/sessionCompletion). */
   doneKeys: Set<string>
-  /** Log a session from here rather than three clicks deep (ai-trainer-ops#52).
+  /** Log an activity from here rather than three clicks deep (ai-trainer-ops#52).
    *  Offered only where logging makes sense: not done yet, not a rest day, and
    *  not in the future. */
   onLog?: (session: TrainingDay) => void

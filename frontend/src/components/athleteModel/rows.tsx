@@ -38,6 +38,7 @@ import ReviewableRow from './ReviewableRow'
 import { PendingTranslation } from '../TranslationNote'
 import { isCheckable, predictionClaim } from '../../utils/predictionClaim'
 import { parseLocalDate } from '../../utils/workout'
+import { shownFact } from '../../utils/learnedFact'
 
 // The rows of the coach's memory in Settings (ai-trainer-ops#274: out of
 // `AthleteTraitsSettings`). A trait can be edited; the other four are answered.
@@ -169,7 +170,7 @@ export function TraitRow({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <PendingTranslation texts={[fact.fact, needsValidation ? fact.contradictionNote : null]}>
-              <p className="text-sm text-gray-900">{planText(fact.fact)}</p>
+              <p className="text-sm text-gray-900">{shownFact(fact.fact, planText, t)}</p>
               {needsValidation && fact.contradictionNote && (
                 <p className="text-sm text-gray-600 mt-1">
                   {planText(fact.contradictionNote)}

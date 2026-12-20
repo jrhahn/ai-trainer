@@ -65,10 +65,10 @@ test('a run entered before sign-up shows what was entered on its day, and change
   // Behind the "+" beside the chat input (ai-trainer-ops#353).
   await page.getByRole('button', { name: 'Add an activity or a race' }).click()
   await page.getByRole('button', { name: /add activity/i }).click()
-  const form = page.getByRole('heading', { name: 'Log a session' })
+  const form = page.getByRole('heading', { name: 'Log an activity' })
   await expect(form).toBeVisible()
   await page.getByRole('textbox', { name: 'Day', exact: true }).fill(day)
-  await page.getByRole('button', { name: /^run$/i }).click()
+  await page.getByRole('button', { name: /^running$/i }).click()
   await page.getByLabel('Duration (minutes)').fill('50')
   await page.getByRole('spinbutton', { name: /Distance/ }).fill('9.5')
   await page.getByRole('textbox', { name: /^Notes/ }).fill('easy loop by the river')
@@ -94,7 +94,7 @@ test('a run entered before sign-up shows what was entered on its day, and change
   await expect(page.getByRole('heading', { name: 'Edit activity' })).toHaveCount(0)
 
   await expect(card.getByText('river loop, then hills')).toBeVisible()
-  await expect(card.getByText('1h 5m')).toBeVisible()
+  await expect(card.getByText('1 h 5 min')).toBeVisible()
 
   // Saved on the server, not only on this page.
   await page.reload()

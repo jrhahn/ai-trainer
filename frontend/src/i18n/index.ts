@@ -92,6 +92,12 @@ export function formatDecimal(value: number, digits: number, language: Language)
   })
 }
 
+/** A number in the interface language with at most `digits` decimals and no
+ *  trailing zeros: 3.5 → "3,5" in German, "3.5" in English; 3 → "3". */
+export function formatNumber(value: number, language: Language, digits = 1): string {
+  return value.toLocaleString(localeTag(language), { maximumFractionDigits: digits, useGrouping: false })
+}
+
 /** Today's long date in the interface language: "Donnerstag, 15. Oktober 2026"
  * or "Thursday, October 15, 2026". */
 export function formatLongDate(date: Date, language: Language): string {

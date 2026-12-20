@@ -12,7 +12,7 @@ import {
 } from '../services/user'
 import type { ChatMessage } from '../store/useAppStore'
 import { rememberOfferAnswer } from '../services/chatOffers'
-import { useLanguage, useT, type Translate } from '../i18n'
+import { formatNumber, useLanguage, useT, type Language, type Translate } from '../i18n'
 import { button, textButton } from './ui'
 
 // The confirm step under a coach reply (ai-trainer-ops#65, #71). A goal said in
@@ -32,9 +32,13 @@ const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1
 // The server sends weekdays and sports as lower-case English words; the names
 // shown are the interface's (ai-trainer-ops#121). The keys (Monday, Cycling …)
 // are shared with the rest of the interface, so a change to one changes it here.
-function describeProfileChange(t: Translate, proposal: NonNullable<ChatMessage['profileProposal']>): string {
+function describeProfileChange(
+  t: Translate,
+  proposal: NonNullable<ChatMessage['profileProposal']>,
+  language: Language,
+): string {
   const parts: string[] = []
-  if (proposal.weeklyHours != null) parts.push(t('{hours} h a week', { hours: proposal.weeklyHours }))
+  if (proposal.weeklyHours != null) parts.push(t('{hours} h a week', { hours: formatNumber(proposal.weeklyHours, language) }))
   if (proposal.trainingDays?.length) {
     const days = proposal.trainingDays.map((d) => t(capitalize(d))).join(', ')
     // A day generally preferred, swapped in: it holds from now on (ai-trainer-ops#204).
@@ -71,7 +75,7 @@ export default function ReplyConfirmations({ msg }: { msg: ChatMessage }) {
   const capturedDayPreferences = msg.capturedDayPreferences ?? []
   const proposal = msg.raceProposal
   const profileProposal = msg.profileProposal
-  const profileText = profileProposal ? describeProfileChange(t, profileProposal) : ''
+  const profileText = profileProposal ? describeProfileChange(t, profileProposal, language) : ''
   if (
     captured.length === 0 &&
     capturedStates.length === 0 &&

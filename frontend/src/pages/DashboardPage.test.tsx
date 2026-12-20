@@ -387,7 +387,7 @@ describe('DashboardPage — recent rides', () => {
       ],
     })
     renderDashboard()
-    expect(await screen.findByText('1h 30m')).toBeInTheDocument()
+    expect(await screen.findByText('1 h 30 min')).toBeInTheDocument()
   })
 
   it('shows weather temperature for a ride', async () => {
@@ -504,7 +504,7 @@ describe('DashboardPage — recent rides', () => {
 
     expect(await screen.findByText('Darmstadt Mountain Biking')).toBeInTheDocument()
     expect(screen.getAllByText('Darmstadt Mountain Biking')).toHaveLength(1)
-    expect(screen.getByText('3h 0m')).toBeInTheDocument()
+    expect(screen.getByText('3 h')).toBeInTheDocument()
   })
 
   it('deduplicates same-day ride rows when imported durations drift', async () => {
@@ -582,7 +582,7 @@ describe('DashboardPage — recent rides', () => {
 
     expect(await screen.findByText('Darmstadt Road Cycling')).toBeInTheDocument()
     expect(screen.queryByText('Darmstadt Mountain Biking')).not.toBeInTheDocument()
-    expect(screen.getByText('3h 25m')).toBeInTheDocument()
+    expect(screen.getByText('3 h 25 min')).toBeInTheDocument()
   })
 
   it('keeps same-day equal-duration rides separate when start times differ', async () => {
@@ -1132,7 +1132,7 @@ describe('DashboardPage — the coach first, the rest one tap away', () => {
     expect(screen.queryByRole('dialog', { name: 'Add race' })).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'mock add activity' }))
-    expect(screen.getByRole('heading', { name: 'Log a session' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Log an activity' })).toBeInTheDocument()
   })
 })
 
@@ -1563,7 +1563,7 @@ describe('computeMatchScore — rest/no-target plan', () => {
   })
 
   it('scores an in-window ride on a duration range as fully on-target (#368)', () => {
-    // 2.75h ride vs a 2.5–3h endurance window → any in-range duration is on-target.
+    // 2.75 h ride vs a 2.5–3 h endurance window → any in-range duration is on-target.
     const rangePlan: Partial<TrainingDay> = {
       workoutType: 'rest',
       durationMinutes: 165,
@@ -2217,7 +2217,7 @@ describe('DashboardPage — entered activities', () => {
     setupStore({ trainingPlan: [] })
     renderDashboard()
     await userEvent.click(screen.getByRole('button', { name: 'mock add activity' }))
-    expect(screen.getByRole('heading', { name: 'Log a session' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Log an activity' })).toBeInTheDocument()
   })
 
   it('shows two runs entered on one day as two activities', () => {
@@ -2280,7 +2280,7 @@ describe('DashboardPage — entered activities', () => {
     setupStore({ rideMetricsHistory: [entered(100)] })
     renderDashboard()
     await userEvent.click(screen.getByRole('button', { name: /Edit the running you entered/ }))
-    expect(await screen.findByRole('button', { name: /Ride/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByRole('button', { name: /Cycling/ })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('says so when the entry is gone by the time it is opened', async () => {

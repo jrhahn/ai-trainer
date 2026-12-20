@@ -48,7 +48,7 @@ beforeEach(() => {
 describe('LogSessionDialog: an entry of its own (ai-trainer-ops#47)', () => {
   it('asks for the day, sport, minutes, effort and notes, and for a ride the optional numbers', () => {
     setup()
-    expect(screen.getByRole('heading', { name: 'Log a session' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Log an activity' })).toBeInTheDocument()
     expect(screen.getByLabelText('Day')).toHaveValue(today)
     expect(screen.getByRole('button', { name: /Run/ })).toBeInTheDocument()
     expect(screen.getByLabelText('Duration (minutes)')).toBeInTheDocument()

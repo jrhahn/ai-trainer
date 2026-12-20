@@ -128,7 +128,7 @@ describe('WeekStrip', () => {
     const weekday = new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { weekday: 'long' })
     renderStrip([plan(date, { workoutType: 'recovery' })])
 
-    expect(screen.getByRole('button', { name: `${weekday} — Recovery, Session, 1h` })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: `${weekday} — Recovery, Session, 1 h` })).toBeInTheDocument()
   })
 
   it('marks which day the hero is showing', () => {
@@ -229,11 +229,11 @@ describe('WeekStrip', () => {
     ])
 
     expect(
-      screen.getByRole('button', { name: `${weekday} — Intervals, Session, 1h; Recovery, Session, 1h` })
+      screen.getByRole('button', { name: `${weekday} — Intervals, Session, 1 h; Recovery, Session, 1 h` })
     ).toBeInTheDocument()
     expect(screen.getByText('2 sessions')).toBeInTheDocument()
     // Two durations do not fit a chip, so it shows the day's total.
-    expect(screen.getByText('2h')).toBeInTheDocument()
+    expect(screen.getByText('2 h')).toBeInTheDocument()
   })
 
   it('sums both ends of a two-a-day\'s windows', () => {
@@ -243,7 +243,7 @@ describe('WeekStrip', () => {
       plan(date, { slot: 1, durationMinutes: 150, durationMinMinutes: 120, durationMaxMinutes: 180 }),
     ])
 
-    expect(screen.getByText('3–4.5h')).toBeInTheDocument()
+    expect(screen.getByText('3–4.5 h')).toBeInTheDocument()
   })
 
   it('claims no total when a session of the day has no duration', () => {
@@ -266,13 +266,28 @@ describe('WeekStrip', () => {
 
   // ai-trainer-ops#90: a chip said only "Recovery" on a desktop and "Easy" on a
   // phone, so every day had to be opened to see what it was.
-  it('shows the day\'s title and duration, in the same words at every width', () => {
-    renderStrip([plan(dayOffset(1), { workoutType: 'recovery', title: 'Easy spin', durationMinutes: 45 })])
+  it('shows the day\'s title and duration, the title from `sm` up where there is a duration (ai-trainer-ops#391 U3)', () => {
+    renderStrip([
+      plan(dayOffset(1), { workoutType: 'recovery', title: 'Easy spin', durationMinutes: 45 }),
+      plan(dayOffset(2), { workoutType: 'rest', title: 'Rest day', durationMinutes: 0 }),
+    ])
 
     expect(screen.getByText('Easy spin')).toBeInTheDocument()
     expect(screen.getByText('45 min')).toBeInTheDocument()
-    // One text per chip, not a phone and a desktop variant of it.
-    expect(document.querySelector('.sm\\:hidden, .hidden')).toBeNull()
+    // On a phone the open week reads like the closed one: the icon and the
+    // duration, the title only where there is no duration.
+    expect(screen.getByText('Easy spin')).toHaveClass('max-sm:hidden')
+    expect(screen.getByText('Rest day')).not.toHaveClass('max-sm:hidden')
+  })
+
+  it('never breaks a title inside a word on a phone, and ends a word too long for the column in an ellipsis (ai-trainer-ops#391 U3)', () => {
+    renderStrip([plan(dayOffset(1), { workoutType: 'intervals', title: 'Sweetspot Intervals', durationMinutes: 90 })])
+
+    const title = screen.getByText('Sweetspot Intervals')
+    expect(title).not.toHaveClass('break-words')
+    expect(title).toHaveClass('break-normal', 'hyphens-auto', 'text-ellipsis', 'line-clamp-2')
+    // The week cards' short duration, so it fits the column.
+    expect(screen.getByText('90 min')).toBeInTheDocument()
   })
 
   it('falls back to the type when a session has no title', () => {

@@ -13,6 +13,7 @@ import type {
   UserProfile,
   WorkoutFeedback,
 } from '../types/domain'
+import { offerStravaDirect } from '../utils/stravaRoute'
 import { apiFetch, LONG_REQUEST_TIMEOUT_MS } from './api'
 import type {
   ChatMessageSchema,
@@ -106,8 +107,9 @@ export async function fetchCurrentUser(token: string): Promise<LoadedUserData> {
     riderAssessment: (user.riderAssessment ?? null) as RiderAssessment | null,
     stravaConnection: user.stravaConnection ?? null,
     intervalsConnection: user.intervalsConnection ?? null,
-    // An older server does not say; it offered the button before, so keep it.
-    stravaAvailable: user.stravaAvailable ?? true,
+    // An older server does not say; it offered the button before. Milestone 1
+    // offers no direct connection either way (ai-trainer-ops#391 U6).
+    stravaAvailable: offerStravaDirect(user.stravaAvailable),
   }
 }
 

@@ -19,6 +19,18 @@ export type RatingTone = 'positive' | 'neutral' | 'weak'
 const POSITIVE_LABELS = new Set(['Perfect', 'Solid', 'Done', 'OK'])
 const WEAK_LABELS = new Set(['Off plan', 'Needs work', 'Short', 'Skipped', 'Warning', 'Too much'])
 
+/** The words a rating label is shown in, where the label itself misleads:
+ *  "Close" read like a button that closes something (ai-trainer-ops#391 U2).
+ *  The backend keeps its labels; only the word on the screen changes. */
+const RATING_WORDS: Record<string, string> = {
+  Close: 'Nearly on plan',
+}
+
+/** A rating label as the athlete reads it, in the interface language. */
+export function ratingWord(label: string, t: Translate): string {
+  return t(RATING_WORDS[label] ?? label)
+}
+
 export function ratingTone(label: string | null | undefined): RatingTone {
   if (label && POSITIVE_LABELS.has(label)) return 'positive'
   if (label && WEAK_LABELS.has(label)) return 'weak'
@@ -214,7 +226,7 @@ export function explainRating(
   t: Translate,
   language: Language
 ): RatingExplanation {
-  const shown = t(label)
+  const shown = ratingWord(label, t)
   const heading =
     score != null ? t('Why "{label}" ({score}%)', { label: shown, score }) : t('Why "{label}"', { label: shown })
   const parts = components ?? []

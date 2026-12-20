@@ -131,10 +131,10 @@ export default function HeartRateFields({ pipeline }: { pipeline: ReturnType<typ
         <p className="text-sm text-gray-500 mb-4">
           {t('Current:')}{' '}
           {userProfile.maxHeartRate != null && (
-            <span className="font-medium text-gray-700 mr-2">{t('Max HR')}: <span className="text-gray-900">{userProfile.maxHeartRate} bpm</span></span>
+            <span className="font-medium text-gray-700 mr-2">{t('Max HR')}: <span className="text-gray-900">{t('{n} bpm', { n: userProfile.maxHeartRate })}</span></span>
           )}
           {userProfile.restingHeartRate != null && (
-            <span className="font-medium text-gray-700 mr-2">{t('Resting HR')}: <span className="text-gray-900">{userProfile.restingHeartRate} bpm</span></span>
+            <span className="font-medium text-gray-700 mr-2">{t('Resting HR')}: <span className="text-gray-900">{t('{n} bpm', { n: userProfile.restingHeartRate })}</span></span>
           )}
         </p>
       )}

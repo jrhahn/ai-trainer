@@ -152,6 +152,16 @@ describe('LoginPage', () => {
     expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument()
   })
 
+  it('shows a German example address in the e-mail field (ai-trainer-ops#391 U2)', () => {
+    useAppStore.setState({ uiLanguage: 'de' })
+    try {
+      setup()
+      expect(screen.getByPlaceholderText('du@example.com')).toBeInTheDocument()
+    } finally {
+      useAppStore.setState({ uiLanguage: 'en' })
+    }
+  })
+
   it('shows the inbox state in German', () => {
     useAppStore.setState({ uiLanguage: 'de' })
     try {
@@ -191,7 +201,7 @@ describe('LoginPage', () => {
       mockResend.mockResolvedValue('If this address has an account that is not confirmed yet, a new link is on its way.')
       setup()
 
-      await userEvent.type(screen.getByPlaceholderText('you@example.com'), 'new@example.com')
+      await userEvent.type(screen.getByPlaceholderText('du@example.com'), 'new@example.com')
       await userEvent.type(screen.getByPlaceholderText('Dein Passwort'), 'password123')
       await userEvent.click(screen.getByRole('button', { name: /anmelden/i }))
       await userEvent.click(await screen.findByRole('button', { name: 'Link erneut senden' }))
@@ -223,7 +233,7 @@ describe('LoginPage', () => {
       mockLoginStep.mockRejectedValue(new Error('Invalid email or password'))
       setup()
 
-      await userEvent.type(screen.getByPlaceholderText('you@example.com'), 'bad@example.com')
+      await userEvent.type(screen.getByPlaceholderText('du@example.com'), 'bad@example.com')
       await userEvent.type(screen.getByPlaceholderText('Dein Passwort'), 'wrongpass')
       await userEvent.click(screen.getByRole('button', { name: 'Anmelden' }))
 
@@ -240,7 +250,7 @@ describe('LoginPage', () => {
       mockLoginWithTotp.mockRejectedValue(new Error('This sign-in challenge was already used.'))
       setup()
 
-      await userEvent.type(screen.getByPlaceholderText('you@example.com'), 'alice@example.com')
+      await userEvent.type(screen.getByPlaceholderText('du@example.com'), 'alice@example.com')
       await userEvent.type(screen.getByPlaceholderText('Dein Passwort'), 'password123')
       await userEvent.click(screen.getByRole('button', { name: 'Anmelden' }))
       await userEvent.type(await screen.findByPlaceholderText('000000'), '123456')

@@ -136,7 +136,7 @@ describe('WorkoutPage', () => {
 
     // History auto-loads for an out-of-window day (no manual expand needed).
     expect(
-      await screen.findByText('Coach chat: Added endurance — Zone 2 Ride'),
+      await screen.findByText('From our chat: Added endurance — Zone 2 Ride'),
     ).toBeInTheDocument()
     expect(mockFetchPlanHistory).toHaveBeenCalledWith('tok', prunedDate)
   })
@@ -198,7 +198,7 @@ describe('WorkoutPage', () => {
 
     expect(screen.getByText('VO2max Intervals')).toBeInTheDocument()
     expect(screen.getByText('5x4min at 120% FTP')).toBeInTheDocument()
-    expect(screen.getByText(/1h/)).toBeInTheDocument()
+    expect(screen.getByText(/1 h/)).toBeInTheDocument()
     expect(screen.getByText(/300–340 W/)).toBeInTheDocument()
   })
 
@@ -251,7 +251,7 @@ describe('WorkoutPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /log completed workout/i }))
 
-    expect(screen.getByRole('heading', { name: 'Log a session' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Log an activity' })).toBeInTheDocument()
     expect(screen.getByText(/Duration \(minutes\)/i)).toBeInTheDocument()
   })
 
@@ -501,9 +501,9 @@ describe('WorkoutPage', () => {
     expect(mockFetchPlanHistory).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: /change history/i }))
 
-    expect(await screen.findByText('Coach chat: Added intervals — VO2max Intervals')).toBeInTheDocument()
+    expect(await screen.findByText('From our chat: Added intervals — VO2max Intervals')).toBeInTheDocument()
     expect(
-      screen.getByText('Auto-adaptation wanted to type intervals → recovery but kept your version'),
+      screen.getByText('Automatic adjustment: suggested recovery instead of intervals, your version stayed'),
     ).toBeInTheDocument()
     expect(mockFetchPlanHistory).toHaveBeenCalledWith('tok', TODAY)
   })

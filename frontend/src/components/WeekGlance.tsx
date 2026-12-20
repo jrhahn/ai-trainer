@@ -62,7 +62,7 @@ export default function WeekGlance({
           sessions.length === 0
             ? ''
             : rest
-              ? t('Off')
+              ? t('Rest day')
               : training.length > 1
                 ? t('{count} sessions', { count: training.length })
                 : t(shortSessionLabel(training[0]))
@@ -108,7 +108,13 @@ export default function WeekGlance({
               <span aria-hidden="true" className="flex w-full min-w-0 flex-col items-center text-[11px] leading-tight sm:text-xs">
                 {/* On a phone the icon says the sport and the duration fits
                     under it; a day without a duration keeps its word. */}
-                {word && <span className={`${duration ? 'hidden sm:block' : 'block'} w-full truncate`}>{word}</span>}
+                {/* Two lines, broken at a hyphen: "Ruhetag" read "Ruh…" on one
+                    (ai-trainer-ops#391 U2/U3). */}
+                {word && (
+                  <span className={`${duration ? 'max-sm:hidden ' : ''}line-clamp-2 w-full break-normal hyphens-auto`}>
+                    {word}
+                  </span>
+                )}
                 {duration && <span className="tabular-nums">{duration}</span>}
               </span>
             </button>

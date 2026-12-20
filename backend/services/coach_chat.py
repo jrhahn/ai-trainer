@@ -151,6 +151,11 @@ async def apply_reply(
     notes: list[reply_notes.ReplyNote] = []
     if captured.red_flag:
         notes.append(
+            reply_notes.note(
+                reply_notes.RED_FLAG_EMERGENCY, red_flags.emergency(notes_in_german)
+            )
+        )
+        notes.append(
             reply_notes.note(reply_notes.RED_FLAG, red_flags.note(notes_in_german))
         )
     if captured.heart_rate_newly_off:
@@ -208,8 +213,15 @@ async def apply_reply(
         )
     notes.extend(result.get("notes") or [])
 
-    user_message_time = datetime.now(timezone.utc)
-    assistant_message_time = user_message_time + timedelta(microseconds=1)
+    # The athlete's message at the time it came in, before the plan changes it
+    # set off, so their lines in the chat follow it (ai-trainer-ops#391 U5).
+    # The reply at the time it is stored, after them. The trade-off: a message
+    # stored from another tab while the model answers sorts between this one
+    # and its reply, where before it sorted after both; rare, and both still
+    # show, in the order they were sent.
+    now = datetime.now(timezone.utc)
+    user_message_time = captured.received_at or now
+    assistant_message_time = max(now, user_message_time + timedelta(microseconds=1))
     requested_updates = result.get("plan_updates") or []
     plan_updates = _filter_plan_updates_for_availability_constraints(
         requested_updates,

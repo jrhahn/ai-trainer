@@ -40,6 +40,8 @@ export const DE: Record<string, string> = {
   Perfect: 'Perfekt',
   Solid: 'Solide',
   Close: 'Knapp',
+  // "Close" on screen read like a close button (ai-trainer-ops#391 U2).
+  'Nearly on plan': 'Knapp',
   // Today and the week
   Today: 'Heute',
   'No session planned for today': 'Für heute ist keine Einheit geplant',
@@ -57,7 +59,8 @@ export const DE: Record<string, string> = {
   Session: 'Einheit',
   // The week's day cards (owner, 2026-12-14): a word that fits 44 px.
   Bike: 'Rad',
-  Off: 'Ruhe',
+  // One name for a rest day everywhere (ai-trainer-ops#391 U2).
+  'Rest day': 'Ruhetag',
   Cycling: 'Radfahren',
   Running: 'Laufen',
   Walking: 'Gehen',
@@ -90,11 +93,13 @@ export const DE: Record<string, string> = {
   'Answer: {question}': 'Antwort: {question}',
   Send: 'Senden',
   'Skip for now': 'Später',
-  'Training plan updated: 1 day modified.': 'Trainingsplan aktualisiert: 1 Tag geändert.',
-  'Training plan updated: {count} days modified.': 'Trainingsplan aktualisiert: {count} Tage geändert.',
+  'I changed 1 day in your plan.': 'Ich habe 1 Tag in deinem Plan geändert.',
+  'I changed {count} days in your plan.': 'Ich habe {count} Tage in deinem Plan geändert.',
   Sources: 'Quellen',
   // The app's own note under a coach reply (ai-trainer-ops#262).
   'From the app': 'Von der App',
+  // The box of the app's words on a health topic (ai-trainer-ops#391 U4).
+  'About your health': 'Zu deiner Gesundheit',
   'Changed in the plan': 'Geändert im Plan',
   'Retry coach response': 'Antwort des Coaches erneut anfordern',
   Retry: 'Erneut versuchen',
@@ -315,10 +320,10 @@ export const DE: Record<string, string> = {
     'harte Einheiten im zweiwöchigen Wiedereinstieg nach langem Fieber',
   'hard work in the month after glandular fever': 'harte Einheiten im Monat nach Pfeifferschem Drüsenfieber',
   // The fixed state chips under a reply (athlete_states).
-  'Not ill: the illness is removed': 'Doch nicht krank: die Krankheit ist gelöscht',
-  'Cleared by a doctor: the plan goes on': 'Ärztlich freigegeben: der Plan geht weiter',
+  'Not ill: the illness is removed': 'Doch nicht krank: Die Krankheit ist gelöscht',
+  'Cleared by a doctor: the plan goes on': 'Ärztlich freigegeben: Der Plan geht weiter',
   'Glandular fever cleared by a doctor: build up gradually':
-    'Pfeiffersches Drüsenfieber ärztlich freigegeben: steig langsam wieder ein',
+    'Pfeiffersches Drüsenfieber ärztlich freigegeben: Steig langsam wieder ein',
   'intensity while you have been tired for days': 'Intensität, obwohl du seit Tagen müde bist',
   'intensity on a day you said you have less to give':
     'Intensität an einem Tag, an dem du weniger Kraft hast',
@@ -356,12 +361,12 @@ export const DE: Record<string, string> = {
   'Send a new link': 'Neuen Link senden',
   // Plan history and the coach timeline
   'Your edit': 'Deine Änderung',
-  'Coach chat': 'Coach-Chat',
-  'Next-ride recommendation': 'Empfehlung für die nächste Fahrt',
-  'Plan generation': 'Planerstellung',
-  'Auto-adaptation': 'Automatische Anpassung',
-  'Nightly tune-up': 'Nächtliche Feinabstimmung',
-  'Post-ride adaptation': 'Anpassung nach der Fahrt',
+  'From our chat': 'Aus unserem Chat',
+  'Suggestion for your next ride': 'Vorschlag für deine nächste Fahrt',
+  'Your new plan': 'Dein neuer Plan',
+  'Automatic adjustment': 'Automatische Anpassung',
+  'Nightly plan check': 'Nächtliche Planprüfung',
+  'After your ride': 'Nach deiner Fahrt',
   'Look at your imported rides': 'Blick auf deine importierten Fahrten',
   'Rebuilt from your imported rides': 'Neu aufgebaut aus deinen importierten Fahrten',
   // The headings of the coach's notes (ai-trainer-ops#258); "Recurring issues"
@@ -375,9 +380,9 @@ export const DE: Record<string, string> = {
   'Race & event priorities': 'Rennen und Prioritäten',
   'Goals & motivations': 'Ziele und Motivation',
   'Race calendar': 'Rennkalender',
-  'Activity synced': 'Aktivität synchronisiert',
+  'After a synced activity': 'Nach einer synchronisierten Aktivität',
   'Match you confirmed': 'Von dir bestätigte Zuordnung',
-  'Session you logged': 'Von dir eingetragene Einheit',
+  'Activity you logged': 'Von dir eingetragene Aktivität',
   'Heart-rate targets removed': 'Herzfrequenz-Ziele entfernt',
   'Sessions back after the illness': 'Einheiten nach der Krankheit zurück',
   'Paused until a doctor has checked it': 'Pausiert bis zur ärztlichen Abklärung',
@@ -390,17 +395,19 @@ export const DE: Record<string, string> = {
   'Added {kind}{title}': 'Hinzugefügt: {kind}{title}',
   'Removed {kind}{title}': 'Entfernt: {kind}{title}',
   'No change': 'Keine Änderung',
-  'type {from} → {to}': 'Art {from} → {to}',
-  'title “{from}” → “{to}”': 'Titel „{from}“ → „{to}“',
-  'duration {from} → {to} min': 'Dauer {from} → {to} min',
-  'marked complete': 'als erledigt markiert',
+  // A change in plain words (ai-trainer-ops#391 U5): "Ruhetag statt Ausdauer".
+  '{to} instead of {from}': '{to} statt {from}',
+  'now {to}': 'jetzt {to}',
+  'no longer {from}': 'nicht mehr {from}',
+  '“{title}”': '„{title}“',
+  'marked as done': 'als erledigt markiert',
   'Minor adjustment': 'Kleine Anpassung',
-  '{source} wanted to {change} but kept your version': '{source} wollte ändern: {change} – deine Version bleibt',
+  '{source}: suggested {change}, your version stayed': '{source}: vorgeschlagen war {change}, deine Version bleibt',
   'kept your version': 'deine Version blieb',
   '{n} changed': '{n} geändert',
-  '{n} added': '{n} hinzugefügt',
-  '{n} removed': '{n} entfernt',
-  '{count} days updated ({parts})': '{count} Tage aktualisiert ({parts})',
+  '{n} new': '{n} neu',
+  '{n} dropped': '{n} gestrichen',
+  'Your plan changed on {count} days ({parts})': 'Dein Plan hat sich an {count} Tagen geändert ({parts})',
   'Open question': 'Offene Frage',
   // The opening message says "Annahme": one word for one thing (ops#338 T7).
   'Coach hypothesis': 'Annahme des Coaches',
@@ -577,8 +584,8 @@ export const DE: Record<string, string> = {
   'Analyse & Generate Plan': 'Auswerten & Plan erstellen',
   Continue: 'Weiter',
   // Connecting intervals.icu and Strava
-  'Strava cannot be connected directly on this server. Connect your device to intervals.icu instead: rides that reach intervals.icu only from Strava are not passed on.':
-    'Strava lässt sich auf diesem Server nicht direkt verbinden. Verbinde stattdessen dein Gerät mit intervals.icu: Fahrten, die intervals.icu nur von Strava bekommt, gibt es nicht weiter.',
+  'Strava is not connected directly here. Connect your device to intervals.icu, then intervals.icu to this app: rides that reach intervals.icu only from Strava are not passed on.':
+    'Strava wird hier nicht direkt verbunden. Verbinde dein Gerät mit intervals.icu und dann intervals.icu mit dieser App: Fahrten, die intervals.icu nur von Strava bekommt, gibt es nicht weiter.',
   'Could not start the Strava connection. Please try again.':
     'Die Verbindung zu Strava ließ sich nicht starten. Bitte versuch es noch einmal.',
   'Connected to Strava': 'Mit Strava verbunden',
@@ -602,18 +609,17 @@ export const DE: Record<string, string> = {
     'Verbinde in intervals.icu das Gerät oder die App, die deine Fahrten aufzeichnet (Garmin, Wahoo, Zwift, COROS, Suunto …). Strava allein reicht nicht: Fahrten, die intervals.icu von Strava bekommt, darf es nicht weitergeben.',
   'The key works: {count} activities from the last month found.':
     'Der Schlüssel funktioniert: {count} Aktivitäten aus dem letzten Monat gefunden.',
-  'Enter an Intervals.icu API key.': 'Gib einen Intervals.icu-API-Schlüssel ein.',
-  'Could not save the Intervals.icu connection. Please check the credentials and try again.':
-    'Die Verbindung zu Intervals.icu ließ sich nicht speichern. Prüf die Zugangsdaten und versuch es noch einmal.',
-  'Could not disconnect Intervals.icu. Please try again.': 'Intervals.icu ließ sich nicht trennen. Bitte versuch es noch einmal.',
-  'Connected to Intervals.icu': 'Mit Intervals.icu verbunden',
+  'Enter an intervals.icu API key.': 'Gib einen intervals.icu-API-Schlüssel ein.',
+  'Could not save the intervals.icu connection. Please check the credentials and try again.':
+    'Die Verbindung zu intervals.icu ließ sich nicht speichern. Prüf die Zugangsdaten und versuch es noch einmal.',
+  'Could not disconnect intervals.icu. Please try again.': 'intervals.icu ließ sich nicht trennen. Bitte versuch es noch einmal.',
+  'Connected to intervals.icu': 'Mit intervals.icu verbunden',
   'intervals.icu did not accept this key. Disconnect, copy the whole API key again and reconnect.':
     'intervals.icu hat diesen Schlüssel nicht angenommen. Trenne die Verbindung, kopiere den ganzen API-Schlüssel noch einmal und verbinde neu.',
   'intervals.icu did not accept this key. Copy the whole API key again and paste it here.':
     'intervals.icu hat diesen Schlüssel nicht angenommen. Kopiere den ganzen API-Schlüssel noch einmal und füge ihn hier ein.',
   'The key is saved, but intervals.icu did not answer just now, so it is not checked yet. Your rides will sync once it is back.':
     'Der Schlüssel ist gespeichert, aber intervals.icu hat gerade nicht geantwortet, deshalb ist er noch nicht geprüft. Deine Fahrten kommen, sobald es wieder erreichbar ist.',
-  'Connect Intervals.icu': 'Intervals.icu verbinden',
   'Step-by-step guide with screenshots': 'Anleitung mit Screenshots',
   'Open {link} and scroll down to {section}.': 'Öffne {link} und scroll nach unten zu {section}.',
   'your intervals.icu settings': 'deine intervals.icu-Einstellungen',
@@ -633,7 +639,10 @@ export const DE: Record<string, string> = {
   'No recorded changes for this day yet.': 'Für diesen Tag sind noch keine Änderungen erfasst.',
   'Sessions on this day': 'Einheiten an diesem Tag',
   'This day': 'Dieser Tag',
-  'Back to Dashboard': 'Zurück zum Dashboard',
+  // The page is called "Coach" in the menu (ai-trainer-ops#391 U2).
+  'Back to Coach': 'Zurück zum Coach',
+  // A German example address in the e-mail fields (ai-trainer-ops#391 U2).
+  'you@example.com': 'du@example.com',
   'This day is no longer part of your current plan, but its change history is still available.':
     'Dieser Tag gehört nicht mehr zu deinem aktuellen Plan, sein Änderungsverlauf ist aber noch da.',
   'Your Workout Log': 'Dein Trainingseintrag',
@@ -718,19 +727,21 @@ export const DE: Record<string, string> = {
   'You have rebuilt your plan 6 times today. You can rebuild it again tomorrow.':
     'Du hast deinen Plan heute 6-mal neu gebaut. Morgen geht es wieder.',
   // Entering an activity, logging a session, uploading files
-  'Log a session': 'Einheit eintragen',
-  'Shall I enter this as a session?': 'Soll ich das als Einheit eintragen?',
+  // Planned is an Einheit, done and recorded an Aktivität (ai-trainer-ops#391 U2).
+  'Log an activity': 'Aktivität eintragen',
+  'Shall I enter this as an activity?': 'Soll ich das als Aktivität eintragen?',
   'No thanks': 'Nein, danke',
   'Entered.': 'Eingetragen.',
   '{minutes} min': '{minutes} min',
   '{km} km': '{km} km',
   '{watts} W NP': '{watts} W NP',
-  '{bpm} bpm': '{bpm} bpm',
+  // "Schläge/min" in German everywhere (ai-trainer-ops#391 U2).
+  '{bpm} bpm': '{bpm} Schläge/min',
   'Was this a planned session?': 'War das eine geplante Einheit?',
   'Yes: {title} ({minutes} min)': 'Ja: {title} ({minutes} min)',
   'No, an extra session': 'Nein, eine zusätzliche Einheit',
   'Normalized power (W)': 'Normalisierte Leistung (W)',
-  'Avg heart rate (bpm)': 'Ø Herzfrequenz (bpm)',
+  'Avg heart rate (bpm)': 'Ø Herzfrequenz (Schläge/min)',
   'Save session': 'Einheit speichern',
   'This day has not come yet.': 'Dieser Tag ist noch nicht da.',
   'Edit activity': 'Aktivität bearbeiten',
@@ -829,6 +840,7 @@ export const DE: Record<string, string> = {
     'In der ersten Woche hält der Coach es moderat: vor allem lockere Ausdauer, höchstens eine härtere Einheit. Jede Aktivität, die du synchronisierst oder einträgst, ersetzt eine Schätzung durch eine Messung.',
   'Your plan is rebuilt': 'Dein Plan ist neu gebaut',
   'Your plan is being adapted to your change …': 'Dein Plan wird an deine Änderung angepasst …',
+  // A full sentence after the colon starts with a capital in German (ai-trainer-ops#391 U2).
   'Your plan is rebuilt: {reasons}.': 'Dein Plan ist neu gebaut: {reasons}.',
   'Done and logged sessions stay as they are.': 'Erledigte und eingetragene Einheiten bleiben, wie sie sind.',
   'Got it': 'Verstanden',
@@ -955,18 +967,18 @@ export const DE: Record<string, string> = {
   On: 'An',
   'Last sync cursor: {cursor}': 'Letzter Synchronisierungsstand: {cursor}',
   'none yet': 'noch keiner',
-  'Turn on automatic sync with Intervals.icu': 'Automatische Synchronisierung mit Intervals.icu einschalten',
-  'Intervals.icu is the primary source, so activities are read from there. Strava stays connected and is used if you turn off Intervals.icu sync.':
-    'Intervals.icu ist die Hauptquelle, deshalb kommen die Aktivitäten von dort. Strava bleibt verbunden und wird genutzt, wenn du die Intervals.icu-Synchronisierung ausschaltest.',
+  'Turn on automatic sync with intervals.icu': 'Automatische Synchronisierung mit intervals.icu einschalten',
+  'intervals.icu is the primary source, so activities are read from there. Strava stays connected and is used if you turn off intervals.icu sync.':
+    'intervals.icu ist die Hauptquelle, deshalb kommen die Aktivitäten von dort. Strava bleibt verbunden und wird genutzt, wenn du die intervals.icu-Synchronisierung ausschaltest.',
   'Turn on automatic sync with Strava': 'Automatische Synchronisierung mit Strava einschalten',
   'Automatic Strava sync enabled.': 'Automatische Strava-Synchronisierung ist an.',
   'Automatic Strava sync disabled.': 'Automatische Strava-Synchronisierung ist aus.',
   'Could not save Strava sync setting. Please try again.':
     'Die Strava-Einstellung ließ sich nicht speichern. Bitte versuch es noch einmal.',
-  'Automatic Intervals.icu sync enabled.': 'Automatische Intervals.icu-Synchronisierung ist an.',
-  'Automatic Intervals.icu sync disabled.': 'Automatische Intervals.icu-Synchronisierung ist aus.',
-  'Could not save Intervals.icu sync setting. Please try again.':
-    'Die Intervals.icu-Einstellung ließ sich nicht speichern. Bitte versuch es noch einmal.',
+  'Automatic intervals.icu sync enabled.': 'Automatische intervals.icu-Synchronisierung ist an.',
+  'Automatic intervals.icu sync disabled.': 'Automatische intervals.icu-Synchronisierung ist aus.',
+  'Could not save intervals.icu sync setting. Please try again.':
+    'Die intervals.icu-Einstellung ließ sich nicht speichern. Bitte versuch es noch einmal.',
   'Strava Activity Analysis': 'Auswertung der Strava-Aktivitäten',
   'Processed activities: {processed} / {total} ({pct}%) · {imported} imported':
     'Verarbeitete Aktivitäten: {processed} / {total} ({pct} %) · {imported} importiert',
@@ -1187,6 +1199,8 @@ export const DE: Record<string, string> = {
   '{count} observation': '{count} Beobachtung',
   '{count} observations': '{count} Beobachtungen',
   'Mark this question as answered': 'Diese Frage als beantwortet markieren',
+  // A tapped answer among the learned facts (ai-trainer-ops#391 U2).
+  'Asked “{question}”, you answered “{answer}”.': 'Auf die Frage „{question}“ hast du „{answer}“ geantwortet.',
   'Answer question': 'Frage beantworten',
   'Dismiss this question': 'Diese Frage verwerfen',
   'Dismiss question': 'Frage verwerfen',
@@ -1459,10 +1473,10 @@ export const DE: Record<string, string> = {
   'Strava refused access. Connect Strava again in Settings.': 'Strava hat den Zugriff verweigert. Verbinde Strava in den Einstellungen neu.',
   'Strava did not answer just now. Try again later.': 'Strava hat gerade nicht geantwortet. Versuch es später noch einmal.',
   'Strava not connected': 'Strava ist nicht verbunden',
-  'Intervals.icu API key is required': 'Ein Intervals.icu-API-Schlüssel ist nötig',
-  'Intervals.icu did not answer': 'Intervals.icu hat nicht geantwortet',
-  'Intervals.icu not connected': 'Intervals.icu ist nicht verbunden',
-  'Intervals.icu rejected the API key': 'Intervals.icu hat den API-Schlüssel abgelehnt',
+  'Intervals.icu API key is required': 'Ein intervals.icu-API-Schlüssel ist nötig',
+  'Intervals.icu did not answer': 'intervals.icu hat nicht geantwortet',
+  'Intervals.icu not connected': 'intervals.icu ist nicht verbunden',
+  'Intervals.icu rejected the API key': 'intervals.icu hat den API-Schlüssel abgelehnt',
   'Key validation failed. Check that the key is correct and has the required permissions.':
     'Die Prüfung des Schlüssels ist fehlgeschlagen. Prüf, ob er stimmt und die nötigen Berechtigungen hat.',
   'An activity cannot be in the future.': 'Eine Aktivität kann nicht in der Zukunft liegen.',
@@ -1850,7 +1864,7 @@ export const DE: Record<string, string> = {
   'Not authenticated': 'Nicht angemeldet',
   'Unexpected response format from server': 'Unerwartete Antwort vom Server',
   'Could not solve the captcha challenge': 'Die Sicherheitsabfrage ließ sich nicht lösen',
-  'Intervals.icu connection was not saved': 'Die Verbindung zu Intervals.icu wurde nicht gespeichert',
+  'intervals.icu connection was not saved': 'Die Verbindung zu intervals.icu wurde nicht gespeichert',
   // Failures said, not swallowed (ai-trainer-ops#272).
   'Your training summary could not be loaded. It tries again on your next visit.':
     'Deine Trainingszusammenfassung ließ sich nicht laden. Beim nächsten Besuch versucht es die App noch einmal.',

@@ -535,11 +535,32 @@ describe('OnboardingPage', () => {
         fitnessLevel: 'intermediate',
       }),
     )
-    setupStore({ stravaConnection: null })
+    // Where a direct connection is offered; milestone 1 offers none (ai-trainer-ops#391 U6).
+    setupStore({ stravaConnection: null, stravaAvailable: true })
     render(<OnboardingPage />)
 
     expect(screen.getByText(/Connect with Strava/i)).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /connect strava/i }).length).toBeGreaterThan(0)
+  })
+
+  it('points an athlete back from the Strava redirect to intervals.icu in milestone 1 (ai-trainer-ops#391 U6)', () => {
+    sessionStorage.setItem(
+      'ai_trainer_onboarding_progress',
+      JSON.stringify({
+        step: 4,
+        trainingGoal: 'general_fitness',
+        raceDate: '',
+        raceDescription: '',
+        assessmentMethod: 'strava',
+        followsTrainingPlan: false,
+        fitnessLevel: 'intermediate',
+      }),
+    )
+    setupStore({ stravaConnection: null })
+    render(<OnboardingPage />)
+
+    expect(screen.queryByRole('button', { name: /connect strava/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/Connect your device to intervals.icu, then intervals.icu to this app/)).toBeInTheDocument()
   })
 
   it('enables Continue on step 4 once Strava is connected', async () => {
@@ -619,7 +640,7 @@ describe('OnboardingPage', () => {
     const user = userEvent.setup()
     await goToAssessment(user)
 
-    await user.click(screen.getByText('Connect intervals.icu'))
+    await user.click(screen.getByRole('button', { name: /Recommended\. Analyses your last 7 rides/ }))
 
     expect(screen.getByText(/Connect intervals.icu to continue/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
@@ -782,7 +803,7 @@ describe('OnboardingPage', () => {
     render(<OnboardingPage />)
     const user = userEvent.setup()
     await goToAssessment(user)
-    await user.click(screen.getByText('Connect intervals.icu'))
+    await user.click(screen.getByRole('button', { name: /Recommended\. Analyses your last 7 rides/ }))
     // IntervalsConnect saves the key in-page and writes the connection to the
     // store; no redirect, so no saved progress to restore.
     useAppStore.setState({ intervalsConnection: { athleteId: '0', athleteName: 'Alex' } })
@@ -862,7 +883,7 @@ describe('OnboardingPage', () => {
     expect(screen.queryByText('alex@example.com')).not.toBeInTheDocument()
     expect(screen.getByText('cycling')).toBeInTheDocument()
     // As typed: `capitalize` turned "intervals.icu (last 7 rides)" into
-    // "Intervals.icu (last 7 Rides)" (ai-trainer-ops#223).
+    // "intervals.icu (last 7 Rides)" (ai-trainer-ops#223).
     expect(screen.getByText('cycling')).not.toHaveClass('capitalize')
     expect(screen.getByText('Tue Thu Sat Sun')).toBeInTheDocument()
     // No hours: the coach learns them from the training (ai-trainer-ops#116).

@@ -84,7 +84,7 @@ export default function IntervalsConnect({ onChange }: { onChange?: () => void }
     if (!authToken) return
     const trimmedKey = apiKey.trim()
     if (!trimmedKey) {
-      setError('Enter an Intervals.icu API key.')
+      setError('Enter an intervals.icu API key.')
       return
     }
 
@@ -115,12 +115,12 @@ export default function IntervalsConnect({ onChange }: { onChange?: () => void }
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Unknown error'
-      console.error('[IntervalsConnect] Failed to save Intervals.icu credentials:', message, err)
+      console.error('[IntervalsConnect] Failed to save intervals.icu credentials:', message, err)
       // A refused key is kept out, and the form stays open with the key in it.
       setError(
         (err as { status?: number } | null)?.status === 403
           ? 'intervals.icu did not accept this key. Copy the whole API key again and paste it here.'
-          : 'Could not save the Intervals.icu connection. Please check the credentials and try again.'
+          : 'Could not save the intervals.icu connection. Please check the credentials and try again.'
       )
     } finally {
       setIsSaving(false)
@@ -143,8 +143,8 @@ export default function IntervalsConnect({ onChange }: { onChange?: () => void }
       setAthleteName('')
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Unknown error'
-      console.error('[IntervalsConnect] Failed to disconnect Intervals.icu:', message, err)
-      setError('Could not disconnect Intervals.icu. Please try again.')
+      console.error('[IntervalsConnect] Failed to disconnect intervals.icu:', message, err)
+      setError('Could not disconnect intervals.icu. Please try again.')
     } finally {
       setIsSaving(false)
     }
@@ -157,7 +157,7 @@ export default function IntervalsConnect({ onChange }: { onChange?: () => void }
       <div className="space-y-2">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-0.5">
-            <p className="text-sm text-gray-900">{t('Connected to Intervals.icu')}</p>
+            <p className="text-sm text-gray-900">{t('Connected to intervals.icu')}</p>
             {/* A name if the athlete gave one, never the ID: the key names the
                 account, and "Konto 0" or "Konto i600858" told nobody anything
                 (owner's review, 2026-10-23). */}
@@ -214,7 +214,7 @@ export default function IntervalsConnect({ onChange }: { onChange?: () => void }
   return (
     <div className="space-y-3 border border-gray-200 rounded-xl p-4">
       <div>
-        <p className="text-sm font-semibold text-gray-900">{t('Connect Intervals.icu')}</p>
+        <p className="text-sm font-semibold text-gray-900">{t('Connect intervals.icu')}</p>
         <ol className="mt-2 list-decimal pl-4 space-y-1 text-sm text-gray-600">
           {/* First, because it is the step that fails silently: a ride that
               reached intervals.icu only through Strava is withheld from its API
@@ -291,7 +291,7 @@ export default function IntervalsConnect({ onChange }: { onChange?: () => void }
         className="flex min-h-10 items-center gap-1.5 bg-amber-500 text-gray-950 rounded-lg px-4 py-2 text-sm font-semibold hover:bg-amber-600 disabled:opacity-50"
       >
         <Save size={15} />
-        {isSaving ? t('Saving...') : t('Connect Intervals.icu')}
+        {isSaving ? t('Saving...') : t('Connect intervals.icu')}
       </button>
       {error && (
         <p role="alert" className={note(false)}>

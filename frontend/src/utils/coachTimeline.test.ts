@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildFeed, planUpdateEvents, recommendationEvents } from './coachTimeline'
+import { translate, type Translate } from '../i18n'
 import type {
   AthleteExperiment,
   AthleteHypothesis,
@@ -29,7 +30,7 @@ describe('planUpdateEvents', () => {
       id: 'plan-b1',
       kind: 'plan-update',
       timestamp: '2026-06-15T10:00:00.000Z',
-      title: 'Coach chat',
+      title: 'From our chat',
     })
     expect(events[0].body).toContain('Recovery Ride')
   })
@@ -56,11 +57,11 @@ describe('planUpdateEvents', () => {
     expect(events).toHaveLength(1)
     expect(events[0]).toMatchObject({
       id: 'plan-gen1',
-      title: 'Plan generation',
+      title: 'Your new plan',
       // Placed by the most recent row in the run.
       timestamp: '2026-06-15T10:00:01.000Z',
     })
-    expect(events[0].body).toBe('3 days updated (1 changed, 1 added, 1 removed)')
+    expect(events[0].body).toBe('Your plan changed on 3 days (1 changed, 1 new, 1 dropped)')
   })
 
   it('lists a multi-day run day by day, in date order (ai-trainer-ops#91)', () => {
@@ -81,7 +82,7 @@ describe('planUpdateEvents', () => {
       undefined,
       shown,
     )
-    expect(single.body).toContain('title “DE Base” → “DE Recovery Ride”')
+    expect(single.body).toContain('“DE Recovery Ride” instead of “DE Base”')
     const [run] = planUpdateEvents(
       [
         entry({ id: 'a', date: '2026-06-17', batchId: 'gen', newDay: { workoutType: 'tempo', title: 'Tempo' } }),
@@ -110,7 +111,7 @@ describe('planUpdateEvents', () => {
       })
     const events = planUpdateEvents([modified('a'), modified('b')])
     expect(events).toHaveLength(1)
-    expect(events[0].body).toBe('2 days updated (2 changed)')
+    expect(events[0].body).toBe('Your plan changed on 2 days (2 changed)')
   })
 
   it('groups legacy rows without a batchId by source + timestamp', () => {
@@ -120,7 +121,7 @@ describe('planUpdateEvents', () => {
     ])
     expect(events).toHaveLength(1)
     expect(events[0].id).toBe('plan-a')
-    expect(events[0].body).toBe('2 days updated (2 added)')
+    expect(events[0].body).toBe('Your plan changed on 2 days (2 new)')
   })
 
   it('skips blocked (unapplied) changes — they kept the athlete version', () => {
@@ -256,5 +257,63 @@ describe('buildFeed with activities (ai-trainer-ops#351)', () => {
       [{ id: 'activity-1', timestamp: '2026-06-15T10:00:00.000Z', node: null }],
     )
     expect(feed.map((item) => item.type)).toEqual(['event', 'activity', 'exchange'])
+  })
+})
+
+describe('the plan-change line in plain words and in its place (ai-trainer-ops#391 U5)', () => {
+  it('names the day and says what changed as a person would', () => {
+    const [event] = planUpdateEvents(
+      [
+        entry({
+          oldDay: { workoutType: 'endurance', title: 'Base', durationMinutes: 90 },
+          newDay: { workoutType: 'rest', title: 'Base', durationMinutes: 0 },
+        }),
+      ],
+      undefined,
+      'en-GB',
+    )
+    expect(event.body).toBe('Mon 15 Jun: rest instead of endurance, no longer 1 h 30 min')
+    expect(event.body).not.toMatch(/→|type |duration /)
+  })
+
+  it('says it in German on a German screen', () => {
+    const t: Translate = (text, vars) => translate('de', text, vars)
+    const [event] = planUpdateEvents(
+      [
+        entry({
+          oldDay: { workoutType: 'endurance', title: 'Base', durationMinutes: 60 },
+          newDay: { workoutType: 'recovery', title: 'Spin', durationMinutes: 45 },
+        }),
+      ],
+      t,
+      'de-DE',
+    )
+    expect(event.title).toBe('Aus unserem Chat')
+    expect(event.body).toBe('Mo., 15. Juni: Erholung statt Ausdauer, „Spin“ statt „Base“, 45 min statt 1 h')
+  })
+
+  it('puts the line a chat message set off below that exchange, not above it', () => {
+    const exchange = {
+      id: 'x',
+      messages: [
+        { role: 'user' as const, content: 'No time on Saturday', timestamp: '2026-06-15T09:00:00.000Z' },
+        { role: 'assistant' as const, content: 'Moved it.', timestamp: '2026-06-15T09:00:20.000Z' },
+      ],
+    }
+    // Recorded while the reply was being written: after the athlete's message,
+    // before the reply was saved.
+    const events = planUpdateEvents([entry({ recordedAt: '2026-06-15T09:00:10.000Z' })])
+    const feed = buildFeed([exchange], events)
+    // Newest first: the line is newer than the exchange, so it reads below it.
+    expect(feed.map((item) => item.type)).toEqual(['event', 'exchange'])
+  })
+
+  it('keeps a line from before the athlete wrote above their message', () => {
+    const exchange = {
+      id: 'x',
+      messages: [{ role: 'user' as const, content: 'Hi', timestamp: '2026-06-15T09:00:00.000Z' }],
+    }
+    const feed = buildFeed([exchange], planUpdateEvents([entry({ recordedAt: '2026-06-15T08:00:00.000Z' })]))
+    expect(feed.map((item) => item.type)).toEqual(['exchange', 'event'])
   })
 })

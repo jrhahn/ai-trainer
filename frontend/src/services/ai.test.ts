@@ -102,7 +102,7 @@ describe('analyseStravaActivities', () => {
     })
   })
 
-  it('includes the source when analysing Intervals.icu activities', async () => {
+  it('includes the source when analysing intervals.icu activities', async () => {
     mockApiFetch.mockResolvedValue({
       assessment: { riderType: 'allrounder', estimatedFTP: 250 },
     })

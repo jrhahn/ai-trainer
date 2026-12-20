@@ -70,7 +70,7 @@ describe('DayActivities (ai-trainer-ops#47, #48)', () => {
     render(<DayActivities date={day} />)
 
     expect(screen.getByText('Morning Ride')).toBeInTheDocument()
-    expect(screen.getByText('1h 30m')).toBeInTheDocument()
+    expect(screen.getByText('1 h 30 min')).toBeInTheDocument()
     expect(screen.getByText('Entered by you')).toBeInTheDocument()
     expect(screen.getByText('30 min')).toBeInTheDocument()
     expect(screen.getAllByRole('listitem')).toHaveLength(2)

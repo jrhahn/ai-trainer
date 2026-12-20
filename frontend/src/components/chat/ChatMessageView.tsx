@@ -7,6 +7,8 @@ import RaceOffer from '../RaceOffer'
 import CoachSaw from '../CoachSaw'
 import DaySummaries from './DaySummaries'
 import ReplyNotes from './ReplyNotes'
+import HealthNotes from './HealthNotes'
+import { isHealthNote } from '../../utils/healthNotes'
 import WrongFlag from '../WrongFlag'
 import { button } from '../ui'
 import CoachAvatar from './CoachAvatar'
@@ -35,6 +37,8 @@ export default function ChatMessageView({
   onRetry: (failedUserMessage?: string) => void
 }) {
   const t = useT()
+  const healthNotes = (msg.notes ?? []).filter(isHealthNote)
+  const otherNotes = (msg.notes ?? []).filter((note) => !isHealthNote(note))
   return (
     <div className={`flex gap-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
       {msg.role === 'assistant' && <CoachAvatar />}
@@ -57,8 +61,8 @@ export default function ChatMessageView({
             )}
             <p className="mt-2 text-gray-500">
               {msg.planUpdateCount === 1
-                ? t('Training plan updated: 1 day modified.')
-                : t('Training plan updated: {count} days modified.', { count: msg.planUpdateCount })}
+                ? t('I changed 1 day in your plan.')
+                : t('I changed {count} days in your plan.', { count: msg.planUpdateCount })}
             </p>
           </>
         ) : msg.role === 'assistant' ? (
@@ -70,10 +74,13 @@ export default function ChatMessageView({
             notes ran straight on from the reply in the same size and grey, so
             "this reply also changes Sunday" read as the coach contradicting
             itself (review of 2026-11-01, ai-trainer-ops#338 A10). */}
-        {msg.role === 'assistant' && ((msg.daySummaries?.length ?? 0) > 0 || (msg.notes?.length ?? 0) > 0) && (
+        {/* A health topic gets a box of its own, before the rest of the
+            app's part (ai-trainer-ops#391 U4). */}
+        {msg.role === 'assistant' && healthNotes.length > 0 && <HealthNotes notes={healthNotes} />}
+        {msg.role === 'assistant' && ((msg.daySummaries?.length ?? 0) > 0 || otherNotes.length > 0) && (
           <div data-testid="reply-aside" className="mt-3 space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3 text-xs">
             {msg.daySummaries && <DaySummaries items={msg.daySummaries} />}
-            {msg.notes && <ReplyNotes notes={msg.notes} />}
+            <ReplyNotes notes={otherNotes} />
           </div>
         )}
         {msg.role === 'assistant' && <ReplyConfirmations msg={msg} />}

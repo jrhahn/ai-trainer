@@ -502,8 +502,8 @@ async def test_the_line_comes_once_per_topic_and_again_for_a_new_one(
     assert not set(_kinds(again)) & reply_notes.NOT_A_DOCTOR_KINDS
     assert "not_a_doctor_injury" in _kinds(knee)
     assert "not_a_doctor_warning" in _kinds(warning)
-    # The red flag's own note first, then the line.
-    assert _kinds(warning)[0] == "red_flag"
+    # The red flag's own notes first, the emergency line leading, then the line.
+    assert _kinds(warning)[:2] == ["red_flag_emergency", "red_flag"]
     assert not set(_kinds(plain)) & reply_notes.NOT_A_DOCTOR_KINDS
     # One line per reply at most.
     for body in (first, again, knee, warning, plain):

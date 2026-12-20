@@ -11,7 +11,7 @@ import {
   type AthletePerformanceAttribute,
   type AthletePerformanceModel,
 } from '../services/user'
-import { useT } from '../i18n'
+import { formatNumber, useLanguage, useT, type Language } from '../i18n'
 import { PERFORMANCE_HYPOTHESES_QUERY_KEY, PERFORMANCE_MODEL_QUERY_KEY } from '../queries/keys'
 import { usePlanText, usePlanTextPending } from '../hooks/usePlanTranslations'
 import TranslationNote from './TranslationNote'
@@ -78,32 +78,34 @@ function isKnown(attr: AthletePerformanceAttribute): boolean {
   return attr.estimate != null || Boolean(attr.score && attr.score !== 'unknown')
 }
 
-function attributeValue(attr: AthletePerformanceAttribute): string {
+function attributeValue(attr: AthletePerformanceAttribute, language: Language): string {
   if (attr.estimate != null) {
-    return `${attr.estimate}${attr.unit ? ` ${attr.unit}` : ''}`
+    // A decimal comma in German (ai-trainer-ops#391 U2).
+    return `${formatNumber(attr.estimate, language, 3)}${attr.unit ? ` ${attr.unit}` : ''}`
   }
   // Only called for a known attribute, so without an estimate it has a score.
   return humanize(attr.score as string)
 }
 
 /** The bounds of an estimate the data does not pin down to a point (#604). */
-function attributeRange(attr: AthletePerformanceAttribute): string | null {
+function attributeRange(attr: AthletePerformanceAttribute, language: Language): string | null {
   const { estimateLow: low, estimateHigh: high } = attr
   if (low == null || high == null || high <= low) return null
-  return `${low}–${high}${attr.unit ? ` ${attr.unit}` : ''}`
+  return `${formatNumber(low, language, 3)}–${formatNumber(high, language, 3)}${attr.unit ? ` ${attr.unit}` : ''}`
 }
 
 function AttributeRow({ name, attr }: { name: string; attr: AthletePerformanceAttribute }) {
   const t = useT()
   const label = t(ATTRIBUTE_LABELS[name] ?? humanize(name))
-  const range = attributeRange(attr)
+  const language = useLanguage()
+  const range = attributeRange(attr, language)
   return (
     <div className="py-2 border-b border-gray-50 last:border-0">
       <div className="flex items-center justify-between gap-3">
         <span className="text-sm font-medium text-gray-700">{label}</span>
         <div className="flex items-center gap-3">
           <span className="text-sm font-semibold text-gray-900 tabular-nums">
-            {t(attributeValue(attr))}
+            {t(attributeValue(attr, language))}
           </span>
           <ConfidenceBar confidence={attr.confidence} />
         </div>

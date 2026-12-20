@@ -333,7 +333,7 @@ describe('AIChat', () => {
       fireEvent.scroll(feed)
 
       release([planEntry({ recordedAt: '2026-06-15T10:10:00.000Z' })])
-      await screen.findByText('Coach chat')
+      await screen.findByText('From our chat')
       expect(feed.scrollTop).toBe(200)
     })
 
@@ -813,7 +813,7 @@ describe('AIChat', () => {
     await userEvent.click(screen.getByRole('button', { name: /Send message/i }))
 
     await waitFor(() => expect(screen.getByText('I would swap tomorrow to a recovery ride.')).toBeInTheDocument())
-    expect(screen.queryByText(/Training plan updated/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/in your plan\./i)).not.toBeInTheDocument()
     expect(getPlan().find((d) => d.date === tomorrow)?.workoutType).toBe('intervals')
   })
 
@@ -838,7 +838,7 @@ describe('AIChat', () => {
     await userEvent.click(screen.getByRole('button', { name: /Send message/i }))
 
     await waitFor(() => {
-      expect(screen.getByText(/Training plan updated: 1 day modified/i)).toBeInTheDocument()
+      expect(screen.getByText('I changed 1 day in your plan.')).toBeInTheDocument()
     })
 
     const updatedDay = getPlan().find((d) => d.date === tomorrow)
@@ -870,7 +870,7 @@ describe('AIChat', () => {
     await userEvent.click(screen.getByRole('button', { name: /Send message/i }))
 
     await waitFor(() => {
-      expect(screen.getByText(/Training plan updated: 1 day modified/i)).toBeInTheDocument()
+      expect(screen.getByText('I changed 1 day in your plan.')).toBeInTheDocument()
     })
 
     const plan = getPlan()
@@ -1333,7 +1333,7 @@ describe('AIChat — Coach Timeline events', () => {
     mockFetchPlanHistory.mockResolvedValue([planEntry()])
     render(<AIChat />)
 
-    expect(await screen.findByText('Coach chat')).toBeInTheDocument()
+    expect(await screen.findByText('From our chat')).toBeInTheDocument()
     expect(screen.getByText(/Added recovery — Recovery Ride/)).toBeInTheDocument()
   })
 
@@ -1351,13 +1351,13 @@ describe('AIChat — Coach Timeline events', () => {
     mockFetchPlanHistory.mockResolvedValue([planEntry()])
     mockFetchAthleteOpenQuestions.mockResolvedValue([openQuestion()])
     render(<AIChat />)
-    expect(await screen.findByText('Coach chat')).toBeInTheDocument()
+    expect(await screen.findByText('From our chat')).toBeInTheDocument()
     expect(await screen.findByText('Open question')).toBeInTheDocument()
     const fetches = mockFetchPlanHistory.mock.calls.length
 
     act(() => useAppStore.getState().setUiLanguage('de'))
 
-    expect(await screen.findByText('Coach-Chat')).toBeInTheDocument()
+    expect(await screen.findByText('Aus unserem Chat')).toBeInTheDocument()
     expect(screen.getByText('Offene Frage')).toBeInTheDocument()
     expect(screen.getByText(/Hinzugefügt: Erholung — Recovery Ride/)).toBeInTheDocument()
     expect(mockFetchPlanHistory).toHaveBeenCalledTimes(fetches)
@@ -1372,12 +1372,12 @@ describe('AIChat — Coach Timeline events', () => {
     ])
     render(<AIChat />)
 
-    const title = await screen.findByText('Plan generation')
+    const title = await screen.findByText('Your new plan')
     const event = title.closest('[data-testid="timeline-event"]')!
     expect(event.tagName).toBe('DETAILS')
     expect(event).toHaveClass('text-xs', 'text-gray-500')
     expect(event).not.toHaveAttribute('open')
-    expect(within(event as HTMLElement).getByText('2 days updated (2 added)')).toBeInTheDocument()
+    expect(within(event as HTMLElement).getByText('Your plan changed on 2 days (2 new)')).toBeInTheDocument()
 
     await userEvent.click(title)
     expect(event).toHaveAttribute('open')
@@ -1443,7 +1443,7 @@ describe('AIChat — Coach Timeline events', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('timeline-event')).not.toBeInTheDocument()
     })
-    expect(screen.queryByText('Coach chat')).not.toBeInTheDocument()
+    expect(screen.queryByText('From our chat')).not.toBeInTheDocument()
     expect(screen.queryByText('Open question')).not.toBeInTheDocument()
   })
 
@@ -1460,13 +1460,31 @@ describe('AIChat — Coach Timeline events', () => {
     mockFetchPlanHistory.mockResolvedValue([planEntry({ recordedAt: '2026-06-15T10:02:00.000Z' })])
     render(<AIChat />)
 
-    const planUpdate = await screen.findByText('Coach chat')
+    const planUpdate = await screen.findByText('From our chat')
     const newerAnswer = screen.getByText('Newer answer')
     const olderQuestion = screen.getByText('Older question')
 
     // In time order: older exchange → plan update → newer exchange.
     expect(olderQuestion.compareDocumentPosition(planUpdate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(planUpdate.compareDocumentPosition(newerAnswer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('puts the line a message set off below that message and its reply (ai-trainer-ops#391 U5)', async () => {
+    setupStore({
+      chatHistory: [
+        { role: 'user', content: 'No time on Saturday', timestamp: '2026-06-15T10:00:00.000Z' },
+        { role: 'assistant', content: 'Moved it to Sunday.', timestamp: '2026-06-15T10:00:30.000Z' },
+      ],
+    })
+    // Recorded while the reply was written: after the message, before the reply.
+    mockFetchPlanHistory.mockResolvedValue([planEntry({ recordedAt: '2026-06-15T10:00:10.000Z' })])
+    render(<AIChat />)
+
+    const planUpdate = await screen.findByText('From our chat')
+    const question = screen.getByText('No time on Saturday')
+    const reply = screen.getByText('Moved it to Sunday.')
+    expect(question.compareDocumentPosition(planUpdate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(reply.compareDocumentPosition(planUpdate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })
 
@@ -2229,8 +2247,8 @@ describe('AIChat: a reported session is offered for entry (ai-trainer-ops#166)',
   it('offers to enter it under the reply, with what was said', async () => {
     setupStore()
     await send(said)
-    expect(screen.getByText('Shall I enter this as a session?')).toBeInTheDocument()
-    expect(screen.getByText('Ride · 60 min · 30 km · 200 W NP')).toBeInTheDocument()
+    expect(screen.getByText('Shall I enter this as an activity?')).toBeInTheDocument()
+    expect(screen.getByText('Cycling · 60 min · 30 km · 200 W NP')).toBeInTheDocument()
   })
 
   it('does not offer it when a device already brought the ride in', async () => {
@@ -2240,13 +2258,13 @@ describe('AIChat: a reported session is offered for entry (ai-trainer-ops#166)',
       ],
     })
     await send(said)
-    expect(screen.queryByText('Shall I enter this as a session?')).not.toBeInTheDocument()
+    expect(screen.queryByText('Shall I enter this as an activity?')).not.toBeInTheDocument()
   })
 
   it('does not offer anything for a question', async () => {
     setupStore()
     await send('should I ride 90 min today?')
-    expect(screen.queryByText('Shall I enter this as a session?')).not.toBeInTheDocument()
+    expect(screen.queryByText('Shall I enter this as an activity?')).not.toBeInTheDocument()
   })
 })
 

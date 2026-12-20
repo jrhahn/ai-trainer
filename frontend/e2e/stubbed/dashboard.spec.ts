@@ -233,10 +233,10 @@ test.describe('a stranger finishes onboarding', () => {
     // Behind the "+" beside the chat input (ai-trainer-ops#353).
     await page.getByRole('button', { name: 'Add an activity or a race' }).click()
     await page.getByRole('button', { name: /add activity/i }).click()
-    await page.getByRole('button', { name: /^run$/i }).click()
+    await page.getByRole('button', { name: /^running$/i }).click()
     await page.getByLabel('Duration (minutes)').fill('45')
     await page.getByRole('button', { name: 'Save session' }).click()
-    await expect(page.getByRole('heading', { name: 'Log a session' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Log an activity' })).toHaveCount(0)
     // Today's activity is an item in the coach feed (ai-trainer-ops#351).
     await expect(page.getByTestId('feed-activity').first()).toBeVisible()
     await expect(page.getByText('Entered by you').first()).toBeVisible()

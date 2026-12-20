@@ -1,6 +1,7 @@
 import type { PlanDayHistoryEntry } from '../services/user'
 import type { TrainingDay } from '../types/domain'
 import { english, translate, type Language, type Translate } from '../i18n'
+import { formatMinutes } from './duration'
 
 /**
  * Athlete-friendly labels for the raw backend trigger keys (issue #357). The
@@ -9,21 +10,22 @@ import { english, translate, type Language, type Translate } from '../i18n'
  */
 const SOURCE_LABELS: Record<string, string> = {
   user_edit: 'Your edit',
-  coach_chat: 'Coach chat',
-  next_ride: 'Next-ride recommendation',
-  generate: 'Plan generation',
-  adapt: 'Auto-adaptation',
-  auto_adapt: 'Auto-adaptation',
-  nightly_maintenance: 'Nightly tune-up',
-  ride_review: 'Post-ride adaptation',
+  // Plain words for the chat's system line (ai-trainer-ops#391 U5).
+  coach_chat: 'From our chat',
+  next_ride: 'Suggestion for your next ride',
+  generate: 'Your new plan',
+  adapt: 'Automatic adjustment',
+  auto_adapt: 'Automatic adjustment',
+  nightly_maintenance: 'Nightly plan check',
+  ride_review: 'After your ride',
   // The coach's one look at the rides an intervals.icu connect brought in (ai-trainer-ops#306);
   // older history still names it.
   history_review: 'Look at your imported rides',
   // The plan rebuilt from those rides, in place of the look (ai-trainer-ops#306, (c)).
   history_rebuild: 'Rebuilt from your imported rides',
-  activity_import: 'Activity synced',
+  activity_import: 'After a synced activity',
   manual_match: 'Match you confirmed',
-  workout_log: 'Session you logged',
+  workout_log: 'Activity you logged',
   heart_rate_caution: 'Heart-rate targets removed',
   // Well again: the sessions the illness turned into rest (ai-trainer-ops#232).
   illness_return: 'Sessions back after the illness',
@@ -49,7 +51,9 @@ export function sourceLabel(source: string, t: Translate = english): string {
 }
 
 /**
- * A short human diff of what a change did to a day. Compares the fields an
+ * What a change did to a day, in plain words (ai-trainer-ops#391 U5): "rest
+ * instead of endurance, 45 min instead of 1 h 30 min". It used to read like a
+ * log ("type endurance → rest, duration 90 → 45 min"). Compares the fields an
  * athlete cares about (type, title, duration). Handles create/remove where one
  * side is null.
  */
@@ -75,32 +79,31 @@ export function summarizeDayChange(
   }
 
   const parts: string[] = []
+  const insteadOf = (to: string | null, from: string | null) =>
+    to && from
+      ? t('{to} instead of {from}', { to, from })
+      : to
+        ? t('now {to}', { to })
+        : t('no longer {from}', { from: from ?? '' })
   if (oldDay.workoutType !== newDay.workoutType) {
     parts.push(
-      t('type {from} → {to}', {
-        from: oldDay.workoutType ? t(oldDay.workoutType) : '—',
-        to: newDay.workoutType ? t(newDay.workoutType) : '—',
-      }),
+      insteadOf(newDay.workoutType ? t(newDay.workoutType) : null, oldDay.workoutType ? t(oldDay.workoutType) : null),
     )
   }
   if (oldDay.title !== newDay.title) {
     parts.push(
-      t('title “{from}” → “{to}”', {
-        from: oldDay.title ? shown(oldDay.title) : '—',
-        to: newDay.title ? shown(newDay.title) : '—',
-      }),
+      insteadOf(
+        newDay.title ? t('“{title}”', { title: shown(newDay.title) }) : null,
+        oldDay.title ? t('“{title}”', { title: shown(oldDay.title) }) : null,
+      ),
     )
   }
   if (oldDay.durationMinutes !== newDay.durationMinutes) {
-    parts.push(
-      t('duration {from} → {to} min', {
-        from: oldDay.durationMinutes ?? '—',
-        to: newDay.durationMinutes ?? '—',
-      }),
-    )
+    const minutes = (value: number | null | undefined) => (value ? formatMinutes(value) : null)
+    parts.push(insteadOf(minutes(newDay.durationMinutes), minutes(oldDay.durationMinutes)))
   }
   if (!oldDay.completed && newDay.completed) {
-    parts.push(t('marked complete'))
+    parts.push(t('marked as done'))
   }
   return parts.length > 0 ? parts.join(', ') : t('Minor adjustment')
 }
@@ -121,10 +124,10 @@ export function describeEntry(
   if (entry.applied) {
     return `${label}: ${summary}`
   }
-  return t('{source} wanted to {change} but kept your version', {
+  return t('{source}: suggested {change}, your version stayed', {
     source: label,
     // Mid-sentence in English; German nouns keep their capital.
-    change: language === 'en' ? summary.toLowerCase() : summary,
+    change: language === 'en' ? summary.charAt(0).toLowerCase() + summary.slice(1) : summary,
   })
 }
 

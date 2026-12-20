@@ -8,13 +8,14 @@ import type { RaceEvent, RideMetricPoint, TrainingDay } from '../store/useAppSto
 import { parseLocalDate } from '../utils/workout'
 import { sessionIcon } from '../utils/sessionIcon'
 import { formatPlanDuration } from '../utils/planDuration'
+import { formatSeconds } from '../utils/duration'
 import { sessionKey, sessionLabel } from '../utils/planSessions'
 import { isCyclingSession, planSport, planSportLabel } from '../utils/planSport'
 import WeatherBadge from './WeatherBadge'
 import RaceEventEditor from './RaceEventEditor'
 import { addMonths, calendarWeeks, formatDistance, formatIsoDate, startOfMonth } from '../utils/calendarGrid'
 import { sportTypeText } from '../utils/activityType'
-import { localeTag, useLanguage, useT, type Language } from '../i18n'
+import { localeTag, useLanguage, useT } from '../i18n'
 import { usePlanText } from '../hooks/usePlanTranslations'
 import { useIsPhone } from '../hooks/useIsPhone'
 import { cardFrame, cardTitle, iconButton, textButton } from './ui'
@@ -58,16 +59,6 @@ interface Props {
   onRaceEventAdded?: (event: RaceEvent) => void
   onRaceEventRemoved?: (event: RaceEvent) => void
   onRaceEventUpdated?: (event: RaceEvent) => void
-}
-
-/** Short duration label for a logged ride, e.g. "1h 5m" or "45m". */
-function formatLoggedDuration(seconds: number | undefined, language: Language = 'en'): string {
-  if (!seconds || seconds <= 0) return ''
-  const h = Math.floor(seconds / 3600)
-  const m = Math.round((seconds % 3600) / 60)
-  // "1 h 5 min" in German, "1h 5m" in English (ai-trainer-ops#121).
-  if (language === 'de') return h > 0 ? `${h} h ${m} min` : `${m} min`
-  return h > 0 ? `${h}h ${m}m` : `${m}m`
 }
 
 /** Colour + label describing how a logged ride lines up with the plan (#369). */
@@ -248,7 +239,7 @@ export default function TrainingCalendar({
                           and a planned day nothing was logged for. */}
                       {rides.map((ride) => {
                         const status = loggedRideStatus(ride, Boolean(headlineSession(sessions)))
-                        const duration = formatLoggedDuration(ride.durationSeconds, language)
+                        const duration = formatSeconds(ride.durationSeconds)
                         return (
                           <span key={rideKey(ride)} className="flex items-center gap-1.5 text-gray-500">
                             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${status.dot}`} aria-hidden="true" />
@@ -374,7 +365,7 @@ export default function TrainingCalendar({
                       <div className="mt-1 space-y-0.5">
                         {rides.slice(0, 2).map((ride) => {
                           const status = loggedRideStatus(ride, Boolean(day))
-                          const duration = formatLoggedDuration(ride.durationSeconds, language)
+                          const duration = formatSeconds(ride.durationSeconds)
                           const sport = t(sportTypeText(ride.sportType))
                           return (
                             <div

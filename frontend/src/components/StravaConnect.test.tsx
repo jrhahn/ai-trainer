@@ -16,6 +16,9 @@ vi.mock('../services/strava', () => ({
 
 beforeEach(() => {
   useAppStore.getState().resetAll()
+  // The component as it works where a direct connection is offered; milestone 1
+  // offers none (utils/stravaRoute, ai-trainer-ops#391 U6).
+  useAppStore.setState({ stravaAvailable: true })
   vi.clearAllMocks()
   mockGetStravaAuthUrl.mockResolvedValue('https://www.strava.com/oauth/authorize?client_id=123')
   mockDisconnectStrava.mockResolvedValue(undefined)
@@ -26,7 +29,7 @@ describe('StravaConnect', () => {
     useAppStore.setState({ authToken: 'tok-123', stravaConnection: null, stravaAvailable: false })
     render(<StravaConnect />)
     expect(screen.queryByRole('button', { name: /connect strava/i })).not.toBeInTheDocument()
-    expect(screen.getByText(/Connect your device to intervals.icu instead/)).toBeInTheDocument()
+    expect(screen.getByText(/Connect your device to intervals.icu, then intervals.icu to this app/)).toBeInTheDocument()
   })
 
   it('says the server is not set up instead of "try again" on a 503', async () => {
@@ -37,7 +40,7 @@ describe('StravaConnect', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /connect strava/i }))
 
-    expect(await screen.findByText(/cannot be connected directly on this server/)).toBeInTheDocument()
+    expect(await screen.findByText(/Strava is not connected directly here/)).toBeInTheDocument()
     expect(screen.queryByText(/Please try again/)).not.toBeInTheDocument()
   })
 
@@ -52,7 +55,7 @@ describe('StravaConnect', () => {
     await userEvent.click(screen.getByRole('button', { name: /connect strava/i }))
 
     expect(await screen.findByText(/Please try again/)).toBeInTheDocument()
-    expect(screen.queryByText(/cannot be connected directly/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/not connected directly here/)).not.toBeInTheDocument()
   })
 
   it('shows the Connect Strava button when not connected', () => {
