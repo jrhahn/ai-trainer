@@ -18,6 +18,7 @@ same confabulation for the weekly status badge (#499).
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import asdict, dataclass
 from typing import Any, Protocol
@@ -62,12 +63,21 @@ HR_SESSION_FLOOR = 0.90
 PACE_SESSION_FLOOR = 0.80
 
 # How far past the nearest bound of a planned window a measured figure may sit
-# and still read as on plan in the explanation (ai-trainer-ops#390): 184 W NP
-# against a 135-180 W range is 2 % over, and a whole paragraph of correction
-# about it is what the owner called demotivating. Within this share the
-# explanation calls the part "slightly over/under, within tolerance" and never
-# makes it the tip. It describes the score; it does not change it.
+# and still count as on plan (ai-trainer-ops#390): 184 W NP against a 135-180 W
+# range is 2 % over, and docking points for it is demotivating. Within this
+# share the part scores full marks, and the explanation calls it "slightly
+# over/under, within tolerance" and never makes it the tip. The verdict and
+# the score both read this one constant, so they cannot disagree.
 DEVIATION_TOLERANCE = 0.05
+
+# Past the tolerance the deduction eases in instead of starting at full rate:
+# it grows quadratically over the next ``DEVIATION_RAMP`` of deviation and
+# linearly at the full slope after that, so the curve has no step and no kink
+# (#390). The slopes are points per unit of deviation once fully ramped in;
+# power is the stricter of the two, as it was before.
+DEVIATION_RAMP = 0.05
+POWER_DEDUCTION_SLOPE = 300.0
+DURATION_DEDUCTION_SLOPE = 200.0
 
 _PACE = re.compile(r"^\s*(\d{1,2}):([0-5]\d)\s*(?:/\s*km)?\s*$", re.IGNORECASE)
 
@@ -197,11 +207,48 @@ def effective_planned_minutes(day: dict, actual_seconds: float) -> float:
     return actual_minutes
 
 
+def deviation_score(deviation: float, slope: float) -> int:
+    """0-100 for a relative ``deviation`` from the nearest bound of a target.
+
+    Nothing is deducted within :data:`DEVIATION_TOLERANCE`. Past it the
+    deduction is ``slope * e**2 / (2 * DEVIATION_RAMP)`` for the excess ``e``
+    up to :data:`DEVIATION_RAMP`, then ``slope * (e - DEVIATION_RAMP / 2)``:
+    value and slope are continuous at both joins. With the two slopes:
+
+    ====================  =====  ========
+    deviation             power  duration
+    ====================  =====  ========
+    0-5 %                 100    100
+    7 %                   99     99
+    10 %                  93     95
+    15 %                  78     85
+    20 %                  63     75
+    30 %                  33     55
+    50 %                  0      15
+    ====================  =====  ========
+
+    Rounded half up, as the browser's ``Math.round`` does, after snapping to
+    six decimals so that 10 % over (92.4999… in floating point) reads 93 and
+    not 92: the fallback scorer in ``frontend/src/utils/rideMatch.ts`` runs the
+    same operations and lands on the same integer.
+    """
+    excess = deviation - DEVIATION_TOLERANCE
+    if excess <= 0:
+        return 100
+    if excess < DEVIATION_RAMP:
+        deduction = slope * excess * excess / (2 * DEVIATION_RAMP)
+    else:
+        deduction = slope * (excess - DEVIATION_RAMP / 2)
+    snapped = math.floor((100 - deduction) * 1e6 + 0.5) / 1e6
+    return max(0, math.floor(snapped + 0.5))
+
+
 def score_duration_match(actual_seconds: float, planned_minutes: float) -> int:
+    """Duration against ``planned_minutes``, already the nearest bound (#368)."""
     if not planned_minutes:
         return 0
     ratio = actual_seconds / 60 / planned_minutes
-    return max(0, round(100 - abs(1 - ratio) * 200))
+    return deviation_score(abs(1 - ratio), DURATION_DEDUCTION_SLOPE)
 
 
 def score_target_power(actual_power: float, target: tuple[int, int]) -> int:
@@ -210,7 +257,7 @@ def score_target_power(actual_power: float, target: tuple[int, int]) -> int:
         return 100
     edge = low if actual_power < low else high
     deviation = abs(actual_power - edge) / edge
-    return max(0, round(100 - deviation * 300))
+    return deviation_score(deviation, POWER_DEDUCTION_SLOPE)
 
 
 def _interval_values(day: dict, key: str) -> list[Any]:

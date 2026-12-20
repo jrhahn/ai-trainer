@@ -1597,7 +1597,7 @@ describe('computeMatchScore — endurance plan', () => {
     durationMinutes: 180,
   }
 
-  it('rates a 3h25 ride against a 3h endurance plan as close, not too much', () => {
+  it('rates a 3h25 ride against a 3h endurance plan as solid, not too much', () => {
     const ride = {
       stravaActivityId: 7,
       sportType: 'Ride',
@@ -1605,8 +1605,9 @@ describe('computeMatchScore — endurance plan', () => {
       tss: 140,
     } as RideMetricPoint
     const score = computeMatchScore(ride, endurancePlan)
-    expect(score).toBeGreaterThanOrEqual(60)
-    expect(matchScoreLabel(score, endurancePlan)).toBe('Close')
+    // 14 % over: past the 5 % tolerance, on the gentle curve (ai-trainer-ops#390).
+    expect(score).toBe(87)
+    expect(matchScoreLabel(score, endurancePlan)).toBe('Solid')
   })
 
   it('anchors coach match prompts to the displayed label and score', () => {
@@ -1619,7 +1620,7 @@ describe('computeMatchScore — endurance plan', () => {
     const score = computeMatchScore(ride, endurancePlan)
     const prompt = buildMatchCoachPrompt(ride, endurancePlan, score)
 
-    expect(prompt).toContain('The app shows "Close (72%)"')
+    expect(prompt).toContain('The app shows "Solid (87%)"')
     // The rule against invented data-quality causes is the coach prompt's
     // (backend prompts.py), not words in the athlete's message (ai-trainer-ops#338).
     expect(prompt).not.toContain('do not invent data-quality causes')

@@ -152,21 +152,22 @@ describe('computeMatchScore', () => {
   })
 
   it('penalises duration deviation', () => {
-    // Actual 48 min vs planned 60 min (−20 %) → ratio = 0.8 → score = max(0, 100 − 40) = 60
+    // Actual 48 min vs planned 60 min (−20 %): 15 % past the tolerance on the
+    // gentle curve (ai-trainer-ops#390) → 100 − 200 × (0.15 − 0.025) = 75
     const ride = makeRideForScore({ durationSeconds: 48 * 60 })
     const score = computeMatchScore(ride, { durationMinutes: 60 })
-    expect(score).toBe(60)
+    expect(score).toBe(75)
   })
 
-  it('returns 0 when actual duration is half the planned', () => {
+  it('scores half the planned duration clearly low', () => {
     const ride = makeRideForScore({ durationSeconds: 30 * 60 })
     const score = computeMatchScore(ride, { durationMinutes: 60 })
-    expect(score).toBe(0)
+    expect(score).toBe(15)
   })
 
   it('penalises power outside the target zone', () => {
-    // NP = 350 W, zone high = 320 W → deviation = 30/320 ≈ 9.4 % → score = max(0, 100 − 28) = 72
-    const ride = makeRideForScore({ normalizedPowerW: 350, durationSeconds: 60 * 60 })
+    // NP = 380 W, zone high = 320 W → deviation ≈ 18.8 % → power 66, averaged with duration 100
+    const ride = makeRideForScore({ normalizedPowerW: 380, durationSeconds: 60 * 60 })
     const score = computeMatchScore(ride, basePlan)
     expect(score).toBeGreaterThan(0)
     expect(score).toBeLessThan(90)
