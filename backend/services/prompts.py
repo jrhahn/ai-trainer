@@ -108,6 +108,20 @@ PLAN_TIMING_GUIDANCE = (
     "often days away — never assume it is today, and never compute a weekday from memory."
 )
 
+# The dashboard summary is shown again on later days while nothing new has
+# happened (ai-trainer-ops#391), so it names days the way they stay true: by
+# weekday and date. The plan days and activities in its input carry both.
+SUMMARY_DAY_NAMING_RULE = (
+    "This summary stays on the dashboard for several days, so name every day by its "
+    'weekday and date as the input gives them (for example "Saturday, 26 December" '
+    'or "Samstag, 26. Dezember"), never by a word that is only true today: not '
+    '"today", "tonight", "tomorrow", "yesterday", "this/next Tuesday" or '
+    '"this/next week", nor "heute", "morgen", "gestern" or "nächste Woche". '
+    "Take each weekday and date from the plan day's or activity's own fields and the "
+    "date context, never from memory. The next session is often days away — never "
+    "assume it is the day you write on."
+)
+
 # The same rule for the other direction in time. PLAN_TIMING_GUIDANCE only ever
 # covered *planned* sessions, so the coach had an anchor for the future and none
 # for the past: it called a Thursday ride "yesterday's", and when the athlete
@@ -4996,11 +5010,7 @@ def refresh_login_summary_system(reply_language: str | None = None) -> str:
         "recent activity, fitness signals, plan alignment, fatigue, or next actions when they genuinely "
         "matter. Omit categories with no meaningful signal. Be specific, warm, and encouraging — "
         "reference actual numbers from the data.\n"
-        "When you reference the next planned session, use the provided date context and the plan "
-        "entries' weekday/dateLabel/relativeDay fields to describe WHEN it occurs relative to today "
-        '(for example "today", "tomorrow", "this Saturday", or "next Tuesday"). The next '
-        "session is often days away — never assume it is today. Anchor every relative day to the "
-        "date context; never compute a weekday from memory.\n"
+        f"{SUMMARY_DAY_NAMING_RULE}\n"
         "Some activities cannot be reliably auto-classified (missing/unusable data). When the "
         "input flags a ride's classification as unknown or low/medium confidence, treat its "
         "workout type as UNCONFIRMED: do not state or imply a specific session type, training "
@@ -5050,10 +5060,10 @@ def refresh_login_summary_user(
         # may say "yesterday" from the day they were written. Without this line
         # the model counted the days itself and got them wrong.
         parts.append(
-            f"The most recent activity was on {latest_ride_date}. Use those words "
-            "when you say when it happened; never work the day out yourself, and "
-            "never repeat a relative day from the texts below, which may have been "
-            "written on an earlier day."
+            f"The most recent activity was on {latest_ride_date}. Name it by that "
+            "weekday and date when you say when it happened; never work the day out "
+            "yourself, and never repeat a relative day from the texts below, which "
+            "may have been written on an earlier day."
         )
     if estimated_ftp:
         parts.append(f"Current estimated FTP: {estimated_ftp} W")
@@ -6360,7 +6370,7 @@ def process_pending_feedbacks_system(reply_language: str | None = None) -> str:
         '"- Fatigue: ..." or "- Next session: ...". Include only the most useful takeaways from '
         "the athlete's notes, ride load, plan alignment, fatigue, or next actions when they genuinely "
         "matter. Omit categories with no meaningful signal. Be specific, warm, and encouraging — "
-        f"reference actual numbers from the data. {PLAN_TIMING_GUIDANCE}\n"
+        f"reference actual numbers from the data. {SUMMARY_DAY_NAMING_RULE}\n"
         f"{ATHLETE_LANGUAGE_RULE} The bullet labels are yours to choose, so translate "
         "those too — the examples above are English only because these instructions are."
         f"{_named_summary_language(reply_language)}"

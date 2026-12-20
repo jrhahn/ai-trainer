@@ -29,7 +29,6 @@ from services import owner_alerts
 from services.llm import AISpendingCapError
 from services import activity_analysis
 from services import ai_service, heart_rate_caution
-from services import assessment_pipeline
 from services import athlete_model_inference
 from services import insight_generation
 from services import metrics_service
@@ -1964,51 +1963,25 @@ async def process_pending_feedbacks(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="activity_ids must not be empty",
         )
-    timezone_name = _request_timezone(request)
-
-    rides = await crud.get_ride_metrics_by_activity_ids(
-        db, current_user.id, body.activity_ids
-    )
-    # rides are already sorted oldest-first by the crud helper
-
-    existing_plan = await crud.get_training_plan(db, current_user.id)
-    training_plan = existing_plan.plan if existing_plan is not None else None
-
-    assessment_dict: dict | None = None
-    if current_user.rider_assessment is not None:
-        assessment_dict = schemas.RiderAssessmentSchema.model_validate(
-            current_user.rider_assessment, from_attributes=True
-        ).model_dump(by_alias=True)
-
     async with _token_usage_scope(
         db, current_user, source="api:process-pending-feedbacks"
     ):
         try:
-            login_summary = await ai_service.generate_summary_from_ride_feedbacks(
-                rides=rides,
-                assessment=assessment_dict,
-                training_plan=training_plan or None,
+            # Persisted there, with the inputs it was written from, so the same
+            # ride asked for again gets it back without a model call
+            # (ai-trainer-ops#391).
+            login_summary = await summary_pipeline.summarise_ride_feedbacks(
+                db,
+                current_user,
+                body.activity_ids,
                 provider=resolve_user_provider(current_user),
-                timezone_name=timezone_name,
-                reply_language=await summary_pipeline.athlete_language_of(
-                    db, current_user.id
-                )
-                or interface_language(request),
+                timezone_name=_request_timezone(request),
+                interface_language=interface_language(request),
             )
         except AIRateLimitError as exc:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=_rate_limit_detail(exc),
             ) from exc
-
-    if login_summary and current_user.rider_assessment is not None:
-        # The summary node's own output: no notification, which would clear it.
-        await assessment_pipeline.record(
-            db,
-            current_user,
-            notify=False,
-            estimated_ftp=current_user.rider_assessment.estimated_ftp,
-            login_summary=login_summary,
-        )
 
     return schemas.ProcessPendingFeedbacksResponse(login_summary=login_summary)

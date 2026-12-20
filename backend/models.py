@@ -1916,6 +1916,13 @@ class RiderAssessment(Base):
     ride_insights: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_ride_feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
     login_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The last summary written, the digest of the inputs it was written from and
+    # the athlete's day it was written on (ai-trainer-ops#391). Clearing
+    # ``login_summary`` asks for a new one; these let the same inputs get the
+    # same text back without a model call (``domain.login_summary_reuse``).
+    login_summary_kept: Mapped[str | None] = mapped_column(Text, nullable=True)
+    login_summary_basis: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    login_summary_day: Mapped[date | None] = mapped_column(Date, nullable=True)
     # The dashboard's training-status chip, written by the coach rather than by
     # the browser (#499), so the label and the coach's explanation of it can
     # never disagree. Cleared by ``services.status_pipeline`` when the plan or

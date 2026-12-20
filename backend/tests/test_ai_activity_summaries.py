@@ -873,7 +873,9 @@ async def test_generate_login_summary_anchors_next_session_to_today(monkeypatch)
     assert '"weekday": "Saturday"' in user_msg
     assert '"relativeDay": "tomorrow"' in user_msg
     # System prompt instructs the model not to assume the next session is today.
-    assert "never assume it is today" in system_prompt
+    # Since ai-trainer-ops#391 the summary names days by weekday and date, as it
+    # is shown again on later days, so the rule reads "the day you write on".
+    assert "never assume it is the day you write on" in system_prompt
 
 
 # ---------------------------------------------------------------------------

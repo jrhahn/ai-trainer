@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import delete, select
@@ -34,6 +34,8 @@ async def upsert_rider_assessment(
     ride_insights: str | None = None,
     last_ride_feedback: str | None = None,
     login_summary: str | None = None,
+    login_summary_basis: str | None = None,
+    login_summary_day: date | None = None,
 ) -> models.RiderAssessment:
     """Create or update the RiderAssessment for a user and flush.
 
@@ -46,6 +48,11 @@ async def upsert_rider_assessment(
     value. ``hr_zones`` and ``ride_insights`` used to be rewritten from the
     arguments, so every write of the login summary, which passes neither,
     erased both, and the next summary was written without the ride insights.
+
+    A written ``login_summary`` is also kept with ``login_summary_basis`` and
+    ``login_summary_day``, the digest of its inputs and the day it was written
+    on (ai-trainer-ops#391). A writer that passes no basis leaves none, so its
+    text is never shown again for inputs it was not written from.
     """
     assessment = await get_rider_assessment(db, user_id)
     if assessment is None:
@@ -60,6 +67,10 @@ async def upsert_rider_assessment(
             login_summary=login_summary,
         )
         db.add(assessment)
+        if login_summary:
+            _keep_login_summary(
+                assessment, login_summary, login_summary_basis, login_summary_day
+            )
     else:
         assessment.estimated_ftp = estimated_ftp
         if rider_type is not None:
@@ -74,8 +85,22 @@ async def upsert_rider_assessment(
             assessment.last_ride_feedback = last_ride_feedback
         if login_summary:
             assessment.login_summary = login_summary
+            _keep_login_summary(
+                assessment, login_summary, login_summary_basis, login_summary_day
+            )
     await db.flush()
     return assessment
+
+
+def _keep_login_summary(
+    assessment: models.RiderAssessment,
+    text: str,
+    basis: str | None,
+    day: date | None,
+) -> None:
+    assessment.login_summary_kept = text
+    assessment.login_summary_basis = basis if day is not None else None
+    assessment.login_summary_day = day if basis else None
 
 
 async def invalidate_login_summary(db: AsyncSession, user_id: str) -> bool:
