@@ -420,3 +420,34 @@ async def test_the_coachs_reasons_are_stored_with_the_reply(db, user):
         },
         None,
     ]
+
+
+@pytest.mark.asyncio
+async def test_the_athletes_message_keeps_the_time_it_came_in(db, user):
+    """A plan change the message set off is written before the reply; the
+    message's row carries the time it came in, so the change's line in the
+    chat follows the message, not precedes it (ai-trainer-ops#391 U5)."""
+    from datetime import datetime, timezone
+
+    received = datetime.now(timezone.utc) - timedelta(seconds=30)
+
+    await _apply(
+        db, user, {"response": "Rest today."}, _captured([], received_at=received)
+    )
+
+    message, reply = await crud.get_chat_messages(db, user.id)
+    assert datetime.fromisoformat(message.timestamp) == received
+    assert datetime.fromisoformat(reply.timestamp) > received + timedelta(seconds=29)
+
+
+@pytest.mark.asyncio
+async def test_capture_notes_when_the_message_came_in(db, user):
+    from datetime import datetime, timezone
+
+    before = datetime.now(timezone.utc)
+    captured = await chat_capture.capture_from_message(
+        db, user, "Wie sieht die Woche aus?", plan=[], profile={}, timezone_name="UTC"
+    )
+
+    assert captured.received_at is not None
+    assert before <= captured.received_at <= datetime.now(timezone.utc)

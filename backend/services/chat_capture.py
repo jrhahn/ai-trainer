@@ -113,6 +113,11 @@ class Captured:
     # when the message has none or the line was under a reply on it lately
     # (ai-trainer-ops#387).
     not_a_doctor_note: str | None = None
+    # When the message came in, before anything it set off was written: the
+    # athlete's chat row carries this time, so a plan change the message made
+    # (a warning sign's hold, an illness) sorts after the message, not before
+    # it (ai-trainer-ops#391 U5). None for a Captured built elsewhere.
+    received_at: datetime | None = None
 
 
 async def capture_from_message(
@@ -126,6 +131,7 @@ async def capture_from_message(
 ) -> Captured:
     """Everything the chat reads from the athlete's own words before it asks the
     model, in the order ask_trainer always read it (ai-trainer-ops#247)."""
+    received_at = datetime.now(timezone.utc)
     (
         availability_constraints,
         lifted_constraints,
@@ -253,6 +259,7 @@ async def capture_from_message(
             timezone_name,
             ill=bool(ended_illness) or fever_return,
         ),
+        received_at=received_at,
     )
 
 

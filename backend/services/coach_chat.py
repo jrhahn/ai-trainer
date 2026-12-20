@@ -213,8 +213,12 @@ async def apply_reply(
         )
     notes.extend(result.get("notes") or [])
 
-    user_message_time = datetime.now(timezone.utc)
-    assistant_message_time = user_message_time + timedelta(microseconds=1)
+    # The athlete's message at the time it came in, before the plan changes it
+    # set off, so their lines in the chat follow it (ai-trainer-ops#391 U5).
+    # The reply at the time it is stored, after them.
+    now = datetime.now(timezone.utc)
+    user_message_time = captured.received_at or now
+    assistant_message_time = max(now, user_message_time + timedelta(microseconds=1))
     requested_updates = result.get("plan_updates") or []
     plan_updates = _filter_plan_updates_for_availability_constraints(
         requested_updates,

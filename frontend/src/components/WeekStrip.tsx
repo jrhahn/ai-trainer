@@ -158,18 +158,21 @@ export default function WeekStrip({
                   icons.map((Icon, i) => <Icon key={i} size={13} aria-hidden="true" />)
                 )}
               </span>
-              {/* The day's own title and its duration, at every width
-                  (ai-trainer-ops#90). A phone leaves about 44 px a column, so
-                  there the title is in the week cards' size, wraps between
-                  words or at a hyphen and stops after two lines. No `truncate`:
-                  one line would cut every title after five letters. And no
-                  break inside a word: "break-words" split "Sweetspot" into
-                  "Swee" and "t…" (ai-trainer-ops#391 U3); a word too long for
-                  the column ends in an ellipsis instead. */}
+              {/* The day's own title and its duration (ai-trainer-ops#90).
+                  A phone leaves about 44 px a column: there the open week
+                  reads like the closed one, the icon and the duration, and the
+                  title only on a day without a duration ("Ruhetag"); the hero
+                  below names the chosen day in full. Squeezed into the column,
+                  "Sweetspot-Intervalle" broke into "Swee" and "t…" or
+                  "Swe…"/"pot-…" (ai-trainer-ops#391 U3). From `sm` up the
+                  title wraps between words or at a hyphen, stops after two
+                  lines, and a word too long ends in an ellipsis. */}
               {/* Dimmed while its German is being written (ai-trainer-ops#271). */}
               <span
                 lang={titleLang}
                 className={`mt-1.5 line-clamp-2 w-full overflow-hidden text-ellipsis break-normal hyphens-auto text-[11px] leading-tight text-gray-700 sm:text-sm${
+                  duration ? ' max-sm:hidden' : ''
+                }${
                   sessions.length === 1 && isPending(sessions[0].title) ? ' opacity-60' : ''
                 }`}
               >
@@ -179,7 +182,7 @@ export default function WeekStrip({
                     ? (shownTitle && withoutOwnWeekday(shownTitle, date)) || t(styles[0].label)
                     : t('{count} sessions', { count: sessions.length })}
               </span>
-              {duration && <span className="mt-0.5 text-[11px] leading-tight tabular-nums sm:text-sm">{duration}</span>}
+              {duration && <span className="mt-0.5 text-[11px] leading-tight tabular-nums max-sm:mt-1.5 sm:text-sm">{duration}</span>}
               {keptFree && <span className="mt-0.5 text-[10px] leading-tight text-gray-400 sm:text-xs">{t('kept free')}</span>}
               {sessions.length > 0 && sessions.every((s) => s.completed) && (
                 <Check size={12} className="mt-1 text-gray-500" aria-hidden="true" />
