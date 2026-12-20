@@ -90,6 +90,10 @@ WEEKDAYS_DE = (
     "Samstag",
     "Sonntag",
 )
+# A day of the coming fortnight no writer planned: a rest day, said as one
+# (ai-trainer-ops#391 C4). It was a missing row, which the calendar showed as
+# nothing and the nightly run read as a plan too short.
+FREE_DAY_REASON = "No session planned: a day to recover."
 FIRST_DAY_FREE = (
     "Your plan starts today with a free day; the first session is on {weekday}. "
     "Want to train today already? Tell your coach."
@@ -108,6 +112,7 @@ GERMAN = {
         "Sag es deinem Coach."
     ),
     REST_TITLE: "Ruhetag",
+    FREE_DAY_REASON: "Keine Einheit geplant: ein Tag zur Erholung.",
     OFF_DAY_REASON: "Keiner deiner Trainingstage, deshalb bleibt er frei.",
     IN_A_ROW_REASON: (
         f"Ein Ruhetag nach {MAX_DAYS_IN_A_ROW} Trainingstagen in Folge, solange der Plan "
@@ -126,6 +131,15 @@ def is_rest(day: dict) -> bool:
     except (TypeError, ValueError):
         minutes = 0
     return kind in ("rest", "off") or minutes <= 0
+
+
+def free_day(iso: str) -> dict:
+    """A rest day on ``iso``, as a row of its own (ai-trainer-ops#391 C4)."""
+    return {
+        key: value
+        for key, value in _as_rest({"date": iso, "slot": 0}, FREE_DAY_REASON).items()
+        if value is not None
+    }
 
 
 def _weekday(iso: str) -> str | None:

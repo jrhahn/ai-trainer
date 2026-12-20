@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 import crud
 import models
 from domain.passwords import hash_password
-from services import coach_summary, plan_maintenance, plan_pipeline
+from services import coach_summary, plan_maintenance, plan_pipeline, rest_days
 from services.dates import app_today
 from tests.conftest import TestSessionLocal
 
@@ -306,7 +306,14 @@ async def test_a_night_that_only_rewords_writes_and_says_nothing(
 async def test_a_night_with_a_real_change_names_only_that_day(
     monkeypatch, quiet_context, narrations
 ):
-    plan = [_ride(_iso(-1)), _ride(_iso(1)), _ride(_iso(3))]
+    # The rest day a row of its own, as the nightly fill writes it
+    # (ai-trainer-ops#391 C4), so the history holds this night's change alone.
+    plan = [
+        _ride(_iso(-1)),
+        _ride(_iso(1)),
+        rest_days.free_day(_iso(2)),
+        _ride(_iso(3)),
+    ]
     user_id = await _athlete("mixed-391@example.com", plan)
     _model_returns(
         monkeypatch,

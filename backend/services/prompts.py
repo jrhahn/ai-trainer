@@ -1463,10 +1463,6 @@ def adapt_plan_system() -> str:
         "correct answer. Rewriting a day's wording without changing the session is "
         "not a change — it is churn the athlete sees as their plan moving under them, "
         "so do not do it.\n"
-        "You may also add days that are not in the plan yet, to keep the rolling "
-        "window full: give them dates after the last day listed, inside the plan "
-        "window stated below. Add them only to extend the end of the plan, never to "
-        "duplicate a date that already exists.\n"
         # Each entry is keyed by its own date, so an entry can never move a
         # session off another date. Rescheduling is two entries or it is a
         # session silently existing twice.
@@ -1475,6 +1471,35 @@ def adapt_plan_system() -> str:
         "return TWO entries: one for its new date carrying the session, and one for "
         "the original date setting it to rest so the session does not end up on the "
         "calendar twice.\n"
+        f"{_plan_writer_rules()}"
+    )
+
+
+def fill_plan_system() -> str:
+    """System prompt: plan the days the rolling window does not hold yet
+    (ai-trainer-ops#391 C4).
+
+    Its own run, apart from adapting: "return only what you change" and "add
+    the days the plan is missing" were one prompt and pulled against each
+    other, and the plan stopped growing. Which dates are missing is decided in
+    code; this run only writes them.
+    """
+    return (
+        f"{COACH_PERSONA} The athlete's plan always covers the next "
+        f"{PLAN_HORIZON_DAYS} days. Plan the days it does not hold yet.\n"
+        'Return ONLY a valid JSON object with an "updatedDays" array. '
+        "All keys must be double-quoted. All numeric fields must be plain numbers with no units.\n"
+        'Return exactly one entry for each date listed under "Days to plan", and no '
+        "other date: the days already planned are shown so the new ones continue "
+        "them, not for you to change. A day the athlete should keep free is an entry "
+        'too, with "workoutType" "rest" and "durationMinutes" 0.\n'
+        f"{_plan_writer_rules()}"
+    )
+
+
+def _plan_writer_rules() -> str:
+    """The rules every day a plan run writes follows, adapted or new."""
+    return (
         f"{WEEKDAY_HONESTY_RULE}"
         "Hard athlete constraints are non-negotiable: if the profile, coach memory, "
         "athlete context, or recent conversation says the athlete is unavailable on a "
@@ -1577,6 +1602,7 @@ def adapt_plan_user(
     plan_commitments: str = "",
     timezone_name: str | None = None,
     athlete_words: str = "",
+    fill_dates: list[str] | None = None,
 ) -> str:
     assessment_section = (
         f"\nRider assessment: {untrusted_text.marked_json(rider_assessment)}"
@@ -1607,11 +1633,13 @@ def adapt_plan_user(
             "athlete fresh at the start line."
         )
     past_incomplete_count = sum(1 for d in incomplete_days if d.get("date", "") < today)
+    # A fill run writes new days only; moving a missed session is the
+    # adaptation's (ai-trainer-ops#391 C4).
     stale_note = (
         f"NOTE: {past_incomplete_count} session(s) are past their scheduled date and have not "
         "been completed. Reschedule these to upcoming dates (starting from today) so the athlete "
         "always has current sessions ahead of them.\n"
-        if past_incomplete_count > 0
+        if past_incomplete_count > 0 and not fill_dates
         else ""
     )
     # The days the model rewrites are annotated, and the window it may move them
@@ -1637,8 +1665,24 @@ def adapt_plan_user(
         f"Remaining plan days: {untrusted_text.marked_json(annotated_days)}"
         f"{history_section}{coherence_warnings}{commitments_section}{athlete_words}\n"
         + stale_note
-        + "Adapt the remaining days based on the feedback. Return only the days you "
-        "are changing, plus any days you are adding to extend the end of the plan."
+        + (
+            _fill_dates_section(fill_dates)
+            if fill_dates
+            else "Adapt the remaining days based on the feedback. Return only the "
+            "days you are changing."
+        )
+    )
+
+
+def _fill_dates_section(fill_dates: list[str]) -> str:
+    """The dates a fill run writes, each with its weekday (ai-trainer-ops#391 C4)."""
+    lines = []
+    for iso in fill_dates:
+        when = _parse_today(iso)
+        lines.append(f"- {iso} ({when:%A})" if when else f"- {iso}")
+    return (
+        "Days to plan — the plan holds no entry for these yet. Return one entry "
+        "for each, a rest day included, and no other date:\n" + "\n".join(lines)
     )
 
 

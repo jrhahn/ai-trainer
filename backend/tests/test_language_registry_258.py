@@ -27,6 +27,7 @@ _KNOWLEDGE = (
 EXEMPT = {
     "generate_plan": "plan texts are written in English and translated for the screen (#121)",
     "adapt_plan": "plan texts are written in English and translated for the screen (#121)",
+    "fill_plan": "plan texts are written in English and translated for the screen (#121)",
     "ask_trainer_classify": "a classifier: its answer is a category",
     "update_memory": _KNOWLEDGE,
     "extract_athlete_facts": _KNOWLEDGE,

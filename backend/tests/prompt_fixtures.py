@@ -89,6 +89,7 @@ BUILDERS: dict[str, Callable[[], str]] = {
     "analyse_activities_running": lambda: p.analyse_activities_system("running", None),
     "generate_plan": p.generate_plan_system,
     "adapt_plan": p.adapt_plan_system,
+    "fill_plan": p.fill_plan_system,
     "week_goals": p.week_goals_system,
     "plan_text_translation_de": lambda: p.plan_text_translation_system("German"),
     "opening_message_en_cycling": lambda: p.opening_message_system(

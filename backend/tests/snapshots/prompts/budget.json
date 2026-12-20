@@ -10,6 +10,7 @@
   "evaluate_inquiry_answer": 6130,
   "evaluate_inquiry_answer_final_de": 6131,
   "extract_athlete_facts": 2131,
+  "fill_plan": 14978,
   "generate_athlete_hypotheses": 3050,
   "generate_athlete_insights": 2865,
   "generate_athlete_predictions": 1899,

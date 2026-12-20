@@ -78,6 +78,7 @@ _BUCKET_OF_SOURCE = {
     "step:contradiction-detection": SCHEDULED,
     "step:open-question-generation": SCHEDULED,
     "step:plan-maintenance": SCHEDULED,
+    "step:plan-fill": SCHEDULED,
     "job:strava-sync": RIDE_REVIEW,
     "job:intervals-sync": RIDE_REVIEW,
     "api:review-new-rides": RIDE_REVIEW,

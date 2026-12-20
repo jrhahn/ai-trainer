@@ -84,9 +84,10 @@ def test_a_missed_rest_day_is_not_a_missed_session():
     assert plan_maintenance.maintenance_reasons(plan, "2026-06-09") == []
 
 
-def test_a_short_window_is_a_reason():
+def test_a_short_window_is_no_reason_to_adapt():
+    """The fill writes the missing days, a step of its own (ai-trainer-ops#391 C4)."""
     plan = _window(count=4)
-    assert plan_maintenance.maintenance_reasons(plan, "2026-06-09") == ["short_horizon"]
+    assert plan_maintenance.maintenance_reasons(plan, "2026-06-09") == []
 
 
 # ---------------------------------------------------------------------------
@@ -278,16 +279,17 @@ async def test_the_run_is_handed_the_change_history_and_coherence_warnings(monke
 
 
 @pytest.mark.asyncio
-async def test_the_run_extends_a_short_window_without_touching_existing_days(
+async def test_the_fill_extends_a_short_window_without_touching_existing_days(
     monkeypatch,
 ):
+    """Filling is a step of its own (ai-trainer-ops#391 C4)."""
     plan = _window(count=4)
     user_id = await _create_user("extend@example.com", plan)
 
-    async def fake_adapt(*args, **kwargs):
-        return [_day("2026-06-13"), _day("2026-06-14")]
+    async def fake_fill(plan, profile, fill_dates, **kwargs):
+        return [_day("2026-06-14"), _day("2026-06-15")]
 
-    monkeypatch.setattr(plan_maintenance.ai_service, "adapt_training_plan", fake_adapt)
+    monkeypatch.setattr(plan_maintenance.ai_service, "fill_training_plan", fake_fill)
     _silence_weather(monkeypatch)
 
     result = await plan_maintenance.run_daily_plan_maintenance(
@@ -300,4 +302,10 @@ async def test_the_run_extends_a_short_window_without_touching_existing_days(
     stored = await _stored_plan(user_id)
     assert [d["date"] for d in stored][:4] == [d["date"] for d in plan]
     assert stored[:4] == plan
-    assert [d["date"] for d in stored][-2:] == ["2026-06-13", "2026-06-14"]
+    by_date = {d["date"]: d for d in stored}
+    assert by_date["2026-06-14"]["title"] == "Ride 2026-06-14"
+    assert by_date["2026-06-15"]["title"] == "Ride 2026-06-15"
+    # The days the writer left out are rest days, the fortnight covered.
+    assert by_date["2026-06-13"]["workoutType"] == "rest"
+    assert by_date["2026-06-16"]["workoutType"] == "rest"
+    assert plan_maintenance.missing_window_dates(stored, "2026-06-09") == []
