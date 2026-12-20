@@ -67,6 +67,28 @@ Interpretation caveats that matter more than the number:
 - It is intensity- and duration-specific. Low decoupling in a two-hour Zone 2
   ride says nothing about the fifth hour of a race.
 
+## Efficiency Factor across weeks
+
+The **Efficiency Factor (EF)** is normalized power divided by average heart
+rate over a steady ride: the power produced per heartbeat (Allen et al., 2019).
+Decoupling compares the two halves of one ride; EF compares rides with each
+other. On comparable rides — steady, endurance intensity, similar length — a
+rising EF across weeks means more power for the same heart rate, a sign of
+aerobic progress. A clearly falling EF, especially after an illness, is a reason
+for more caution, not a diagnosis.
+
+Caveats that matter more than the number:
+
+- Only rides that are alike can be compared. EF rises with intensity, and
+  surges raise normalized power faster than heart rate follows.
+- Heat, dehydration, poor fuelling, fatigue and caffeine move heart rate, and so
+  EF, without any change in fitness.
+- The heart-rate sensor matters. Against an ECG, a chest strap agreed almost
+  perfectly, while wrist-worn optical monitors were less accurate, and on the
+  bike only some of them agreed acceptably (Gillinov et al., 2017).
+- One ride is a question, a trend over weeks is the signal; the median of
+  several rides holds up better than any single value.
+
 ## The physiology underneath
 
 Three mechanisms account for most of the late-ride decline, and they call for

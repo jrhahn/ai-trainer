@@ -50,6 +50,7 @@ ROUTES = (
     "GET /api/v1/users/me/coach-review-consent get_coach_review_consent_api_v1_users_me_coach_review_consent_get",
     "GET /api/v1/users/me/coach-timeline get_coach_timeline_api_v1_users_me_coach_timeline_get",
     "GET /api/v1/users/me/day-board get_day_board_api_v1_users_me_day_board_get",
+    "GET /api/v1/users/me/efficiency-factor get_efficiency_factor_api_v1_users_me_efficiency_factor_get",
     "GET /api/v1/users/me/export export_me_api_v1_users_me_export_get",
     "GET /api/v1/users/me/home-location get_home_location_api_v1_users_me_home_location_get",
     "GET /api/v1/users/me/inquiries list_athlete_inquiries_api_v1_users_me_inquiries_get",

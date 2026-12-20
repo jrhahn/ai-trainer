@@ -209,6 +209,31 @@ async def list_relevant_states(
     ]
 
 
+async def last_illness_end(
+    db: AsyncSession, user_id: str, today: date, since: date
+) -> date | None:
+    """The last day of the latest illness or glandular fever that began by
+    ``today`` and lasted into ``since`` or later, or ``None`` (ai-trainer-ops#389).
+
+    An illness still going counts with ``today``. Only the dates are read, as
+    everywhere states are concerned.
+    """
+    rows = await db.scalars(
+        select(models.AthleteState).where(
+            models.AthleteState.user_id == user_id,
+            models.AthleteState.kind.in_(
+                [*athlete_states.ILL_KINDS, athlete_states.KIND_MONO]
+            ),
+            models.AthleteState.starts_on <= today.isoformat(),
+        )
+    )
+    ends = [
+        min(athlete_states.effective_end(_stated_state(row)), today) for row in rows
+    ]
+    recent = [end for end in ends if end >= since]
+    return max(recent) if recent else None
+
+
 async def first_tired_on(
     db: AsyncSession,
     user_id: str,

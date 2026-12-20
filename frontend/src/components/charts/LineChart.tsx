@@ -18,6 +18,8 @@ export interface LineChartProps {
   yLabel?: string
   /** Draw a horizontal reference line at y=0 (useful for TSB) */
   zeroLine?: boolean
+  /** How a grid value is written; whole numbers by default. */
+  formatValue?: (value: number) => string
 }
 
 export function LineChart({
@@ -31,6 +33,7 @@ export function LineChart({
   height = 80,
   yLabel,
   zeroLine = false,
+  formatValue = (value) => String(Math.round(value)),
 }: LineChartProps) {
   // `t` is the loop's name for a grid fraction below.
   const translate = useT()
@@ -84,7 +87,7 @@ export function LineChart({
                 strokeWidth="0.5"
               />
               <text x={padX} y={y - 2} fontSize="6" fill="#9ca3af">
-                {Math.round(val)}
+                {formatValue(val)}
               </text>
             </g>
           )

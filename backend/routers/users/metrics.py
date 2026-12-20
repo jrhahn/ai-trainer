@@ -4,6 +4,7 @@ Also recalculating the metrics and estimating the FTP.
 """
 
 import logging
+from datetime import timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,7 +14,10 @@ import crud
 import models
 import schemas
 from database import async_session_maker, get_db
+from domain import efficiency_factor, medical_line
 from services import metrics_service
+from services.athlete_language import interface_language
+from services.dates import app_today
 from services import rides_pipeline
 from services.ride_matching import apply_ride_plan_matches
 from services.weather_service import backfill_missing_ride_weather
@@ -74,6 +78,53 @@ async def get_metrics_history(
             )
             for s in snapshots
         ]
+    )
+
+
+# Rows read for the Efficiency Factor chart: its 16 weeks hold far fewer
+# activities than this for anyone short of a professional.
+EFFICIENCY_HISTORY_ROW_LIMIT = 500
+
+
+@router.get("/efficiency-factor", response_model=schemas.EfficiencyFactorResponse)
+async def get_efficiency_factor(
+    request: Request,
+    db: AsyncSession = Depends(get_db, scope="function"),
+    current_user: models.User = Depends(auth.get_current_user),
+) -> schemas.EfficiencyFactorResponse:
+    """Power per heartbeat on comparable rides, for the expert chart (ai-trainer-ops#389).
+
+    Reads the stored rides only; no stream is fetched.
+    """
+    today = app_today(None, current_user.timezone_name)
+    rows = await crud.get_ride_metrics_history(
+        db, current_user.id, limit=EFFICIENCY_HISTORY_ROW_LIMIT
+    )
+    trend = efficiency_factor.efficiency_trend(rows, today)
+    after_illness = False
+    if trend.direction == efficiency_factor.FALLING:
+        since = today - timedelta(days=efficiency_factor.EF_WINDOW_DAYS - 1)
+        after_illness = (
+            await crud.last_illness_end(db, current_user.id, today, since) is not None
+        )
+    language = interface_language(request) or current_user.interface_language
+    return schemas.EfficiencyFactorResponse(
+        points=[
+            schemas.EfficiencyFactorPoint(date=point.on.isoformat(), ef=point.ef)
+            for point in trend.points
+        ],
+        recent_median=trend.recent_median,
+        previous_median=trend.previous_median,
+        recent_rides=trend.recent_rides,
+        previous_rides=trend.previous_rides,
+        change=trend.change,
+        direction=trend.direction,
+        window_days=efficiency_factor.EF_WINDOW_DAYS,
+        min_rides_per_window=efficiency_factor.EF_MIN_RIDES_PER_WINDOW,
+        after_illness=after_illness,
+        health_note=(
+            medical_line.not_a_doctor(language == "German") if after_illness else None
+        ),
     )
 
 

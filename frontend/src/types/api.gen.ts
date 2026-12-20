@@ -627,6 +627,25 @@ export type E1rmTrendResponse = {
   points: E1rmPointSchema[]
 }
 
+export type EfficiencyFactorPoint = {
+  date: string
+  ef: number
+}
+
+export type EfficiencyFactorResponse = {
+  afterIllness: boolean
+  change?: number | null
+  direction: "rising" | "falling" | "steady" | "insufficient"
+  healthNote?: string | null
+  minRidesPerWindow: number
+  points: EfficiencyFactorPoint[]
+  previousMedian?: number | null
+  previousRides: number
+  recentMedian?: number | null
+  recentRides: number
+  windowDays: number
+}
+
 export type EmailVerificationConfirm = {
   token: string
 }

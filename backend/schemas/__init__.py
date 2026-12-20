@@ -116,6 +116,8 @@ from .memory import (
 )
 from .metrics import (
     AthleteMetricSnapshotSchema,
+    EfficiencyFactorPoint,
+    EfficiencyFactorResponse,
     MetricsHistoryResponse,
     ReadinessRecommendation,
     ReadinessScoreResponse,
@@ -372,6 +374,8 @@ __all__ = [
     "DayPreferenceSchema",
     "E1rmPointSchema",
     "E1rmTrendResponse",
+    "EfficiencyFactorPoint",
+    "EfficiencyFactorResponse",
     "EmailVerificationConfirm",
     "EmailVerificationResend",
     "EstimateFTPRequest",

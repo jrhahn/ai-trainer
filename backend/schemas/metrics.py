@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, computed_field
 
@@ -51,6 +51,41 @@ class AthleteMetricSnapshotSchema(CamelModel):
 
 class MetricsHistoryResponse(BaseModel):
     snapshots: list[AthleteMetricSnapshotSchema]
+
+
+# ---------------------------------------------------------------------------
+# Efficiency Factor trend (ai-trainer-ops#389)
+# ---------------------------------------------------------------------------
+
+
+class EfficiencyFactorPoint(CamelModel):
+    date: str
+    ef: float
+
+
+class EfficiencyFactorResponse(CamelModel):
+    """Power per heartbeat on comparable rides, and how the last window compares.
+
+    ``domain.efficiency_factor`` decides which rides count and computes the
+    trend; ``direction`` is ``insufficient`` until each window holds
+    ``min_rides_per_window`` comparable rides.
+    """
+
+    points: list[EfficiencyFactorPoint]
+    recent_median: Optional[float] = None
+    previous_median: Optional[float] = None
+    recent_rides: int
+    previous_rides: int
+    change: Optional[float] = None
+    """recent / previous median - 1, once both windows hold enough rides."""
+    direction: Literal["rising", "falling", "steady", "insufficient"]
+    window_days: int
+    min_rides_per_window: int
+    after_illness: bool
+    """A falling trend with an illness in the recent window."""
+    health_note: Optional[str] = None
+    """The app's not-a-doctor line (``domain.medical_line``), set exactly when
+    ``after_illness`` is: the card then links the drop to the illness."""
 
 
 class ReasoningItem(BaseModel):
