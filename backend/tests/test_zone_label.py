@@ -10,7 +10,7 @@ from services.zone_label import (
     with_profile_ftp,
 )
 
-FTP = 320  # Z2 = 176–240 W at this FTP
+FTP = 320  # Z2 = 175–240 W at this FTP, to the nearest 5 W (ai-trainer-ops#391 C1)
 
 
 def _day(description: str, low: int, high: int, **extra) -> dict:
@@ -29,7 +29,7 @@ def test_the_session_from_the_owners_chat_gets_its_z2_watts():
 
     aligned = align_target_to_named_zone(day, FTP)
 
-    assert aligned["targetPower"] == {"low": 176, "high": 240}
+    assert aligned["targetPower"] == {"low": 175, "high": 240}
     assert aligned["description"] == day["description"]
 
 
@@ -58,7 +58,7 @@ def test_anything_else_is_left_alone(day):
 def test_a_target_above_the_zone_comes_down_too():
     aligned = align_target_to_named_zone(_day("Steady Z2.", 260, 300), FTP)
 
-    assert aligned["targetPower"] == {"low": 176, "high": 240}
+    assert aligned["targetPower"] == {"low": 175, "high": 240}
 
 
 def test_the_title_alone_can_name_the_zone():
@@ -70,7 +70,7 @@ def test_the_title_alone_can_name_the_zone():
 
     assert align_target_to_named_zone(day, FTP)["targetPower"] == {
         "low": 240,
-        "high": 288,
+        "high": 290,
     }
 
 
@@ -115,8 +115,8 @@ async def test_the_plan_gate_aligns_a_written_day(client, auth_headers):
         await db.commit()
         stored = (await crud.get_training_plan(db, user.id)).plan
 
-    assert result.plan[0]["targetPower"]["low"] == 176
-    assert stored[0]["targetPower"] == {"low": 176, "high": 240}
+    assert result.plan[0]["targetPower"]["low"] == 175
+    assert stored[0]["targetPower"] == {"low": 175, "high": 240}
 
 
 # --- The FTP the words name is the profile's (ai-trainer-ops#147) ---------------
@@ -320,4 +320,6 @@ async def test_the_plan_gate_works_the_share_out_again(client, auth_headers):
         await db.commit()
         stored = (await crud.get_training_plan(db, user.id)).plan
 
-    assert "(Zone 1, 45–59% of your 245 W FTP)" in stored[0]["description"]
+    # The recovery class sets 100–135 W at 245 W (ai-trainer-ops#391 C1), the
+    # words quote the new range, and the share is worked out from it.
+    assert "100–135 W (Zone 1, 41–55% of your 245 W FTP)" in stored[0]["description"]
