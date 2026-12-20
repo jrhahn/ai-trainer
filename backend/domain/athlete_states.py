@@ -470,9 +470,10 @@ def _illness_start(sentence: str, today: date, illness: re.Match[str]) -> date:
 
 
 # Below the neck: fever, flu, a stomach bug, body aches, the chest. Not when
-# denied ("kein Fieber", "no fever") in the words just before.
+# denied ("kein Fieber", "no fever") in the words just before. "Flu" as a
+# word: "Flug" made a cold before a flight a fever (ai-trainer-ops#391).
 _SYSTEMIC = re.compile(
-    r"\b(?:fieber(?!frei)\w*|fever(?!-?free)\w*|febrile|grippe|influenza|flu|covid\w*|corona"
+    r"\b(?:fieber(?!frei)\w*|fever(?!-?free)\w*|febrile|grippe|influenza|flu\b|covid\w*|corona"
     r"|magen-?darm\w*|gliederschmerz\w*|body\s*aches?|bronchitis"
     r"|(?:chest|lung)\s+infection|(?:brust|lungen)\w*infekt\w*"
     r"|lungenentzündung|pneumonia|3[89](?:[.,]\d)?\s*(?:°|grad\b))",
@@ -669,6 +670,107 @@ def says_mono(sentence: str) -> re.Match[str] | None:
     return None
 
 
+# A cold in the words people use for one, with no "ich bin" or "ich habe"
+# before it (ai-trainer-ops#391, C7): "Halsschmerzen und laufende Nase", "Nase
+# noch verstopft", "die Erkältung ist nicht besser geworden", "Kratzen im
+# Hals", "coming down with something". Each captured nothing, and neither the
+# illness hold nor the return window applied. Above the neck, so the mildest
+# illness: ``_with_fever`` still makes one with fever a fever. Guarded clause by
+# clause in ``_symptom``.
+_SYMPTOM = re.compile(
+    r"\b(?:"
+    r"hals(?:schmerz\w*|weh|kratzen)|schnupfen|husten|reizhusten"
+    r"|(?:laufende|verstopfte|rinnende|zue)\s+nase"
+    r"|nase\s+(?:\w+\s+){0,3}?(?:läuft|lauft|verstopft|zu|dicht)"
+    r"|kratz\w*\s+(?:\w+\s+){0,2}?(?:im|in\s+der)\s+hals"
+    r"|hals\s+(?:\w+\s+){0,2}?(?:kratzt|brennt|tut\s+weh)"
+    r"|(?:leicht|etwas|bisschen|ziemlich|stark|total|richtig)\s+erkältet"
+    r"|fühle?\s+mich\s+(?:\w+\s+){0,2}?(?:erkältet|angeschlagen)"
+    r"|(?:bin|etwas|leicht|bisschen|ziemlich|noch|gesundheitlich)\s+(?:\w+\s+)?angeschlagen"
+    r"|kränkl\w*|kränkel\w*|kraenkel\w*"
+    r"|(?:(?:es|da)\s+bahnt\s+sich\s+(?:bei\s+mir\s+)?|bei\s+mir\s+bahnt\s+sich\s+)"
+    r"(?:was|etwas|eine\s+erkältung|ein\s+infekt|eine\s+grippe)\s+an"
+    r"|(?:meine?|die|der)\s+erkältung"
+    r"|(?:sore|scratchy|tickly)\s+throat|throat\s+is\s+(?:\w+\s+)?(?:scratchy|sore)"
+    r"|(?:runny|stuffy|blocked|stuffed[\s-]up)\s+nose"
+    r"|nose\s+is\s+(?:\w+\s+)?(?:running|blocked|stuffed|stuffy)"
+    r"|coming\s+down\s+with"
+    r"|(?:feel|feeling)\s+(?:a|the)\s+(?:cold|flu)\s+coming"
+    r")\b",
+    re.IGNORECASE,
+)
+# Where a symptom's clause starts: "Ich hoffe, ich werde nicht krank, der Hals
+# kratzt schon" fears in one clause and states in the next.
+_SYMPTOM_CLAUSE = re.compile(r"[,;:]|\s[-–—]\s")
+# Denied, or something to prevent: "keine Halsschmerzen", "no runny nose",
+# "was hilft gegen Schnupfen". One word between at most: "nicht gut mit
+# Halsschmerzen" is no denial.
+_SYMPTOM_DENIED = re.compile(
+    r"\b(?:kein\w*|nicht|nie|ohne|no|not|never|without|gegen|against|prevent\w*"
+    r"|avoid\w*)\b(?:[^\S\n]+\w+)?[^\S\n]*$",
+    re.IGNORECASE,
+)
+# Over, said in its own clause: "die Halsschmerzen sind weg".
+_SYMPTOM_GONE = re.compile(
+    r"\s+(?:(?:ist|sind|is|are|has|have)\s+)?(?:\w+\s+){0,2}?"
+    r"(?:weg|vorbei|überstanden|ueberstanden|abgeklungen|gone|over|cleared\s+up)\b",
+    re.IGNORECASE,
+)
+# A past clause: "Ich hatte letzte Woche Halsschmerzen" is the past illness's
+# (``_HAD_ILLNESS``), not one now.
+_SYMPTOM_PAST = re.compile(
+    r"\b(?:hatte\w*|had|gehabt|gewesen|war|waren|was|were)\b", re.IGNORECASE
+)
+_FIRST_PERSON_ANY = re.compile(r"\b(?:ich|i|mich|mir|me)\b", re.IGNORECASE)
+
+
+def _symptom(sentence: str) -> re.Match[str] | None:
+    """A cold's symptom in ``sentence`` as the athlete's own, now: not denied
+    or gone, not something to prevent, not someone else's, not a fear or an
+    "if", not past (ai-trainer-ops#391)."""
+    for match in _SYMPTOM.finditer(sentence):
+        cuts = [0, *(m.end() for m in _SYMPTOM_CLAUSE.finditer(sentence))]
+        left = max(cut for cut in cuts if cut <= match.start())
+        ends = [m.start() for m in _SYMPTOM_CLAUSE.finditer(sentence, match.end())]
+        right = min(ends, default=len(sentence))
+        clause = sentence[left:right]
+        before = sentence[left : match.start()]
+        # The clause around the symptom: "da bahnt sich was an" is no past.
+        around = before + " " + sentence[match.end() : right]
+        gone = _SYMPTOM_GONE.match(sentence, match.end())
+        if (
+            _SYMPTOM_DENIED.search(before)
+            or _NEGATION.search(match.group())
+            or (gone and not _NEGATION.search(gone.group()))
+            or _HYPOTHETICAL.search(before)
+            or _SYMPTOM_PAST.search(around)
+            or _LONG_AGO.search(sentence)
+        ):
+            continue
+        # "Meine Frau hat Schnupfen, ich hoffe, ich stecke mich nicht an".
+        if _SOMEONE.search(sentence, 0, match.start()) and not _FIRST_PERSON_ANY.search(
+            clause
+        ):
+            continue
+        return match
+    return None
+
+
+def _illness_in(sentence: str) -> re.Match[str] | None:
+    """Where ``sentence`` says the athlete is ill now: in the words an illness
+    is said with, else as a cold's symptom (ai-trainer-ops#391)."""
+    match = _ILL.search(sentence)
+    if (
+        match
+        and not _NOT_ILL.search(sentence)
+        and not _HYPOTHETICAL.search(sentence, 0, match.start())
+        # "I tested positive for covid in 2021" (review of #1284).
+        and not (_A_TEST.search(match.group()) and _LONG_AGO.search(sentence))
+    ):
+        return match
+    return _symptom(sentence)
+
+
 def extract_states(message: str, today: date) -> list[StatedState]:
     """The states the athlete states in ``message``: at most one illness, at most
     one tiredness that has lasted days, any reduced days."""
@@ -676,15 +778,8 @@ def extract_states(message: str, today: date) -> list[StatedState]:
     ill = False
     tired = False
     for sentence in _statements(message):
-        match = _ILL.search(sentence)
-        if (
-            not ill
-            and match
-            and not _NOT_ILL.search(sentence)
-            and not _HYPOTHETICAL.search(sentence, 0, match.start())
-            # "I tested positive for covid in 2021" (review of #1284).
-            and not (_A_TEST.search(match.group()) and _LONG_AGO.search(sentence))
-        ):
+        match = None if ill else _illness_in(sentence)
+        if match:
             ill = True
             found.append(
                 StatedState(
@@ -907,7 +1002,7 @@ def _states_an_illness(sentence: str) -> bool:
             match
             and not _NOT_ILL.search(clause)
             and not _HYPOTHETICAL.search(clause, 0, match.start())
-        ):
+        ) or _symptom(clause):
             return True
     return False
 

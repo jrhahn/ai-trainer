@@ -127,6 +127,24 @@ async def apply_reply(
     illness_easy_until = captured.illness_easy_until
     heart_rate_stripped = captured.heart_rate_stripped
 
+    # An illness the reply reports and the regex over the message missed
+    # (ai-trainer-ops#391): stored and held before the notes and the plan
+    # write, so its chip, the not-a-doctor line and the hold all apply.
+    reported_chip, held_plan, reported_note = await chat_capture.record_reported_state(
+        db,
+        current_user,
+        result.get("reported_state"),
+        question=question,
+        plan=plan,
+        timezone_name=timezone_name,
+    )
+    if reported_chip is not None:
+        captured.captured_states = [*captured.captured_states, reported_chip]
+        if captured.not_a_doctor_note is None:
+            captured.not_a_doctor_note = reported_note
+    if held_plan is not None:
+        plan = held_plan
+
     # The app's own notes under the reply, never in its text (ai-trainer-ops#262).
     # A warning sign or a heart-rate medication comes first, in fixed words: what
     # the model says about either is not left to chance (ai-trainer-ops#338).
@@ -546,7 +564,10 @@ async def apply_reply(
     # it. Without it the screen kept "Puls unter 130 bpm" under a reply that had
     # just set heart rate aside, until the next load (ai-trainer-ops#226).
     if persisted_updated_plan is None and (
-        heart_rate_stripped or illness_restored or captured.clearance_restored
+        heart_rate_stripped
+        or illness_restored
+        or captured.clearance_restored
+        or held_plan is not None
     ):
         persisted_updated_plan = plan
 

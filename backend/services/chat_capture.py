@@ -294,6 +294,14 @@ async def _not_a_doctor_note(
         kind = reply_notes.NOT_A_DOCTOR_ILLNESS
     if kind is None:
         return None
+    return await _not_a_doctor_due(db, current_user, kind)
+
+
+async def _not_a_doctor_due(
+    db: AsyncSession, current_user: models.User, kind: str
+) -> str | None:
+    """``kind``, unless the line on it was under a reply in the last
+    ``NOT_A_DOCTOR_REPEAT_DAYS``."""
     since = datetime.now(timezone.utc) - timedelta(days=NOT_A_DOCTOR_REPEAT_DAYS)
     if await crud.has_reply_note(db, current_user.id, {kind}, since=since):
         return None
@@ -639,35 +647,122 @@ async def _capture_athlete_states(
                 # illness and states it ended: one row, so one chip.
                 if any(chip["id"] == row.id for chip in captured):
                     continue
-                starts = _date.fromisoformat(row.starts_on)
-                ends = _date.fromisoformat(row.ends_on) if row.ends_on else None
-                # "I had the flu last week": over, its easy days ahead (review
-                # of 2026-11-01, A4).
-                over = (
-                    athlete_states.is_ill(row.kind)
-                    and ends is not None
-                    and ends < today
-                )
+                chip, over = _state_chip(row, today)
                 fever_return = fever_return or (
                     over and row.kind == athlete_states.KIND_FEVER
                 )
-                captured.append(
-                    {
-                        "id": row.id,
-                        "label": athlete_states.recovered_label(
-                            ends, athlete_states.return_days(row.kind, starts, ends)
-                        )
-                        if over
-                        else athlete_states.label(row.kind, starts, ends),
-                        "removable": True,
-                    }
-                )
+                captured.append(chip)
     except Exception:
         logger.warning("Athlete-state capture failed", exc_info=True)
         return [], None, None, False
     if ended is not None and ended.kind == athlete_states.KIND_FEVER:
         fever_return = True
     return captured, ended, cleared, fever_return
+
+
+def _state_chip(row: models.AthleteState, today: _date) -> tuple[dict, bool]:
+    """The chip under the reply for a stored state, and whether it is an
+    illness already over, its easy days ahead."""
+    starts = _date.fromisoformat(row.starts_on)
+    ends = _date.fromisoformat(row.ends_on) if row.ends_on else None
+    # "I had the flu last week": over, its easy days ahead (review of
+    # 2026-11-01, A4).
+    over = athlete_states.is_ill(row.kind) and ends is not None and ends < today
+    return (
+        {
+            "id": row.id,
+            "label": athlete_states.recovered_label(
+                ends, athlete_states.return_days(row.kind, starts, ends)
+            )
+            if over
+            else athlete_states.label(row.kind, starts, ends),
+            "removable": True,
+        },
+        over,
+    )
+
+
+def reported_illness(
+    reported: dict | None, message: str, today: _date
+) -> athlete_states.StatedState | None:
+    """The illness the reply's ``reportedState`` names, when the regex over the
+    message found none (ai-trainer-ops#391, C7): either source makes the state.
+
+    None when the model names no illness, when the message ends or takes back
+    an illness, or when the regex already captured one (or glandular fever):
+    the message's own words win over the model's reading of them. A date the
+    model gives is kept only within ``MAX_STATED_ILLNESS_DAYS`` of today, as a
+    stated one is; only the kind and the dates are stored (Art. 9 GDPR).
+    """
+    if not reported or not athlete_states.is_ill(str(reported.get("kind"))):
+        return None
+    if athlete_states.says_not_ill(message) or athlete_states.says_recovered(message):
+        return None
+    if any(
+        athlete_states.is_ill(state.kind) or state.kind == athlete_states.KIND_MONO
+        for state in athlete_states.extract_states(message, today)
+    ):
+        return None
+    window = timedelta(days=athlete_states.MAX_STATED_ILLNESS_DAYS)
+    since, until = reported.get("since"), reported.get("until")
+    starts = (
+        since
+        if isinstance(since, _date) and today - window <= since <= today
+        else today
+    )
+    ends = (
+        until
+        if isinstance(until, _date) and starts <= until <= today + window
+        else None
+    )
+    return athlete_states.StatedState(str(reported["kind"]), starts, ends)
+
+
+async def record_reported_state(
+    db: AsyncSession,
+    current_user: models.User,
+    reported: dict | None,
+    *,
+    question: str,
+    plan: list[dict],
+    timezone_name: str | None,
+) -> tuple[dict | None, list[dict] | None, str | None]:
+    """Store the illness the reply reports and the regex missed
+    (ai-trainer-ops#391), before the reply's plan write, so the illness hold
+    applies to it; and hold the plan as it stands, as an illness the regex
+    found is held before the coach answers (``_hold_for_warning_sign``).
+
+    Returns its chip, the held plan (``None`` when nothing was written), and the
+    not-a-doctor line's kind when it is due (the owner's rule: wherever a health
+    state is set, ai-trainer-ops#387). Best-effort like every capture: a failed
+    write costs the state, not the reply.
+    """
+    today = app_today(timezone_name=timezone_name)
+    stated = reported_illness(reported, question, today)
+    if stated is None:
+        return None, None, None
+    held = None
+    try:
+        async with db.begin_nested():
+            row = await crud.record_state(db, current_user.id, stated, today)
+            chip, _over = _state_chip(row, today)
+        if plan and athlete_states.effective_end(stated) >= today:
+            async with db.begin_nested():
+                held = (
+                    await plan_pipeline.commit_plan(
+                        db,
+                        current_user,
+                        plan,
+                        base_plan=plan,
+                        source="illness_hold",
+                        timezone_name=timezone_name,
+                    )
+                ).plan
+    except Exception:
+        logger.warning("The reported illness could not be stored", exc_info=True)
+        return None, None, None
+    note = await _not_a_doctor_due(db, current_user, reply_notes.NOT_A_DOCTOR_ILLNESS)
+    return chip, held, note
 
 
 def _return_days(ended: models.AthleteState) -> int:
