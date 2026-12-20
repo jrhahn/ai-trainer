@@ -407,7 +407,7 @@ describe('buildMatchCoachPrompt in German (ai-trainer-ops#121)', () => {
       de
     )
     expect(prompt).toContain('Wie lief „Morgenrunde“ im Vergleich zum Plan?')
-    expect(prompt).toContain('Ich habe 60 min, 230W geschafft')
+    expect(prompt).toContain('Ich habe 60 min, 230 W NP geschafft')
     expect(prompt).toContain('(92%)')
     expect(prompt).not.toMatch(/How did|against the plan|Nimm das als/)
   })

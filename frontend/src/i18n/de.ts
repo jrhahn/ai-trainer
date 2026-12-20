@@ -19,7 +19,6 @@ export const DE: Record<string, string> = {
   'Entered by you': 'Von dir eingetragen',
   Activity: 'Aktivität',
   'No planned workout found': 'Keine geplante Einheit gefunden',
-  'Ask coach about this match': 'Den Coach zu dieser Zuordnung fragen',
   'How did your legs feel?': 'Wie haben sich deine Beine angefühlt?',
   'Legs: {feel}': 'Beine: {feel}',
   Legs: 'Beine',
@@ -1729,6 +1728,64 @@ export const DE: Record<string, string> = {
   'How did "{ride}" go against the plan? I did {actual}; the plan had "{plan}" for {planned}. The app shows "{label}".':
     'Wie lief „{ride}“ im Vergleich zum Plan? Ich habe {actual} geschafft; im Plan stand „{plan}“ mit {planned}. Die App zeigt „{label}“.',
   'the planned session': 'die geplante Einheit',
+  // Why a ride got its rating, from the scorer's parts (ai-trainer-ops#390)
+  'Why this rating?': 'Warum diese Bewertung?',
+  'Why "{label}" ({score}%)': 'Warum „{label}“ ({score} %)',
+  'Why "{label}"': 'Warum „{label}“',
+  'Ask the coach about it': 'Den Coach dazu fragen',
+  'How did "{ride}" go against the plan "{plan}"? The app shows "{label}". {parts}':
+    'Wie lief „{ride}“ im Vergleich zum Plan „{plan}“? Die App zeigt „{label}“. {parts}',
+  average: 'Durchschnitt',
+  'Average power': 'Durchschnittsleistung',
+  'Average heart rate': 'Durchschnittspuls',
+  'Average pace': 'Durchschnittstempo',
+  Load: 'Belastung',
+  duration: 'Dauer',
+  'heart rate': 'Puls',
+  pace: 'Tempo',
+  power: 'Leistung',
+  '{name} {actual} for {range} planned: on a recovery ride that long counts at most {score}.':
+    '{name} {actual} bei geplanten {range}: So lang zählt eine Erholungsfahrt höchstens {score}.',
+  '{name} {actual}; the intervals had no target to compare.':
+    '{name} {actual}; für die Intervalle gab es kein Ziel zum Vergleichen.',
+  '{name} {actual}, easy as planned (up to {range}).': '{name} {actual}, locker wie geplant (bis {range}).',
+  '{name} {actual}, inside the planned {range}.': '{name} {actual}, im geplanten Bereich von {range}.',
+  '{name} {actual} for {range} planned: just faster, within tolerance.':
+    '{name} {actual} bei geplanten {range}: knapp schneller, im Toleranzbereich.',
+  '{name} {actual} for {range} planned: just above, within tolerance.':
+    '{name} {actual} bei geplanten {range}: knapp darüber, im Toleranzbereich.',
+  '{name} {actual} for {range} planned: just slower, within tolerance.':
+    '{name} {actual} bei geplanten {range}: knapp langsamer, im Toleranzbereich.',
+  '{name} {actual} for {range} planned: just below, within tolerance.':
+    '{name} {actual} bei geplanten {range}: knapp darunter, im Toleranzbereich.',
+  '{name} {actual} for {range} planned: faster than planned.':
+    '{name} {actual} bei geplanten {range}: schneller als geplant.',
+  '{name} {actual} for {range} planned: slower than planned.':
+    '{name} {actual} bei geplanten {range}: langsamer als geplant.',
+  '{name} {actual}, above the easy limit of {range}.': '{name} {actual}, über der Grenze für locker von {range}.',
+  '{name} {actual} for {range} planned: {diff} longer.': '{name} {actual} bei geplanten {range}: {diff} länger.',
+  '{name} {actual} for {range} planned: {diff} shorter.': '{name} {actual} bei geplanten {range}: {diff} kürzer.',
+  '{name} {actual} for {range} planned: {diff} above.': '{name} {actual} bei geplanten {range}: {diff} darüber.',
+  '{name} {actual} for {range} planned: {diff} below.': '{name} {actual} bei geplanten {range}: {diff} darunter.',
+  'Tip: next time, start rolling home at about {minutes} min.':
+    'Tipp: Beim nächsten Mal nach etwa {minutes} min ausrollen.',
+  'Tip: when your day allows, plan {minutes} min next time.':
+    'Tipp: Wenn es der Tag erlaubt, beim nächsten Mal {minutes} min einplanen.',
+  'Tip: hold back a little to stay in the planned pace.':
+    'Tipp: Etwas zurückhalten, dann bleibst du im geplanten Tempo.',
+  'Tip: pick up the pace a little to reach the planned range.':
+    'Tipp: Etwas zulegen, dann erreichst du das geplante Tempo.',
+  'Tip: ease off a little earlier on climbs to stay under {limit}.':
+    'Tipp: An Anstiegen etwas früher rausnehmen, dann bleibst du unter {limit}.',
+  'Tip: a little more pressure on the pedals brings you to {limit}.':
+    'Tipp: Etwas mehr Druck aufs Pedal, dann erreichst du {limit}.',
+  'Tip: keep easy days really easy; it may feel almost too light.':
+    'Tipp: Lockere Tage ganz locker fahren – es darf sich fast zu leicht anfühlen.',
+  'The score is the average of {a} and {b}.': 'Die Bewertung ist der Mittelwert aus {a} und {b}.',
+  'The score counts {b} three times and {a} once.': 'Die Bewertung zählt {b} dreifach und {a} einfach.',
+  'The app has no breakdown for this rating yet.': 'Für diese Bewertung gibt es noch keine Aufschlüsselung.',
+  'Session done; that counts.': 'Einheit absolviert – das zählt.',
+  'This rating was set explicitly.': 'Diese Bewertung wurde ausdrücklich gesetzt.',
   // Units (ai-trainer-ops#121, slice 3b)
   '{n} bpm': '{n} Schläge/min',
   '{low}–{high} bpm': '{low}–{high} Schläge/min',

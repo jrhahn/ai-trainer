@@ -1,6 +1,7 @@
-import { english, type Translate } from '../i18n'
+import { english, type Language, type Translate } from '../i18n'
 import type { RideMetricPoint, TrainingDay } from '../types/domain'
-import { effectivePlannedMinutes, formatPlanDuration } from './planDuration'
+import { effectivePlannedMinutes, planDurationRange } from './planDuration'
+import { describePart } from './rideRating'
 import { sessionAtSlot, sessionSlot, sessionsForDate } from './planSessions'
 
 /*
@@ -309,32 +310,50 @@ export function rideMatchBadge(
  * Sent in the athlete's name, so in the interface's language: the backend reads
  * the reply language off it, and an English prompt made the coach answer, and
  * the summaries after it, in English (ai-trainer-ops#121).
+ *
+ * With the scorer's parts it carries their verdicts, worded as on the card, so
+ * the coach starts from "111 min for 80–100 min planned: 11 min longer" rather
+ * than from "111 min" against "1.33–1.67h", which it read as "right around" the
+ * window (ai-trainer-ops#390). Durations stay in minutes on both sides.
  */
 export function buildMatchCoachPrompt(
   ride: RideMetricPoint,
   plan: Partial<TrainingDay>,
   score: number | null,
-  t: Translate = english
+  t: Translate = english,
+  language: Language = 'en'
 ): string {
   const rideName = ride.activityName ?? t('my ride')
-  const actualMin = ride.durationSeconds ? Math.round(ride.durationSeconds / 60) : null
-  const actualPower = ride.normalizedPowerW ?? ride.avgPowerW
-
-  const actualParts = [
-    actualMin ? `${actualMin} min` : null,
-    actualPower ? `${Math.round(actualPower)}W` : null,
-  ].filter(Boolean).join(', ')
-
-  const planParts = [
-    // English on purpose: "1h 30m" inside the prompt is read by the model, not
-    // shown as an interface unit (ai-trainer-ops#121).
-    plan.durationMinutes ? formatPlanDuration(plan) : null,
-    plan.targetPower ? `${plan.targetPower.low}–${plan.targetPower.high}W` : null,
-  ].filter(Boolean).join(', ')
-
   const planLabel = plan.title ?? plan.workoutType ?? t('the planned session')
   const label = t(matchScoreLabel(score, plan, ride.labelOverride ?? ride.matchLabel))
   const shown = score !== null ? `${label} (${score}%)` : label
+
+  if (ride.matchComponents?.length) {
+    const parts = ride.matchComponents.map((c) => describePart(c, t, language)).join(' ')
+    return t('How did "{ride}" go against the plan "{plan}"? The app shows "{label}". {parts}', {
+      ride: rideName,
+      plan: planLabel,
+      label: shown,
+      parts,
+    })
+  }
+
+  const actualMin = ride.durationSeconds ? Math.round(ride.durationSeconds / 60) : null
+  const actualPower = ride.normalizedPowerW ?? ride.avgPowerW
+  const powerName = ride.normalizedPowerW != null ? 'NP' : t('average')
+
+  const actualParts = [
+    actualMin ? `${actualMin} min` : null,
+    actualPower ? `${Math.round(actualPower)} W ${powerName}` : null,
+  ].filter(Boolean).join(', ')
+
+  const window = planDurationRange(plan)
+  const planParts = [
+    // Minutes, like the actual: "111 min" against "1.33–1.67h" was read as
+    // inside the window (ai-trainer-ops#390).
+    window ? (window[0] === window[1] ? `${window[0]} min` : `${window[0]}–${window[1]} min`) : null,
+    plan.targetPower ? `${plan.targetPower.low}–${plan.targetPower.high} W` : null,
+  ].filter(Boolean).join(', ')
 
   // A question the athlete could have written: it goes out in their name. It
   // carried an instruction to the model ("Treat this as the current app state

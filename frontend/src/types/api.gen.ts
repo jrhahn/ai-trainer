@@ -1225,6 +1225,7 @@ export type RideMetricSchema = {
   ftpUsed?: number | null
   intensityFactor?: number | null
   labelOverride?: string | null
+  matchComponents: Record<string, unknown>[] | null
   matchLabel?: string | null
   matchScore?: number | null
   matchedAt?: string | null
