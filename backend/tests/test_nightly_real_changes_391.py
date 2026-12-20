@@ -351,3 +351,19 @@ async def test_the_night_strips_a_heart_rate_target_from_a_gym_day(
     assert gym["durationMinutes"] == 60
     assert "targetHeartRate" not in gym
     assert "bpm" not in gym["description"]
+
+
+def test_of_two_updates_for_one_session_the_applied_one_is_judged():
+    """The merge applies the last update for a session, so a real change sent
+    before a rewording of the same day is no change (review of #1438)."""
+    real = {"date": _DAY["date"], "durationMinutes": 90}
+    reworded = {"date": _DAY["date"], "description": "Confirmed"}
+
+    assert plan_pipeline.material_updates([_DAY], [real, reworded]) == (
+        [],
+        [real, reworded],
+    )
+    assert plan_pipeline.material_updates([_DAY], [reworded, real]) == (
+        [real],
+        [reworded],
+    )

@@ -636,7 +636,9 @@ def apply_plan_updates(
 # What the athlete trains on a day: its sport and kind, when, how long, at what
 # targets, in what blocks and with which lifts. A day that differs from the
 # stored one in none of these is the same session, however it is worded
-# (ai-trainer-ops#391 C5).
+# (ai-trainer-ops#391 C5). A field added to ``PlanDay`` that changes what the
+# athlete trains belongs here too, or a change to it alone is dropped as a
+# rewording.
 _SESSION_SHAPE_KEYS = (
     "timeOfDay",
     "durationMinutes",
@@ -706,7 +708,9 @@ def material_updates(
     saying the day stays where it belongs (ai-trainer-ops#391 C5). The prompt
     asks it not to (#666); this holds it in code. An update is compared, merged
     as it would be stored, with the session it targets by :func:`session_shape`.
-    A session not in the plan is an addition and always kept.
+    A session not in the plan is an addition and always kept. Of several
+    updates for one session only the last is applied (``apply_plan_updates``),
+    so only the last is judged; the earlier ones are dropped.
 
     A pure rewording is dropped, not stored silently: the plan stays as the
     athlete read it unless what they train changes.
@@ -718,9 +722,14 @@ def material_updates(
         for day in plan
         if isinstance(day, dict) and day.get("date")
     }
-    for update in plan_updates or []:
-        targets = list(_updates_by_session(plan, [update]))
-        current = sessions.get(targets[0]) if targets else None
+    targets = [list(_updates_by_session(plan, [u])) for u in plan_updates or []]
+    last = {t[0]: i for i, t in enumerate(targets) if t and t[0] in sessions}
+    for index, update in enumerate(plan_updates or []):
+        target = targets[index][0] if targets[index] else None
+        current = sessions.get(target)
+        if current is not None and last[target] != index:
+            dropped.append(update)
+            continue
         if current is None:
             kept.append(update)
             continue
