@@ -239,7 +239,13 @@ async def capture_from_message(
         ),
         age_unknown=age_health.age_unasked(question, current_user.birth_year),
         mono_note_due=await _mono_note_due(db, current_user, question, timezone_name),
-        fever_return_due=fever_return,
+        fever_return_due=fever_return
+        and not await crud.has_reply_note(
+            db,
+            current_user.id,
+            {reply_notes.FEVER_RETURN_SIGNS},
+            since=datetime.now(timezone.utc) - timedelta(days=NOT_A_DOCTOR_REPEAT_DAYS),
+        ),
         not_a_doctor_note=await _not_a_doctor_note(
             db,
             current_user,
@@ -250,8 +256,9 @@ async def capture_from_message(
     )
 
 
-# How long the not-a-doctor line stays said for a topic (ai-trainer-ops#387): a
-# conversation about one illness hears it once, the next illness again.
+# How long the not-a-doctor line stays said for a topic, and the warning signs
+# after a fever (ai-trainer-ops#387): a conversation about one illness hears
+# them once, the next illness again.
 NOT_A_DOCTOR_REPEAT_DAYS = 7
 
 
@@ -610,8 +617,14 @@ async def _capture_athlete_states(
                         }
                     )
                 # The doctor's OK after glandular fever ends its hold
-                # (ai-trainer-ops#387).
-                mono = await crud.end_mono(db, user_id, today)
+                # (ai-trainer-ops#387). One that cleared a warning sign ends
+                # that alone, unless the message names glandular fever too:
+                # the heart checked is no word on the spleen (review of #1434).
+                mono = (
+                    await crud.end_mono(db, user_id, today)
+                    if cleared is None or athlete_states.names_mono(message)
+                    else None
+                )
                 if mono is not None:
                     captured.append(
                         {

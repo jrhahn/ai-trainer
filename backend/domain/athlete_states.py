@@ -628,6 +628,20 @@ def _mono_start(sentence: str, today: date) -> date:
     return today
 
 
+# Glandular fever named at all, for a doctor's word on it: "Mein Arzt sagt,
+# Pfeiffer ist durch, ich darf wieder" (review of #1434).
+_MONO_NAMED = re.compile(
+    r"\b(?:pfeiffer\w*|\w*drüsenfieber|druesenfieber|mononu\w+|glandular\s+fever"
+    r"|mono|ebv|epstein[\s-]+barr)\b",
+    re.IGNORECASE,
+)
+
+
+def names_mono(message: str) -> bool:
+    """Whether ``message`` names glandular fever, in whatever words."""
+    return bool(_MONO_NAMED.search(message))
+
+
 def says_mono(sentence: str) -> re.Match[str] | None:
     """Glandular fever named in ``sentence`` as the athlete's own, now or
     recently: not denied, not ruled out, not someone else's, not a
@@ -637,7 +651,9 @@ def says_mono(sentence: str) -> re.Match[str] | None:
         if (
             _DENIED.search(before[-30:])
             or _NEGATION.search(match.group())
-            or _MONO_RULED_OUT.search(sentence)
+            or _MONO_RULED_OUT.search(
+                sentence, *_clause_bounds(sentence, *match.span())
+            )
         ):
             continue
         # "Meine Tochter hat Pfeiffer", "Pfeiffer bei meinem Sohn": theirs.

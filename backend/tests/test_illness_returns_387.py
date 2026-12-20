@@ -101,6 +101,8 @@ def _mono(start: date = MONDAY, end: date | None = None) -> StatedState:
         "Diagnosed with mononucleosis.",
         "EBV positiv, sagt die Ärztin.",
         "Ich habe eine EBV-Infektion.",
+        # A negative test in another clause is not this one (review of #1434).
+        "Ich habe Pfeiffer, mein Bruder war negativ.",
     ],
 )
 def test_glandular_fever_is_recognised_by_its_names(message):
@@ -556,3 +558,49 @@ async def test_glandular_fever_said_again_with_an_earlier_start_moves_it_back(
 
     assert first.id == again.id == later.id
     assert later.starts_on == (today - timedelta(days=5)).isoformat()
+
+
+@pytest.mark.asyncio
+async def test_a_doctor_s_word_on_the_heart_leaves_glandular_fever_held(
+    client, auth_headers, mock_ai_service
+):
+    """Cleared for the warning sign, still the month for glandular fever; a
+    doctor's word that names it ends it (review of #1434)."""
+    user_id = _user_id(auth_headers)
+    today = app_today()
+    await _ask(client, auth_headers, "Ich habe Pfeiffer.")
+    await _ask(client, auth_headers, "Ich habe Herzrasen beim Fahren.")
+
+    await _ask(
+        client,
+        auth_headers,
+        "Der Kardiologe hat alles abgeklärt, alles in Ordnung.",
+    )
+    async with TestSessionLocal() as db:
+        states = {
+            s.kind: s for s in await crud.list_relevant_states(db, user_id, today)
+        }
+    assert states[KIND_MONO].ends_on is None
+    assert states["clearance"].ends_on is not None
+
+    await _ask(
+        client,
+        auth_headers,
+        "Mein Arzt sagt, der Pfeiffer ist durch, alles in Ordnung.",
+    )
+    async with TestSessionLocal() as db:
+        states = {
+            s.kind: s for s in await crud.list_relevant_states(db, user_id, today)
+        }
+    assert states[KIND_MONO].ends_on is not None
+
+
+@pytest.mark.asyncio
+async def test_the_warning_signs_come_once_in_a_week(
+    client, auth_headers, mock_ai_service
+):
+    first = await _ask(client, auth_headers, "Ich hatte letzte Woche Grippe.")
+    again = await _ask(client, auth_headers, "Ich hatte letzte Woche Grippe, ja.")
+
+    assert reply_notes.FEVER_RETURN_SIGNS in _kinds(first)
+    assert reply_notes.FEVER_RETURN_SIGNS not in _kinds(again)
