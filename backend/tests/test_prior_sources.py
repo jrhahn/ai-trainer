@@ -151,3 +151,45 @@ def test_joint_pain_is_practice_and_cites_nothing():
     assert entry["evidence"] == plan_priors.EVIDENCE_PRACTICE == "practice"
     assert entry["sources"] == []
     assert entry["query"]
+
+
+def test_the_illness_search_leaves_out_surgical_return_to_sport():
+    """The words "infection" and "return to sport" also match orthopaedic papers (ACL
+    graft, open fracture, Achilles repair): 4 of the 22 hits of a dry run on the
+    review's window (ai-trainer-ops#387). The search names illness, viral infections and the
+    heart after them, not a bare infection, and leaves surgical titles out."""
+    for name in (plan_priors.PRIOR_ILLNESS, plan_priors.PRIOR_FEVER):
+        query = _priors()[name]["query"]
+        topic = re.match(r"TITLE_ABS:\(([^)]*)\)", query)
+        assert topic and set(topic.group(1).split(" OR ")) == {
+            "illness",
+            "respiratory",
+            "viral",
+            "fever",
+            '"COVID-19"',
+            '"SARS-CoV-2"',
+            "myocarditis",
+        }
+        excluded = re.search(r"AND NOT TITLE:\(([^)]*)\)", query)
+        assert excluded and set(excluded.group(1).split(" OR ")) == {
+            "fracture",
+            "ligament",
+            "tendon",
+            "reconstruction",
+            "surgery",
+            "surgical",
+            "arthroplasty",
+            "graft",
+            "concussion",
+            "transmission",
+        }
+
+
+def test_the_back_to_back_search_ties_consecutive_days_to_training():
+    """A bare "consecutive days" found beetroot-juice and heat-acclimatisation
+    papers (ai-trainer-ops#387)."""
+    query = _priors()[plan_priors.PRIOR_BACK_TO_BACK]["query"]
+
+    assert '"consecutive days"' not in query
+    assert '"consecutive days of training"' in query
+    assert '"consecutive training days"' in query
