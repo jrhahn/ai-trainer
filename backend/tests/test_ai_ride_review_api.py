@@ -3,6 +3,7 @@
 Split out of ``test_ai.py`` (ai-trainer-ops#259); its history is there.
 """
 
+import re
 from unittest.mock import patch
 
 import pytest
@@ -646,9 +647,10 @@ async def test_auto_adapt_reads_what_the_athlete_wrote(
 
     assert response.status_code == 200
     mock_ai_service["adapt_training_plan"].assert_called()
-    assert (
-        "Morgen bin ich den ganzen Tag wandern."
-        in (mock_ai_service["adapt_training_plan"].call_args.kwargs["athlete_words"])
+    # With the date its "Morgen" names (ai-trainer-ops#391 C9).
+    assert re.search(
+        r"Morgen \[\w\w \d{4}-\d{2}-\d{2}\] bin ich den ganzen Tag wandern\.",
+        mock_ai_service["adapt_training_plan"].call_args.kwargs["athlete_words"],
     )
 
 

@@ -1,5 +1,6 @@
 """The runs nobody asked for read what the athlete wrote (ai-trainer-ops#152)."""
 
+import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -49,8 +50,13 @@ def test_both_writers_put_the_section_in_their_prompt():
     adapt = adapt_plan_user({"name": "R"}, "2026-10-18", [], [], athlete_words=words)
     review = next_ride_recommendation_user([], [], {"name": "R"}, athlete_words=words)
 
-    assert "Nächste Woche bin ich in den Bergen." in adapt
-    assert "Nächste Woche bin ich in den Bergen." in review
+    # "Nächste Woche" carries its dates (ai-trainer-ops#391 C9).
+    assert re.search(
+        r"Nächste Woche \[Mo [-\d]+ – So [-\d]+\] bin ich in den Bergen\.", adapt
+    )
+    assert re.search(
+        r"Nächste Woche \[Mo [-\d]+ – So [-\d]+\] bin ich in den Bergen\.", review
+    )
     assert "in den Bergen" not in adapt_plan_user({"name": "R"}, "2026-10-18", [], [])
 
 
@@ -119,7 +125,7 @@ async def test_only_the_athletes_own_recent_messages_are_read():
             db, me, now=NOW, timezone_name="Europe/Berlin"
         )
 
-    assert "Am Samstag bin ich bei Freunden." in section
+    assert "Am Samstag [Sa 2026-10-17] bin ich bei Freunden." in section
     for absent in ("Vor vier Tagen", "Samstag bleibt frei", "OTHER-ATHLETE"):
         assert absent not in section
 

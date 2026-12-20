@@ -8,6 +8,7 @@ the day was a rest day (the weekly coach review of 2026-12-07).
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -72,8 +73,9 @@ async def test_yesterdays_words_carry_their_day_and_todays_do_not(db, user):
     assert conversation.model_history == [
         {
             "role": "user",
+            # Its day words resolved from that day (ai-trainer-ops#391 C9).
             "content": f"{written_on_stamp(date(2026, 12, 2))}\n"
-            "heute Krafttraining, morgen frei",
+            "heute [Mi 2026-12-02] Krafttraining, morgen [Do 2026-12-03] frei",
         },
         # The coach's own words stay as they were: a stamp there invites one in
         # its next reply.
@@ -103,7 +105,10 @@ async def test_a_message_written_after_midnight_in_berlin_is_todays(db, user):
         now=NOW,
     )
 
-    assert conversation.model_history == [{"role": "user", "content": "heute frei"}]
+    # Its "heute" is Berlin's day as well (ai-trainer-ops#391 C9).
+    assert conversation.model_history == [
+        {"role": "user", "content": "heute [Do 2026-12-03] frei"}
+    ]
 
 
 @pytest.mark.asyncio
@@ -133,5 +138,12 @@ async def test_the_chat_route_hands_the_model_the_dated_history(
     history = mock_ai_service["ask_trainer"].await_args.kwargs["conversation_history"]
     assert history[0]["role"] == "user"
     assert history[0]["content"].startswith("[Written on ")
-    assert history[0]["content"].endswith("\nheute Krafttraining?")
+    # Its "heute" is the day it was written, the day its stamp names
+    # (ai-trainer-ops#391 C9).
+    stamped = re.match(
+        r"\[Written on [^(]+\((\d{4}-\d{2}-\d{2})\)[^\]]*\]\n"
+        r"heute \[\w\w (\d{4}-\d{2}-\d{2})\] Krafttraining\?$",
+        history[0]["content"],
+    )
+    assert stamped and stamped.group(1) == stamped.group(2)
     assert not history[-1]["content"].startswith("[")

@@ -35,6 +35,19 @@ FORECAST_MAX_DAYS = 16
 
 _forecast_cache: dict[tuple[float, float], tuple[float, list[dict[str, Any]]]] = {}
 
+# The hours of today and tomorrow, from the same upstream call as the daily
+# forecast and cached beside it (ai-trainer-ops#391 C10): "can I still ride
+# outside today?" needs a time window, and a chat message must not cost an
+# Open-Meteo call of its own.
+WEATHER_FORECAST_HOURLY = "temperature_2m,precipitation,weather_code,wind_speed_10m"
+_hourly_cache: dict[tuple[float, float], tuple[float, dict[str, Any]]] = {}
+# The hours an outlook covers: a ride before six or after ten is rare enough
+# that the line is better spent on the day.
+OUTLOOK_FIRST_HOUR = 6
+OUTLOOK_LAST_HOUR = 22
+# More stretches than this read as noise; the line then says "on and off".
+OUTLOOK_MAX_STRETCHES = 4
+
 
 def condition_from_code(code: int | None) -> str | None:
     """Map WMO weather codes to compact display/prompt labels."""
@@ -499,6 +512,7 @@ def _cache_key(latitude: float, longitude: float) -> tuple[float, float]:
 def clear_forecast_cache() -> None:
     """Drop every cached forecast (used by tests and after a location change)."""
     _forecast_cache.clear()
+    _hourly_cache.clear()
 
 
 def _parse_daily_payload(payload: Any) -> list[dict[str, Any]]:
@@ -580,7 +594,8 @@ async def fetch_daily_forecast(
                 params={
                     "latitude": latitude,
                     "longitude": longitude,
-                    "daily": WEATHER_DAILY,
+                    "daily": f"{WEATHER_DAILY},sunrise,sunset",
+                    "hourly": WEATHER_FORECAST_HOURLY,
                     "forecast_days": FORECAST_MAX_DAYS,
                     "timezone": "auto",
                 },
@@ -595,7 +610,164 @@ async def fetch_daily_forecast(
     forecast = _parse_daily_payload(payload)
     if forecast:
         _forecast_cache[key] = (clock, forecast)
+        _hourly_cache[key] = (clock, _parse_hourly_payload(payload))
     return forecast[:wanted]
+
+
+def _parse_hourly_payload(payload: Any) -> dict[str, Any]:
+    """The hours of an Open-Meteo response, in the location's local time, with
+    its UTC offset and each day's sunrise and sunset."""
+    hourly = payload.get("hourly") if isinstance(payload, dict) else None
+    daily = payload.get("daily") if isinstance(payload, dict) else None
+    hours: list[dict[str, Any]] = []
+    if isinstance(hourly, dict):
+        for idx, stamp in enumerate(hourly.get("time") or []):
+            try:
+                at = datetime.fromisoformat(str(stamp))
+            except ValueError:
+                continue
+            code = _pick_hourly_value(hourly.get("weather_code"), idx)
+            hours.append(
+                {
+                    "at": at,
+                    "temperature_c": _pick_hourly_value(
+                        hourly.get("temperature_2m"), idx
+                    ),
+                    "precipitation_mm": _pick_hourly_value(
+                        hourly.get("precipitation"), idx
+                    ),
+                    "weather_code": int(code)
+                    if isinstance(code, (int, float))
+                    else None,
+                    "wind_speed_kph": _pick_hourly_value(
+                        hourly.get("wind_speed_10m"), idx
+                    ),
+                }
+            )
+    daylight: dict[str, tuple[str, str]] = {}
+    if isinstance(daily, dict):
+        for idx, day in enumerate(daily.get("time") or []):
+            rise = _pick_hourly_value(daily.get("sunrise"), idx)
+            down = _pick_hourly_value(daily.get("sunset"), idx)
+            if isinstance(rise, str) and isinstance(down, str):
+                daylight[str(day)] = (rise[-5:], down[-5:])
+    offset = payload.get("utc_offset_seconds") if isinstance(payload, dict) else None
+    return {
+        "hours": hours,
+        "daylight": daylight,
+        "utc_offset_seconds": offset if isinstance(offset, (int, float)) else 0,
+    }
+
+
+async def fetch_hourly_outlook(
+    latitude: float | None,
+    longitude: float | None,
+    *,
+    now: float | None = None,
+) -> dict[str, Any] | None:
+    """The cached hours for a location, or None. Read from the daily forecast's
+    own call, so it costs no upstream call of its own: a stale or missing cache
+    is refilled by :func:`fetch_daily_forecast`."""
+    if latitude is None or longitude is None:
+        return None
+    # Fills both caches when they are stale, and calls nothing when not.
+    await fetch_daily_forecast(latitude, longitude, FORECAST_MAX_DAYS, now=now)
+    cached = _hourly_cache.get(_cache_key(latitude, longitude))
+    return cached[1] if cached is not None else None
+
+
+def _hour_kind(hour: dict[str, Any]) -> str:
+    """ "dry", "rain", "snow" or "thunderstorms" for one forecast hour."""
+    condition = condition_from_code(hour.get("weather_code"))
+    if condition == "snow":
+        return "snow"
+    if condition == "thunderstorm":
+        return "thunderstorms"
+    precipitation = hour.get("precipitation_mm")
+    wet = isinstance(precipitation, (int, float)) and precipitation >= 0.1
+    if condition in {"rain", "drizzle"} or wet:
+        return "rain"
+    return "dry"
+
+
+def _stretches(hours: list[dict[str, Any]]) -> list[tuple[str, int, int]]:
+    """Consecutive hours of one kind, as (kind, first hour, hour it ends)."""
+    stretches: list[tuple[str, int, int]] = []
+    for hour in hours:
+        kind, at = _hour_kind(hour), hour["at"].hour
+        if stretches and stretches[-1][0] == kind and stretches[-1][2] == at:
+            stretches[-1] = (kind, stretches[-1][1], at + 1)
+        else:
+            stretches.append((kind, at, at + 1))
+    return stretches
+
+
+def _numbers(hours: list[dict[str, Any]], field: str) -> list[float]:
+    return [h[field] for h in hours if isinstance(h.get(field), (int, float))]
+
+
+def outlook_day_line(
+    label: str,
+    hours: list[dict[str, Any]],
+    daylight: tuple[str, str] | None = None,
+) -> str:
+    """One line for a day's hours, e.g. ``Today Sun 2026-12-20, 13-22h: dry
+    13-16h, rain 16-22h (2.4 mm); 5-7 °C; daylight 08:14-16:28``."""
+    stretches = _stretches(hours)
+    if len(stretches) > OUTLOOK_MAX_STRETCHES:
+        dry = [s for s in stretches if s[0] == "dry"]
+        wet_hours = sum(end - start for kind, start, end in stretches if kind != "dry")
+        weather = f"showers on and off, wet in {wet_hours} of {len(hours)} hours"
+        if dry:
+            _, start, end = max(dry, key=lambda s: s[2] - s[1])
+            weather += f", longest dry stretch {start}-{end}h"
+    else:
+        weather = ", ".join(f"{kind} {start}-{end}h" for kind, start, end in stretches)
+    parts = [weather]
+    rain = sum(_numbers(hours, "precipitation_mm"))
+    if rain >= 0.1:
+        parts[0] += f" ({round(rain, 1)} mm)"
+    temperatures = _numbers(hours, "temperature_c")
+    if temperatures:
+        low, high = round(min(temperatures)), round(max(temperatures))
+        parts.append(f"{low} °C" if low == high else f"{low}-{high} °C")
+    wind = _numbers(hours, "wind_speed_kph")
+    if wind and max(wind) >= 25:
+        parts.append(f"wind up to {round(max(wind))} km/h")
+    if daylight:
+        parts.append(f"daylight {daylight[0]}-{daylight[1]}")
+    first, last = hours[0]["at"].hour, hours[-1]["at"].hour + 1
+    return f"{label}, {first}-{last}h: " + "; ".join(parts)
+
+
+def hourly_outlook_lines(outlook: dict[str, Any] | None, now: datetime) -> list[str]:
+    """Today's remaining hours and tomorrow's, one line each, in the forecast
+    location's local time. ``now`` is aware, or naive UTC."""
+    if not outlook or not outlook.get("hours"):
+        return []
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    local_now = (
+        now.astimezone(timezone.utc)
+        + timedelta(seconds=outlook.get("utc_offset_seconds") or 0)
+    ).replace(tzinfo=None)
+    today = local_now.date()
+    lines = []
+    for label, day, first in (
+        ("Today", today, max(OUTLOOK_FIRST_HOUR, local_now.hour)),
+        ("Tomorrow", today + timedelta(days=1), OUTLOOK_FIRST_HOUR),
+    ):
+        hours = [
+            h
+            for h in outlook["hours"]
+            if h["at"].date() == day and first <= h["at"].hour <= OUTLOOK_LAST_HOUR - 1
+        ]
+        if hours:
+            daylight = (outlook.get("daylight") or {}).get(day.isoformat())
+            lines.append(
+                outlook_day_line(f"{label} {day:%a} {day.isoformat()}", hours, daylight)
+            )
+    return lines
 
 
 async def daily_forecast_for_user(
@@ -642,6 +814,9 @@ async def training_weather_context_for_user(
     db: AsyncSession,
     user_id: str,
     days: int = 14,
+    *,
+    hourly: bool = False,
+    now: datetime | None = None,
 ) -> str:
     """Return compact upcoming weather context for plan generation/adaptation.
 
@@ -661,6 +836,20 @@ async def training_weather_context_for_user(
     )
     lines = [f"Upcoming weather{where}:"]
     lines.extend("- " + format_forecast_day(day) for day in forecast)
+    if hourly:
+        # The chat's "can I still ride outside today?" (ai-trainer-ops#391 C10).
+        # From the cache the call above filled; best-effort like the rest.
+        try:
+            outlook = await fetch_hourly_outlook(location.latitude, location.longitude)
+            hour_lines = hourly_outlook_lines(
+                outlook, now or datetime.now(timezone.utc)
+            )
+        except Exception:
+            logger.info("Hourly weather outlook failed", exc_info=True)
+            hour_lines = []
+        if hour_lines:
+            lines.append("By the hour (local time):")
+            lines.extend("- " + line for line in hour_lines)
 
     # Best-effort: the forecast is the part callers depend on, so a failure reading
     # the learned beliefs must degrade to "no preferences known", never break the
