@@ -4,6 +4,7 @@ import type {
   AthleteMetricSnapshot,
   ChatMessage,
   DailyForecast,
+  MovedSessionOffer,
   RiderAssessment,
   RaceEvent,
   RideMetricPoint,
@@ -1216,6 +1217,33 @@ export async function fetchRideMetricsHistory(token: string): Promise<RideMetric
     { token }
   )
   return response.rides
+}
+
+/**
+ * The athlete's answer to the offer under a ride to count it as a session
+ * planned on a nearby day (ai-trainer-ops#391 C6). Accepting moves that
+ * session to the ride's day; a 409 means the plan changed and nothing moved.
+ */
+export async function answerMovedSession(
+  token: string,
+  ride: Pick<RideMetricPoint, 'stravaActivityId' | 'externalActivityId'>,
+  offer: Pick<MovedSessionOffer, 'fromDate' | 'fromSlot'>,
+  accept: boolean,
+): Promise<{ stravaActivityId: number; ride: RideMetricPoint }> {
+  // Same float64 identity problem as `setRideLegs` (#441).
+  return apiFetch<{ stravaActivityId: number; ride: RideMetricPoint }>(
+    `/users/me/moved-session/${ride.stravaActivityId}`,
+    {
+      token,
+      method: 'POST',
+      body: {
+        fromDate: offer.fromDate,
+        fromSlot: offer.fromSlot ?? 0,
+        accept,
+        externalActivityId: ride.externalActivityId ?? null,
+      },
+    },
+  )
 }
 
 export interface WeatherForecastResult {

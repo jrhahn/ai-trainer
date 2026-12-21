@@ -100,6 +100,26 @@ class FitBulkUploadResponse(CamelModel):
 LOGGED_ACTIVITY_SOURCE = "logged"
 
 
+class MovedSessionOffer(CamelModel):
+    """A session planned on a nearby day that the ride clearly was (ai-trainer-ops#391 C6).
+
+    Shown under the ride as an offer; only the athlete's tap moves the session
+    (``POST /users/me/moved-session/{id}``). Worked out when the rides are read,
+    so it is absent wherever a ride is returned on its own.
+    """
+
+    from_date: str
+    from_slot: int = 0
+    title: Optional[str] = None
+    workout_type: Optional[str] = None
+    # The rating the ride would get against it, one of the four levels.
+    level: str
+    score: int
+    # The session planned on the ride's own day that would go to ``from_date``
+    # in exchange, or None when the ride's day was a rest day.
+    swapped_title: Optional[str] = None
+
+
 class RideMetricSchema(CamelModel):
     strava_activity_id: int
     activity_source: str = "strava"
@@ -176,6 +196,7 @@ class RideMetricSchema(CamelModel):
     matched_plan_date: Optional[str] = None
     matched_plan_snapshot: Optional[Any] = None
     matched_at: Optional[datetime] = None
+    moved_session_offer: Optional[MovedSessionOffer] = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -403,6 +424,26 @@ class ResolveRideMatchRequest(RideIdentityRequest):
     # day's first session (#547). Omitted means "the only one there is", which
     # is what every single-session day sends.
     planned_slot: Optional[int] = None
+
+
+class MovedSessionRequest(RideIdentityRequest):
+    """The athlete's answer to a moved-session offer (ai-trainer-ops#391 C6).
+
+    ``from_date`` and ``from_slot`` name the session the card offered, so a
+    plan that changed in between moves nothing. ``accept`` false dismisses the
+    offer for this ride.
+    """
+
+    from_date: str
+    from_slot: int = 0
+    accept: bool
+
+
+class MovedSessionResponse(CamelModel):
+    """The ride after the answer, matched to the moved session when accepted."""
+
+    strava_activity_id: int
+    ride: RideMetricSchema
 
 
 class ResolveRideMatchResponse(CamelModel):

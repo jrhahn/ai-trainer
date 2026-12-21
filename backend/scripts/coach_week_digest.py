@@ -102,6 +102,7 @@ CONTEXT_SOURCES = frozenset(
         "user_edit",
         "activity_import",
         "manual_match",
+        "moved_session",
         "workout_log",
         "heart_rate_caution",
         "illness_return",

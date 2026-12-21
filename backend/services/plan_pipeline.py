@@ -167,6 +167,12 @@ _SOURCE_POLICY: dict[str, tuple[str, bool]] = {
     # hand-logged session done, so the nightly job read every one as missed
     # and copied it forward.
     "workout_log": ("workout_log", True),
+    # The athlete tapping "count it as done" under a ride that was a session
+    # planned on a nearby day (ai-trainer-ops#391 C6): that session moves to the
+    # ride's day and the two days trade places. The athlete's own change, so it
+    # pins both days and does not respect pins, like ``user_edit``; unlike it,
+    # a health hold still applies to what the move puts on the free day.
+    "moved_session": (USER_SOURCE, False),
     # The athlete said a medication blunts their heart rate (ai-trainer-ops#184):
     # every heart-rate target goes, pinned days included, because a pinned bpm
     # target is the very thing that is unsafe now.

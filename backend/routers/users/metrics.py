@@ -15,7 +15,7 @@ import models
 import schemas
 from database import async_session_maker, get_db
 from domain import efficiency_factor, medical_line
-from services import metrics_service
+from services import metrics_service, moved_session
 from services.athlete_language import interface_language
 from services.dates import app_today
 from services import rides_pipeline
@@ -160,6 +160,12 @@ async def get_ride_metrics_history(
             [ride.strava_activity_id for ride in rides],
         )
 
+    # A ride that was a session planned on a nearby day offers to count as it
+    # (ai-trainer-ops#391 C6), worked out from the plan and the rides as they
+    # are now.
+    offers = moved_session.offers_for_rides(
+        current_user, rides, existing_plan.plan if existing_plan is not None else None
+    )
     # get_ride_metrics_history returns newest-first; reverse for chronological charting
     rides = list(reversed(rides))
     logger.info(
@@ -170,9 +176,58 @@ async def get_ride_metrics_history(
     )
     return schemas.RideMetricHistoryResponse(
         rides=[
-            schemas.RideMetricSchema.model_validate(r, from_attributes=True)
+            schemas.RideMetricSchema.model_validate(r, from_attributes=True).model_copy(
+                update={"moved_session_offer": offers.get(r.id)}
+            )
             for r in rides
         ]
+    )
+
+
+@router.post(
+    "/moved-session/{strava_activity_id}",
+    response_model=schemas.MovedSessionResponse,
+)
+async def answer_moved_session(
+    strava_activity_id: int,
+    body: schemas.MovedSessionRequest,
+    db: AsyncSession = Depends(get_db, scope="function"),
+    current_user: models.User = Depends(auth.get_current_user),
+) -> schemas.MovedSessionResponse:
+    """Accept or dismiss the offer to count a ride as a nearby day's session.
+
+    ai-trainer-ops#391 C6. Accepting moves that session to the ride's day, the
+    two days trading places, and rates the ride against it; no model is asked.
+    A 409 means the offer no longer holds: the plan or the rides changed since
+    the card showed it, and nothing was moved.
+    """
+    row = await crud.get_ride_metric_by_identity(
+        db, current_user.id, strava_activity_id, body.external_activity_id
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Ride not found"
+        )
+    if body.accept:
+        try:
+            row = await moved_session.accept(
+                db,
+                current_user,
+                row,
+                from_date=body.from_date,
+                from_slot=body.from_slot,
+            )
+        except moved_session.OfferGone as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="That session can no longer be moved to this ride",
+            ) from exc
+    else:
+        row = await moved_session.dismiss(db, row)
+    await rides_pipeline.notify_changed(db, current_user)
+    return schemas.MovedSessionResponse(
+        strava_activity_id=strava_activity_id,
+        ride=schemas.RideMetricSchema.model_validate(row, from_attributes=True),
     )
 
 

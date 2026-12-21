@@ -10,6 +10,7 @@ import SessionHero from '../components/SessionHero'
 import { effortLabel } from '../utils/effort'
 import AIChat from '../components/AIChat'
 import AmbiguousMatchResolver from '../components/AmbiguousMatchResolver'
+import MovedSessionOffer from '../components/MovedSessionOffer'
 import SessionPurposeQuestion from '../components/SessionPurposeQuestion'
 import DayActivities from '../components/DayActivities'
 import { useLogPlannedSession } from '../hooks/useLogPlannedSession'
@@ -150,7 +151,7 @@ export default function WorkoutPage() {
   const ridesNeedingAnswers = rideMetricsHistory.filter(
     (ride) =>
       ride.activityDate === date &&
-      (ride.planMatchStatus === 'ambiguous' || ride.purposeQuestionOpen)
+      (ride.planMatchStatus === 'ambiguous' || ride.purposeQuestionOpen || !!ride.movedSessionOffer)
   )
   // Every session on this date, AM→PM. The `?slot=` query param picks which one
   // is open; without it the day's first session is shown, which is what a
@@ -352,6 +353,7 @@ export default function WorkoutPage() {
                     <span className={`text-gray-500 ${dotted}`}>{t(sportTypeText(ride.sportType))}</span>
                   </p>
                   <AmbiguousMatchResolver ride={ride} />
+                  <MovedSessionOffer ride={ride} />
                   <SessionPurposeQuestion ride={ride} />
                 </div>
               ))}
