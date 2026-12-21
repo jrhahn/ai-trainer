@@ -14,7 +14,7 @@ import math
 from dataclasses import dataclass, field
 
 import schemas
-from domain import efficiency_factor, run_model
+from domain import efficiency_factor, power_targets, run_model
 from domain.activity_identity import (
     SPORT_CYCLING,
     SPORT_RUNNING,
@@ -1569,35 +1569,28 @@ def _normalized_power(watts: list[float], time_stream: list[float]) -> float | N
     return mean_fourth**0.25
 
 
-# Standard (Coggan) 7-zone power model, as fractions of FTP. The six internal
-# boundaries separate Z1..Z7; the shared source of truth for both time-in-zone
-# accounting and the zone-boundary block handed to the coach (#468).
-_POWER_ZONE_BOUNDARY_FRACTIONS = [0.55, 0.75, 0.90, 1.05, 1.20, 1.50]
-_POWER_ZONE_NAMES = [
-    "Active Recovery",
-    "Endurance",
-    "Tempo",
-    "Threshold",
-    "VO2max",
-    "Anaerobic Capacity",
-    "Neuromuscular Power",
-]
+# Standard (Coggan) 7-zone power model, as fractions of FTP: the one table
+# for time-in-zone accounting, the zone-boundary block handed to the coach
+# (#468) and the watts a planned session is set to (ai-trainer-ops#391 C1).
+_POWER_ZONE_BOUNDARY_FRACTIONS = list(power_targets.POWER_ZONE_BOUNDARY_FRACTIONS)
+_POWER_ZONE_NAMES = list(power_targets.POWER_ZONE_NAMES)
 
 
 def power_zone_boundaries(ftp: float) -> list[dict]:
     """Return the 7 standard power zones as absolute watt ranges for *ftp*.
 
-    Each entry: ``{"zone": "Z2", "name": "Endurance", "low_w": 176,
+    Each entry: ``{"zone": "Z2", "name": "Endurance", "low_w": 175,
     "high_w": 240}``. ``low_w`` is ``None`` for Z1 (open below) and ``high_w``
-    is ``None`` for Z7 (open above). Boundaries mirror
-    :func:`_time_in_power_zones` so a ride's time-in-zone and the boundaries the
-    coach reasons from can never disagree (#468). Returns ``[]`` for a
-    non-positive FTP.
+    is ``None`` for Z7 (open above). Boundaries are the fractions
+    :func:`_time_in_power_zones` counts by (#468), rounded to 5 W like the
+    targets a planned session is set to (``domain.power_targets``), so the
+    zones the coach quotes and the plan's watts are the same numbers
+    (ai-trainer-ops#391 C1). Returns ``[]`` for a non-positive FTP.
     """
     if ftp <= 0:
         return []
     fractions = _POWER_ZONE_BOUNDARY_FRACTIONS
-    edges_w = [round(frac * ftp) for frac in fractions]
+    edges_w = [power_targets.round_watts(frac * ftp) for frac in fractions]
     zones: list[dict] = []
     for i, name in enumerate(_POWER_ZONE_NAMES):
         low_w = edges_w[i - 1] if i > 0 else None

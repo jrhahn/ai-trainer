@@ -543,7 +543,7 @@ async def test_analyse_strava_activities_grounds_time_in_zone_from_streams():
             "weighted_average_watts": 205,
         }
     ]
-    # A flat ~200 W stream at FTP 320 is squarely Zone 2 (176–240 W).
+    # A flat ~200 W stream at FTP 320 is squarely Zone 2 (175–240 W).
     streams_by_id = {
         "10": {
             "watts": {"data": [200.0] * 10},
