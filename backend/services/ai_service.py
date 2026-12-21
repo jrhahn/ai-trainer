@@ -139,7 +139,13 @@ from .prompts import (
     process_pending_feedbacks_system,
     process_pending_feedbacks_user,
 )
-from domain import athlete_states, change_mode, learning_hygiene, uncertainty_lifecycle
+from domain import (
+    athlete_states,
+    change_mode,
+    complaint,
+    learning_hygiene,
+    uncertainty_lifecycle,
+)
 
 MAX_CONVERSATION_HISTORY = 10
 MAX_PLAN_DAYS_PAST = 7
@@ -280,12 +286,17 @@ def _iso_date_of(value: object) -> datetime.date | None:
         return None
 
 
-# The kinds ``reportedState`` may name (ai-trainer-ops#391).
-_REPORTED_KINDS = ("none", *sorted(athlete_states.ILL_KINDS))
+# The kinds ``reportedState`` may name (ai-trainer-ops#391); pain in one body
+# part since ai-trainer-ops#342.
+_REPORTED_KINDS = (
+    "none",
+    *sorted(athlete_states.ILL_KINDS),
+    athlete_states.REPORTED_PAIN,
+)
 
 
 def _reported_state_of(parsed: dict) -> dict | None:
-    """The illness the reply says the athlete reported (ai-trainer-ops#391):
+    """The illness or pain the reply says the athlete reported (ai-trainer-ops#391, #342):
     ``{"kind", "since", "until"}`` with dates or ``None``, kind ``"none"`` for
     none; ``None`` when the reply left the field out or gave no kind it knows."""
     state = parsed.get("reportedState")
@@ -1652,8 +1663,8 @@ _PRIOR_NOTE_LABELS = {
         "eine Einheit, bevor ein Arzt dein Warnzeichen abgeklärt hat",
     ),
     plan_priors.PRIOR_INJURY: (
-        "low-cadence or big-gear work while a joint hurts",
-        "Kraftausdauer oder niedrige Trittfrequenz, obwohl dir ein Gelenk wehtut",
+        "low-cadence, big-gear, standing or hill efforts while something hurts",
+        "Kraftausdauer, niedrige Trittfrequenz, Wiegetritt oder Bergintervalle, obwohl dir etwas wehtut",
     ),
     plan_priors.PRIOR_TIREDNESS: (
         "intensity while you have been tired for days",
@@ -2944,6 +2955,12 @@ async def ask_trainer(
     ):
         # Beside the date, outside the cached prefix (ai-trainer-ops#391 C9).
         date_context = f"{date_context}\n{DAY_ANNOTATION_RULE}"
+    # A local complaint, general fatigue or a vague one, read by code from this
+    # message (ai-trainer-ops#342): the rule for this reply, outside the cached
+    # prefix like the day words'.
+    complaint_rule = complaint.prompt_rule(complaint.kinds(question, today_date))
+    if complaint_rule:
+        date_context = f"{date_context}\n{complaint_rule}"
     # The router decides it once and writes its own notes in it (#262); a caller
     # that does not is given the same rule here.
     if reply_language is None:

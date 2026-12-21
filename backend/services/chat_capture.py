@@ -727,6 +727,36 @@ def reported_illness(
     return athlete_states.StatedState(str(reported["kind"]), starts, ends)
 
 
+def reported_pain(
+    reported: dict | None, message: str, today: _date
+) -> athlete_states.StatedState | None:
+    """Pain in one body part the reply's ``reportedState`` names, when the
+    regex over the message found none (ai-trainer-ops#342): "die Wade ist
+    zu", "das Knie mault", which no pattern can list in full.
+
+    None when the model names no pain, when the message says a pain is gone or
+    is not there, names an illness, a warning sign or someone else's pain, or
+    when the regex already captured it: the message's own words win over the
+    model's reading of them. Stored as an injury from today, dates only, as the
+    regex's is (Art. 9 GDPR): the plan prior against low-cadence, standing and
+    hill efforts and the not-a-doctor line follow from it.
+    """
+    if not reported or reported.get("kind") != athlete_states.REPORTED_PAIN:
+        return None
+    if athlete_states.denies_pain(message) or red_flags.red_flag(message):
+        return None
+    if not athlete_states.may_be_own_illness(message):
+        return None
+    if any(
+        state.kind == athlete_states.KIND_INJURY
+        or athlete_states.is_ill(state.kind)
+        or state.kind == athlete_states.KIND_MONO
+        for state in athlete_states.extract_states(message, today)
+    ):
+        return None
+    return athlete_states.StatedState(athlete_states.KIND_INJURY, today, None)
+
+
 async def record_reported_state(
     db: AsyncSession,
     current_user: models.User,
@@ -747,16 +777,25 @@ async def record_reported_state(
     write costs the state, not the reply.
     """
     today = app_today(timezone_name=timezone_name)
-    stated = reported_illness(reported, question, today)
+    stated = reported_illness(reported, question, today) or reported_pain(
+        reported, question, today
+    )
     if stated is None:
         return None, None, None
+    pain = stated.kind == athlete_states.KIND_INJURY
     try:
         async with db.begin_nested():
             row = await crud.record_state(db, current_user.id, stated, today)
             chip, _over = _state_chip(row, today)
     except Exception:
-        logger.warning("The reported illness could not be stored", exc_info=True)
+        logger.warning("The reported state could not be stored", exc_info=True)
         return None, None, None
+    if pain:
+        # A prior, not a hold: nothing in the plan is held for pain.
+        note = await _not_a_doctor_due(
+            db, current_user, reply_notes.NOT_A_DOCTOR_INJURY
+        )
+        return chip, None, note
     # A failed hold costs the hold now, not the stored state's chip and note:
     # the next write holds the days (review of #1439).
     held = None

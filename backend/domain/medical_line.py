@@ -33,6 +33,21 @@ NOT_A_DOCTOR = {
     ),
 }
 
+# For pain in one body part, the line names when to get it seen
+# (ai-trainer-ops#342): pain that lasts, is sharp, swells or gets worse.
+NOT_A_DOCTOR_PAIN = {
+    "German": (
+        "Ich bin kein Arzt: Was ich hier sage, ist Vorsicht fürs Training, keine "
+        "Diagnose und keine Behandlung. Hält der Schmerz an, ist er stechend, "
+        "schwillt etwas an oder wird es schlimmer, hol dir bitte ärztlichen Rat."
+    ),
+    "English": (
+        "I'm not a doctor: what I say here is caution for your training, not a "
+        "diagnosis or treatment. If the pain lasts, is sharp, swells or gets "
+        "worse, please get medical advice."
+    ),
+}
+
 # The same line as a focus point on a day a hold changed: short, in the app's
 # voice. Its German is in ``GERMAN`` for ``plan_translations.FIXED``.
 FOCUS = "Not medical advice: for health questions, ask a doctor"
@@ -68,8 +83,12 @@ GERMAN = {
 }
 
 
-def not_a_doctor(german: bool) -> str:
-    return NOT_A_DOCTOR["German" if german else "English"]
+def not_a_doctor(german: bool, *, pain: bool = False) -> str:
+    """The line; for pain in one body part, the one that says when to get it
+    seen (ai-trainer-ops#342)."""
+    return (NOT_A_DOCTOR_PAIN if pain else NOT_A_DOCTOR)[
+        "German" if german else "English"
+    ]
 
 
 def fever_return(german: bool) -> str:

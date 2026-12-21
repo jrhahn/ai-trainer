@@ -50,7 +50,8 @@ def test_the_state_is_stated_after_the_span_and_before_the_updates():
     assert order.index("reportedState") < order.index("planUpdates")
     assert "reportedState" not in COACH_REPLY_SCHEMA["required"]
     state = COACH_REPLY_SCHEMA["properties"]["reportedState"]
-    assert state["properties"]["kind"]["enum"] == ["none", "ill", "fever"]
+    # Pain in one body part since ai-trainer-ops#342.
+    assert state["properties"]["kind"]["enum"] == ["none", "ill", "fever", "pain"]
     assert state["required"] == ["kind"]
     # Kind and dates only: no field for the symptom or the athlete's words.
     assert set(state["properties"]) == {"kind", "since", "until"}
@@ -58,7 +59,7 @@ def test_the_state_is_stated_after_the_span_and_before_the_updates():
 
 def test_the_chat_prompt_asks_for_the_state():
     prompt = ask_trainer_system({}, MONDAY.isoformat(), [], [], "", "", "", "")
-    assert '"reportedState": an illness' in prompt
+    assert '"reportedState": the athlete\'s own illness or pain' in prompt
 
 
 @pytest.mark.parametrize(

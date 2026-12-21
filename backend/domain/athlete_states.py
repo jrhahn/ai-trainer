@@ -50,6 +50,8 @@ OPEN_CLEARANCE_DAYS = 14
 KIND_INJURY = "injury"
 # An injury with no end lasts this long from its last mention.
 OPEN_INJURY_DAYS = 14
+# The coach reply's word for it in ``reportedState`` (ai-trainer-ops#342).
+REPORTED_PAIN = "pain"
 # Glandular fever (Pfeiffer, mononucleosis, EBV), said as the athlete's own
 # (ai-trainer-ops#387). Its own kind, not an illness: "wieder gesund" does not
 # end it, and no "still ill" merges it into a cold. No hard training for
@@ -524,55 +526,118 @@ def _with_fever(illness: str, message: str) -> bool:
     )
 
 
-_BODY = r"(?:knie\w*|knee|knees|rücken|ruecken|back|hüfte|huefte|hip|achilles\w*|ferse|sehne)"
+# A body part, for pain in one place (review of 2026-11-01, A6; the calf, the
+# shin, the ankle, the foot, the shoulder and the neck since ai-trainer-ops#342,
+# where a local complaint is told apart from general fatigue).
+_BODY = (
+    r"(?:knie\w*|knee|knees|rücken|ruecken|back|hüfte|huefte|hip|achilles\w*|ferse|sehne"
+    r"|wade|waden|calf|calves|schienbein\w*|shins?|knöchel|knoechel|sprunggelenk\w*"
+    r"|ankles?|fuß|fuss|füße|fuesse|foot|feet|schulter\w*|shoulders?|nacken|neck"
+    r"|handgelenk\w*|wrists?|leiste|groin)"
+)
 _HURTS = (
     r"(?:tut|tun|schmerzt|schmerzen|zwickt|zwicken|meldet\s+sich|hurts?|hurting|aches?"
     r"|aching|is\s+(?:sore|painful|hurting|playing\s+up)|has\s+been\s+(?:sore|hurting|aching)"
-    r"|feels?\s+sore|is\s+(?:\w+\s+)?sore)"
+    r"|feels?\s+sore|is\s+(?:\w+\s+)?sore"
+    # Tight, irritated or troubling in one place: "die Wade ist verhärtet",
+    # "my calf is tight", "das Knie macht Probleme" (ai-trainer-ops#342).
+    r"|(?:ist|sind|fühlt\s+sich|is|are|feels?)\s+(?:\w+\s+)?"
+    r"(?:verhärtet|verhaertet|verspannt|gereizt|geschwollen|tight|stiff|swollen)"
+    r"|macht\s+(?:\w+\s+)?(?:probleme|ärger|aerger|zicken))"
 )
 _PAIN = re.compile(
     r"\b(?:"
-    r"(?:knie|rücken|ruecken|hüft|hueft|achillessehnen?|fersen|sehnen)schmerz\w*"
-    r"|(?:mein|meine|meinem|meinen|my)\s+(?:\w+\s+)?"
+    r"(?:knie|rücken|ruecken|hüft|hueft|achillessehnen?|fersen|sehnen|waden|schienbein"
+    r"|fuß|fuss|schulter|nacken|leisten)schmerz\w*"
+    # "Das Knie tut weh", "Die Wade zwickt": an article as well as "mein".
+    r"|(?:mein|meine|meinem|meinen|my|das|der|die|dem|den)\s+(?:\w+\s+)?"
     + _BODY
     + r"\s+(?:\w+\s+){0,3}?"
     + _HURTS
-    + r"|(?:knee|back|hip|achilles|tendon)\s+pain"
-    r"|pain\s+in\s+(?:my|the)\s+(?:\w+\s+)?"
+    # The body part first: "Knie macht Probleme", "Wade zwickt".
+    + r"|^"
     + _BODY
-    + r"|schmerzen\s+(?:im|in\s+der|am|an\s+der)\s+(?:\w+\s+)?"
+    + r"\s+(?:\w+\s+){0,2}?"
+    + _HURTS
+    + r"|(?:knee|back|hip|achilles|tendon|calf|shin|ankle|foot|shoulder|neck)\s+pain"
+    # "sore knee", "a tight calf".
+    r"|(?:sore|tight|painful|stiff|swollen)\s+(?:left\s+|right\s+)?"
+    + _BODY
+    + r"|pain\s+in\s+(?:my|the)\s+(?:\w+\s+)?"
+    + _BODY
+    + r"|(?:schmerzen|zwickt|zieht|sticht|schmerzt|tut\s+weh)\s+(?:es\s+)?(?:\w+\s+)?"
+    r"(?:im|in\s+der|in\s+den|am|an\s+der)\s+(?:\w+\s+)?"
     + _BODY
     + r"|(?:mir\s+tut|tut\s+mir)\s+(?:das|der|die|mein\w*)\s+"
     + _BODY
     + r"\s+weh"
+    + r"|probleme?\s+mit\s+(?:dem|der|meinem|meiner|den|meinen)\s+(?:\w+\s+)?"
+    + _BODY
+    + r"|(?:trouble|problems?|issues?)\s+with\s+my\s+(?:\w+\s+)?"
+    + _BODY
     + r")\b",
     re.IGNORECASE,
 )
 # "Keine Knieschmerzen mehr", "no knee pain", "mein Knie tut nicht mehr weh".
 _NO_PAIN = re.compile(
-    r"\b(?:kein\w*|no|not|nicht|nie|never|ohne|without)\b[^.!?,;\n]{0,25}"
-    r"(?:schmerz|pain|weh|hurt|sore|ache|zwick)"
-    r"|(?:schmerz\w*|pain)\s+(?:ist\s+|is\s+)?(?:weg|gone|vorbei|over)",
+    # Not across a "but": "No issues but my knee hurts" (review of #1460).
+    r"\b(?:kein\w*|no|not|nicht|nie|never|ohne|without)\b"
+    r"(?:(?!\b(?:but|aber|sondern|doch|however)\b)[^.!?,;\n]){0,25}"
+    r"(?:schmerz|pain|weh|hurt|sore|ache|zwick|verhärtet|verhaertet|verspannt|gereizt"
+    r"|geschwollen|tight|stiff|swollen)"
+    # "Keine Probleme mit dem Knie", but not the small talk of "No problem, my
+    # knee hurts" (review of #1460): the problem has to be with something.
+    r"|\b(?:kein\w*|no|not|nicht|never|ohne|without)\s+(?:\w+\s+)?"
+    r"(?:probleme?|problems?|trouble|issues?)\s+(?:mehr\s+)?(?:mit|with|im|am|in)\b"
+    r"|(?:schmerz\w*|pain)\s+(?:ist\s+|is\s+)?(?:weg|gone|vorbei|over)"
+    # "My knee hurts no more", "doesn't hurt any longer" (review of #1460).
+    # "No more than usual" compares, it does not deny.
+    r"|\b(?:hurts?|aches?|pains?)\s+no\s+(?:more|longer)\b(?!\s+than)",
     re.IGNORECASE,
 )
 _NOT_MY_PAIN = re.compile(
     r"\b(?:frau|mann|partner\w*|freund\w*|kind\w*|sohn|tochter|mutter|vater"
     r"|wife|husband|kids?|son|daughter|mother|father|friend|colleague\w*|kolleg\w*)"
-    r"(?:'s)?\s+(?:\w+\s+)?(?:" + _BODY[3:-1] + r")",
+    # "My wife has a tight calf": up to three words between (ai-trainer-ops#342).
+    r"(?:'s)?\s+(?:\w+\s+){0,3}?(?:" + _BODY[3:-1] + r")",
     re.IGNORECASE,
 )
 
 
+def denies_pain(message: str) -> bool:
+    """A statement in ``message`` says a pain is gone or not there: "Das Knie
+    tut nicht mehr weh", "no knee pain" (ai-trainer-ops#342)."""
+    return any(_NO_PAIN.search(sentence) for sentence in _statements(message))
+
+
+# Where a clause ends for a denial of pain: a comma, a semicolon or a "but"
+# ("No problem with the plan, my knee hurts", "No pain but my knee hurts",
+# review of #1460).
+_CLAUSE_BREAK = re.compile(r"[,;]|\b(?:but|aber|sondern|doch|however)\b", re.IGNORECASE)
+
+
+def _pain_clause(sentence: str, start: int, end: int) -> tuple[int, int]:
+    """The clause around ``sentence[start:end]``, cut at ``_CLAUSE_BREAK``."""
+    left = max((m.end() for m in _CLAUSE_BREAK.finditer(sentence, 0, start)), default=0)
+    right = next(
+        (m.start() for m in _CLAUSE_BREAK.finditer(sentence, end)), len(sentence)
+    )
+    return left, right
+
+
 def says_pain(sentence: str) -> bool:
     """The sentence states pain in a knee, the back or another joint as the
-    athlete's own, now (review of 2026-11-01, A6)."""
-    match = _PAIN.search(sentence)
-    return bool(
-        match
-        and not _NO_PAIN.search(sentence)
-        and not _NOT_MY_PAIN.search(sentence)
-        and not _HYPOTHETICAL.search(sentence, 0, match.start())
-    )
+    athlete's own, now (review of 2026-11-01, A6). A denial counts in the
+    clause that holds the pain, not in another (review of #1460)."""
+    for match in _PAIN.finditer(sentence):
+        left, right = _pain_clause(sentence, match.start(), match.end())
+        if (
+            not _NO_PAIN.search(sentence[left:right])
+            and not _NOT_MY_PAIN.search(sentence)
+            and not _HYPOTHETICAL.search(sentence, 0, match.start())
+        ):
+            return True
+    return False
 
 
 _A_TEST = re.compile(r"tested|getestet|positiv", re.IGNORECASE)

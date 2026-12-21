@@ -213,7 +213,11 @@ async def apply_reply(
     if captured.not_a_doctor_note:
         notes.append(
             reply_notes.note(
-                captured.not_a_doctor_note, medical_line.not_a_doctor(notes_in_german)
+                captured.not_a_doctor_note,
+                medical_line.not_a_doctor(
+                    notes_in_german,
+                    pain=captured.not_a_doctor_note == reply_notes.NOT_A_DOCTOR_INJURY,
+                ),
             )
         )
     if captured.absence_dates_unclear:

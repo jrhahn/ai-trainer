@@ -230,10 +230,11 @@ _REPORTED_STATE = {
     "properties": {
         "kind": {
             "type": "STRING",
-            "enum": ["none", "ill", "fever"],
+            "enum": ["none", "ill", "fever", "pain"],
             "description": "fever: fever or symptoms below the neck; ill: a cold "
-            "or its first signs; none: no illness of the athlete's own now in "
-            "this message",
+            "or its first signs; pain: pain or tightness in one body part "
+            "(a knee, the back, a calf), not tiredness; none: none of these, "
+            "the athlete's own now, in this message",
         },
         "since": {"type": "STRING", "description": "YYYY-MM-DD, when said"},
         "until": {"type": "STRING", "description": "YYYY-MM-DD, when said"},
