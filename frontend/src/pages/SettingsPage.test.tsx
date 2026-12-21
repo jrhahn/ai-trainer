@@ -396,6 +396,16 @@ describe('SettingsPage', () => {
     // gives a string, which is why the browser spec compares to '237'.)
     expect(screen.getByLabelText('Current FTP (watts)')).toHaveValue(237)
     expect(screen.getByLabelText('Max Heart Rate (bpm)')).toHaveValue(191)
+    // And the two the review of 2026-12-20 found without a name (ai-trainer-ops#391 U9).
+    expect(screen.getByLabelText('Resting Heart Rate (bpm)')).toHaveAttribute('type', 'number')
+  })
+
+  it('names the age field that estimates a max heart rate (ai-trainer-ops#391 U9)', () => {
+    setProfile({ ...baseProfile, maxHeartRate: undefined })
+
+    setup()
+
+    expect(screen.getByLabelText('Or enter your age to estimate Max HR (220 − age):')).toHaveAttribute('type', 'number')
   })
 
   it('says which account is signed in, which the summary step never could (#40)', () => {
@@ -1206,6 +1216,8 @@ describe('SettingsPage sections (ai-trainer-ops#50)', () => {
       'Your data',
     ])
     for (const link of links) {
+      // 40 px high, so a thumb hits it (ai-trainer-ops#391 U9).
+      expect(link).toHaveClass('min-h-10')
       const target = container.querySelector(link.getAttribute('href')!)
       expect(target?.tagName).toBe('SECTION')
       expect(within(target as HTMLElement).getAllByRole('heading')[0]).toHaveTextContent(

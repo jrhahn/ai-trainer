@@ -2,6 +2,11 @@
  * Every button a thumb has to hit is at least 40 × 40 px on a phone
  * (ai-trainer-ops#270): the coach page with its chat, the day page and Settings.
  * Buttons were 34 px, chips 30 px, text buttons as high as their text.
+ *
+ * Links, disclosures and switches too, and the pages before sign-in and the
+ * card of an activity (review of 2026-12-20, ai-trainer-ops#391 U9): footer
+ * links were 16 px high, a disclosure 20 px. A link inside a sentence is
+ * exempt, as WCAG 2.5.8 has it.
  */
 
 import { expect, test, type Page } from '@playwright/test'
@@ -44,10 +49,12 @@ function today() {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
 }
 
-/** The visible buttons smaller than 40 × 40 px, named so a failure says which. */
+/** The visible targets smaller than 40 × 40 px, named so a failure says which. */
 async function smallTargets(page: Page) {
   return page.evaluate(() =>
-    Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"]'))
+    Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"], [role="switch"], summary, a[href]'))
+      // A link inside a sentence is laid out inline and exempt.
+      .filter((element) => !(element.tagName === 'A' && getComputedStyle(element).display === 'inline'))
       .map((element) => ({ element, box: element.getBoundingClientRect() }))
       .filter(({ element, box }) => box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== 'hidden')
       .filter(({ box }) => box.width < 40 || box.height < 40)
@@ -61,7 +68,20 @@ async function smallTargets(page: Page) {
 
 test('every button on the coach page, the day page and Settings is a 40 px target', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile-390', 'the phone width is what this is about')
+  for (const path of ['/', '/login', '/register']) {
+    await page.goto(path)
+    await page.waitForLoadState('networkidle')
+    expect(await smallTargets(page), path).toEqual([])
+  }
   await onboard(page, newAthlete())
+
+  // An activity, so its card with the edit, delete and leg buttons is measured too.
+  await page.getByRole('button', { name: 'Add an activity or a race' }).click()
+  await page.getByRole('button', { name: /add activity/i }).click()
+  await page.getByRole('button', { name: /^running$/i }).click()
+  await page.getByLabel('Duration (minutes)').fill('45')
+  await page.getByRole('button', { name: 'Save session' }).click()
+  await expect(page.getByRole('group', { name: 'How did your legs feel?' }).first()).toBeVisible()
 
   for (const path of ['/', `/workout/${today()}`, '/settings']) {
     await page.goto(path)

@@ -389,6 +389,28 @@ describe('OnboardingPage', () => {
 
     expect(screen.getByText(/Current FTP \(watts\)/i)).toBeInTheDocument()
     expect(screen.getByText(/Max Heart Rate \(bpm\)/i)).toBeInTheDocument()
+    // Named by their labels (ai-trainer-ops#391 U9).
+    expect(screen.getByLabelText(/Current FTP \(watts\)/)).toHaveAttribute('type', 'number')
+    expect(screen.getByLabelText(/Max Heart Rate \(bpm\)/)).toHaveAttribute('type', 'number')
+    // The day buttons are 40 px high on a phone (ai-trainer-ops#391 U9).
+    for (const day of within(screen.getByRole('group', { name: 'Days you can train' })).getAllByRole('button')) {
+      expect(day).toHaveClass('min-h-10')
+    }
+  })
+
+  it('names the race fields and makes the sport chips 40 px targets (ai-trainer-ops#391 U9)', async () => {
+    setupStore({ stravaConnection: null })
+    render(<OnboardingPage />)
+    const user = userEvent.setup()
+
+    for (const sport of within(screen.getByRole('group', { name: /sports/i })).getAllByRole('button')) {
+      expect(sport).toHaveClass('min-h-10')
+    }
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(screen.getByRole('button', { name: /Race Prep/i }))
+
+    expect(screen.getByLabelText('Race Date')).toHaveAttribute('type', 'date')
+    expect(screen.getByLabelText('Race Description')).toHaveAttribute('type', 'text')
   })
 
   it('only offers race prep and general fitness goals', async () => {

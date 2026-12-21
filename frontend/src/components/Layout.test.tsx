@@ -100,6 +100,18 @@ describe('Layout', () => {
     expect(screen.getAllByText('Coach')).toHaveLength(2)
   })
 
+  it('names expert mode in the phone menu, not only as the header icon (ai-trainer-ops#391 U9)', async () => {
+    expertMode = true
+    renderLayout()
+    expect(screen.getByRole('button', { name: 'Toggle expert mode' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(screen.getByRole('button', { name: 'Toggle menu' }))
+    const dialog = screen.getByRole('dialog', { name: 'Navigation menu' })
+    const expert = within(dialog).getByRole('button', { name: 'Expert' })
+    expect(expert).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(expert)
+    expect(mockToggleExpertMode).toHaveBeenCalledTimes(1)
+  })
+
   it('exposes the mobile drawer as an accessible dialog and closes it on Escape', async () => {
     renderLayout()
     await userEvent.click(screen.getByRole('button', { name: 'Toggle menu' }))

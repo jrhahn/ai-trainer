@@ -59,7 +59,7 @@ function SectionNav() {
           <li key={section.id}>
             <a
               href={`#${sectionAnchor(section.id)}`}
-              className="block whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-white hover:text-gray-900"
+              className="flex min-h-10 items-center whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-white hover:text-gray-900"
             >
               {t(section.title)}
             </a>

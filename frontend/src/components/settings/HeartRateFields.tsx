@@ -162,10 +162,11 @@ export default function HeartRateFields({ pipeline }: { pipeline: ReturnType<typ
           />
           {!maxHrInput && (
             <div className="mt-2">
-              <label className="block text-sm text-gray-500 mb-1">
+              <label htmlFor="settings-age-for-max-hr" className="block text-sm text-gray-500 mb-1">
                 {t('Or enter your age to estimate Max HR (220 − age):')}
               </label>
               <input
+                id="settings-age-for-max-hr"
                 type="number"
                 min={1}
                 value={ageInput}
@@ -193,10 +194,11 @@ export default function HeartRateFields({ pipeline }: { pipeline: ReturnType<typ
           )}
         </div>
         <div>
-          <label className={fieldLabel}>
+          <label htmlFor="settings-resting-hr" className={fieldLabel}>
             {t('Resting Heart Rate (bpm)')}
           </label>
           <input
+            id="settings-resting-hr"
             type="number"
             min={1}
             value={restingHrInput}

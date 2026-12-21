@@ -43,7 +43,7 @@ function Brand({
       replace={replace}
       onClick={onNavigate}
       title={rail ? 'Train Like a Pro' : undefined}
-      className={`flex items-center gap-2 rounded-lg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-400 ${
+      className={`flex min-h-10 items-center gap-2 rounded-lg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-400 ${
         rail ? 'justify-center' : ''
       }`}
     >
@@ -100,6 +100,7 @@ function ExpertToggle({
   return (
     <button
       onClick={toggleExpertMode}
+      aria-pressed={isExpertMode}
       title={isExpertMode ? t('Expert mode ON — click to turn off') : t('Turn on Expert mode')}
       className={`w-full flex items-center gap-3 ${railItem(rail)} py-3 rounded-lg text-sm font-medium transition-colors ${
         isExpertMode
@@ -286,6 +287,7 @@ export default function Layout() {
               isExpertMode ? 'bg-amber-500 text-gray-950' : 'text-gray-300 hover:bg-white/10'
             }`}
             aria-label={t('Toggle expert mode')}
+            aria-pressed={isExpertMode}
           >
             <SlidersHorizontal size={18} />
           </button>
@@ -313,6 +315,11 @@ export default function Layout() {
             onClick={(e) => e.stopPropagation()}
           >
             <NavLinks onClick={() => setMobileOpen(false)} />
+            {/* Named in the menu too: on a phone the header shows only its
+                icon (review of 2026-12-20, ai-trainer-ops#391 U9). */}
+            <div className="mt-2">
+              <ExpertToggle isExpertMode={isExpertMode} toggleExpertMode={toggleExpertMode} />
+            </div>
             <div className="mt-auto px-1 pt-4">
               <HelpLinks contactEmail={contactEmail} onNavigate={() => setMobileOpen(false)} />
               <AccountBlock userProfile={userProfile} onLogout={handleLogout} />

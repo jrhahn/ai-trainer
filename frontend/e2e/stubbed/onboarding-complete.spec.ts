@@ -179,7 +179,9 @@ test.describe('onboarding with everything filled in', () => {
     await waitForPopulatedDashboard(page, athlete)
 
     // Monday was tapped last, and the days still read in week order straight
-    // after onboarding, before any profile reload (ai-trainer-ops#233).
+    // after onboarding, before any profile reload (ai-trainer-ops#233). The
+    // line sits behind "More about this" since ai-trainer-ops#391 U8.
+    await page.getByText('More about this', { exact: true }).click()
     await expect(page.getByText('Mon, Tue, Thu, Sat, Sun', { exact: true })).toBeVisible()
 
     // The race answers, read back where the app actually shows them: the season

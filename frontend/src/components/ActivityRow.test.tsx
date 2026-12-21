@@ -47,6 +47,31 @@ describe('ActivityRow: the leg-feel buttons (ai-trainer-ops#338 F4)', () => {
     rerender(<ActivityRow ride={ride} isNew={false} onEdit={vi.fn()} onRemove={vi.fn()} />)
     expect(within(screen.getByRole('group')).getByText('Beine')).toBeVisible()
   })
+
+  // The review of 2026-12-20 (ai-trainer-ops#391 U9): three batteries under
+  // "Legs" still did not say which was which.
+  it('names each battery under its icon, in a 44 px target', () => {
+    useAppStore.setState({ authToken: 'tok' })
+    const { rerender } = render(<ActivityRow ride={ride} isNew={false} onEdit={vi.fn()} onRemove={vi.fn()} />)
+
+    const buttons = within(screen.getByRole('group', { name: 'How did your legs feel?' })).getAllByRole('button')
+    expect(buttons.map((b) => b.textContent)).toEqual(['Fresh', 'Normal', 'Heavy'])
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Legs felt Fresh',
+      'Legs felt Normal',
+      'Legs felt Heavy',
+    ])
+    for (const b of buttons) expect(b).toHaveClass('min-h-11', 'min-w-11')
+    // A line of its own on a phone, beside the planned session from sm up.
+    expect(screen.getByRole('group', { name: 'How did your legs feel?' })).toHaveClass('basis-full', 'sm:basis-auto')
+
+    useAppStore.setState({ uiLanguage: 'de' })
+    rerender(<ActivityRow ride={{ ...ride, feelLegs: 'heavy' }} isNew={false} onEdit={vi.fn()} onRemove={vi.fn()} />)
+    const german = within(screen.getByRole('group')).getAllByRole('button')
+    expect(german.map((b) => b.textContent)).toEqual(['frisch', 'normal', 'schwer'])
+    expect(german[2]).toHaveAttribute('aria-pressed', 'true')
+    expect(german[2]).toHaveClass('bg-amber-50')
+  })
 })
 
 describe('ActivityRow: stacked on a phone (ai-trainer-ops#338 F4)', () => {

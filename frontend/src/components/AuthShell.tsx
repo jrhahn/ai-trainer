@@ -46,7 +46,7 @@ export default function AuthShell({ children, eyebrow, title, subtitle }: AuthSh
         >
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(40rem_24rem_at_10%_-10%,rgba(245,158,11,0.2),transparent_60%),radial-gradient(32rem_22rem_at_95%_20%,rgba(20,184,166,0.14),transparent_62%)]" />
           <div className="relative">
-            <Link to="/" className="mb-10 inline-flex items-center gap-2">
+            <Link to="/" className="mb-10 inline-flex min-h-10 items-center gap-2">
               <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-500 text-[#0f1116]">
                 <Bike size={20} aria-hidden="true" />
               </span>

@@ -220,7 +220,7 @@ export default function TotpSettings() {
             dangerouslySetInnerHTML={{ __html: enrollment.qrSvg }}
           />
           <details className="text-sm text-gray-500">
-            <summary className="cursor-pointer">{t("Can't scan it?")}</summary>
+            <summary className="cursor-pointer py-2.5">{t("Can't scan it?")}</summary>
             <p className="mt-1">{t('Enter this key by hand:')}</p>
             <code className="font-mono text-gray-700 break-all">{enrollment.secret}</code>
           </details>

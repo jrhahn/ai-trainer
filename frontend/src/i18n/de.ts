@@ -869,6 +869,7 @@ export const DE: Record<string, string> = {
   'The import stopped reporting its progress. Reload the page to see what arrived.':
     'Der Import meldet keinen Fortschritt mehr. Lade die Seite neu, um zu sehen, was angekommen ist.',
   'Give your coach your history': 'Gib deinem Coach deine bisherigen Fahrten',
+  'More about this': 'Mehr dazu',
   'Rides from before you signed up count from day one: your plan then starts from what you actually did.':
     'Fahrten von vor deiner Anmeldung zählen ab dem ersten Tag: Dein Plan beginnt dann bei dem, was du wirklich gefahren bist.',
   'Import my last {months} months from intervals.icu': 'Meine letzten {months} Monate aus intervals.icu importieren',

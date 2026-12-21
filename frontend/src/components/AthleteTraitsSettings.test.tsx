@@ -400,6 +400,10 @@ describe('AthleteTraitsSettings', () => {
     renderComponent()
 
     await screen.findByText('Adds extra work after rest days')
+    // 40 px targets on a phone; they were 27 px (ai-trainer-ops#391 U9).
+    for (const name of ['Confirm trait', 'Edit trait', 'Delete trait']) {
+      expect(screen.getByRole('button', { name })).toHaveClass('min-h-10', 'min-w-10')
+    }
     await user.click(screen.getByRole('button', { name: /confirm trait/i }))
 
     await waitFor(() =>
@@ -1000,7 +1004,9 @@ describe('AthleteTraitsSettings', () => {
     mockFetch.mockResolvedValue([])
     renderComponent()
 
-    const toggle = await screen.findByRole('switch')
+    // Named by its line, for a screen reader (ai-trainer-ops#391 U9).
+    const toggle = await screen.findByRole('switch', { name: 'Learn from conversations' })
+    expect(toggle).toHaveAccessibleDescription(/^When enabled, your coach updates the memory/)
     expect(toggle).toHaveAttribute('aria-checked', 'true')
     await user.click(toggle)
 
