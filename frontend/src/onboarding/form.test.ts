@@ -36,3 +36,21 @@ describe('the goal the onboarding form starts from (ai-trainer-ops#182)', () => 
     expect(GOAL_LABEL).toEqual({ race: 'Race Prep', general_fitness: 'General Fitness', health: 'Stay Healthy' })
   })
 })
+
+describe('the way step 4 starts from (ai-trainer-ops#391 U7)', () => {
+  const savedMethod = (assessmentMethod: unknown) =>
+    ({ ...saved('general_fitness'), step: 4, assessmentMethod }) as PersistedProgress
+
+  it('preselects nothing for a new account', () => {
+    expect(initialForm(null, none, null).assessmentMethod).toBeNull()
+  })
+
+  it('keeps a saved way it knows, and nothing picked for any other value', () => {
+    for (const method of ['intervals', 'strava', 'manual', null] as const) {
+      expect(initialForm(null, none, savedMethod(method)).assessmentMethod).toBe(method)
+    }
+    expect(initialForm(null, none, savedMethod('garmin')).assessmentMethod).toBeNull()
+    expect(initialForm(null, none, savedMethod(undefined)).assessmentMethod).toBeNull()
+    expect(initialForm(null, none, savedMethod('constructor')).assessmentMethod).toBeNull()
+  })
+})

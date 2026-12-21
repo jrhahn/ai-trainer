@@ -6,8 +6,15 @@ import { useLanguage, useT } from '../../i18n'
 import { setupGuideUrl } from '../../utils/links'
 import type { OnboardingForm } from '../../onboarding/form'
 
+/** The line under the cards that says why Continue waits; the button points to it. */
+export const CHOOSE_HINT_ID = 'assessment-choose-hint'
+
 /** Step 4: how the coach learns the athlete's fitness, intervals.icu first
- *  (ai-trainer-ops#20, #274: out of `OnboardingPage`). */
+ *  (ai-trainer-ops#20, #274: out of `OnboardingPage`).
+ *
+ *  Connecting and "Without for now" are two equal choices (ai-trainer-ops#391
+ *  U7): the same card, neither recommended nor preselected for a new account,
+ *  and the way back to intervals.icu named on the second. */
 export default function AssessmentStep({
   form,
   loading,
@@ -43,7 +50,7 @@ export default function AssessmentStep({
         <>
           <h2 className="text-xl font-bold text-gray-900 mb-1">{t('How should we assess your fitness?')}</h2>
           <p className="text-sm text-gray-500 mb-4">
-            {t('Connect intervals.icu for automatic analysis of your last 7 rides, or log your sessions yourself.')}
+            {t('Choose one. Both lead to your plan.')}
           </p>
           <div className="space-y-3">
             <button
@@ -60,7 +67,7 @@ export default function AssessmentStep({
                 <div>
                   <p className="font-semibold text-sm text-gray-900">{t('Connect intervals.icu')}</p>
                   <p className="text-xs text-gray-500 mt-1">
-                    {t('Recommended. Analyses your last 7 rides with your intervals.icu API key.')}
+                    {t('Analyses your last 7 rides with your intervals.icu API key.')}
                   </p>
                   <p className="text-xs text-gray-500 mt-1">
                     {t('On Strava? Connect your Garmin, Wahoo or other device to intervals.icu (free) as well: rides that come only through Strava do not reach us.')}
@@ -109,9 +116,12 @@ export default function AssessmentStep({
             >
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <p className="font-semibold text-sm text-gray-900">{t("I'll enter sessions myself")}</p>
+                  <p className="font-semibold text-sm text-gray-900">{t('Without for now')}</p>
                   <p className="text-xs text-gray-500 mt-1">
                     {t('The coach starts from your answers and learns from the sessions you log.')}
+                  </p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {t('You can connect intervals.icu later in Settings.')}
                   </p>
                 </div>
                 {form.assessmentMethod === 'manual' && (
@@ -120,6 +130,11 @@ export default function AssessmentStep({
               </div>
             </button>
           </div>
+          {form.assessmentMethod === null && (
+            <p id={CHOOSE_HINT_ID} aria-live="polite" className="mt-4 text-xs text-gray-500">
+              {t('Choose a way to continue.')}
+            </p>
+          )}
           {form.assessmentMethod === 'intervals' && (
             <div className="mt-4 space-y-3">
               <IntervalsConnect onChange={clearError} />
@@ -128,7 +143,7 @@ export default function AssessmentStep({
               {!intervalsConnected && (
                 <div className="flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 text-xs text-blue-700">
                   <Link size={14} className="shrink-0" />
-                  {t('Connect intervals.icu to continue with automatic activity analysis.')}
+                  {t('Connect intervals.icu to continue, or choose “Without for now”.')}
                 </div>
               )}
             </div>
