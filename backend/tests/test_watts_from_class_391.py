@@ -172,18 +172,21 @@ def test_a_day_without_a_target_gets_one():
     del day["targetPower"]
     fixed = with_class_target(day, 285, ride=True)
     assert fixed["targetPower"] == {"low": 155, "high": 215}
-    assert fixed["description"] == day["description"]
+    # Its one range was its target: the words quote the class's (ops#398).
+    assert fixed["description"] == "Ride 90 minutes at 155–215 W, steady."
 
 
 @pytest.mark.parametrize(
     "broken",
     [{"low": True, "high": 180}, {"low": "135", "high": 180}, "135-180", None],
 )
-def test_a_target_the_writer_garbled_is_replaced_without_touching_the_words(broken):
+def test_a_target_the_writer_garbled_is_replaced_and_the_words_follow(broken):
+    """A garbled target counts as none; the words' one range was the target
+    (ai-trainer-ops#398)."""
     day = _ride(targetPower=broken)
     fixed = with_class_target(day, 300, ride=True)
     assert fixed["targetPower"] == {"low": 165, "high": 225}
-    assert fixed["description"] == day["description"]
+    assert fixed["description"] == "Ride 90 minutes at 165–225 W, steady."
 
 
 def test_a_day_that_agrees_is_returned_as_it_is():
