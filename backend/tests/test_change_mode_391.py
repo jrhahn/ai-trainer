@@ -153,6 +153,14 @@ def test_in_english_the_confirmation_is_english():
     assert _strip(
         "I've made Monday a rest day. Do you want me to update Monday?", german=False
     ) == ("I've made Monday a rest day.", True)
+    # Naming the plan says nothing was entered either (review of #1457).
+    assert _strip(
+        "Your plan still has the long ride on Saturday. Shall I add this?",
+        german=False,
+    ) == (
+        "Your plan still has the long ride on Saturday. I've added it to your plan.",
+        True,
+    )
     # "Is now" says nothing was entered (review of #1457): the reply says so.
     assert _strip(
         "Monday is now harder. Shall I add this to your plan?", german=False
@@ -174,6 +182,7 @@ def test_in_english_the_confirmation_is_english():
         "Monday is off. Want me to make it easier next week?",
         "Montag ist frei. Soll ich es dir nächste Woche leichter machen?",
         "Monday is off. Should I change it if the weather turns?",
+        "Monday is off. Want me to make it easier and add a rest day?",
         # No question at all.
         "Montag ist frei. Soll ich das so eintragen.",
         "",

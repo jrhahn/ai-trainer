@@ -57,10 +57,17 @@ _ASKS_LEAVE = re.compile(
 # Plan anpassen?"). A verb that offers something new ("Want me to make it
 # easier next week?") is no leave for the change already saved (review of
 # #1457).
+_PRONOUN = r"\b(?:das|es|dies(?:e|en)?|so|this|that|it|these|those)\b"
+_ENTRY_VERB = (
+    r"(?:ein(?:tragen|trage|planen|plane)|übernehmen|übernehme|speichern"
+    r"|festhalten|so\s+lassen|add|enter|save|apply|put\s+(?:it|this|that)\s+in)\b"
+)
+# "Soll ich das so eintragen?", "Shall I add this?": the pronoun and the verb
+# a few words apart, with no "and" between them, which would start another
+# offer ("make it easier and add a rest day"; review of #1457).
 _ENTER_THIS = re.compile(
-    r"\b(?:das|es|dies(?:e|en)?|so|this|that|it|these|those)\b.*"
-    r"\b(?:ein(?:tragen|trage|planen|plane)|übernehmen|übernehme|speichern"
-    r"|festhalten|so\s+lassen|add|enter|save|apply|put\s+(?:it|this|that)\s+in)\b",
+    rf"{_PRONOUN}(?:\W+(?!(?:und|and|oder|or)\b)\w+){{0,2}}\W+{_ENTRY_VERB}"
+    rf"|\b{_ENTRY_VERB}\W+(?:it|this|that|these|those)\b",
     re.IGNORECASE,
 )
 _CHANGE_PLAN = re.compile(
@@ -154,7 +161,7 @@ _ENTERED = {
 # eingetragen". A bare "is now" or "changed" says no such thing ("The long ride
 # is now harder"; review of #1457).
 _SAYS_ENTERED = re.compile(
-    r"\beingetragen\b|\bin\s+(?:deinem|deinen|your)\s+plan\b"
+    r"\beingetragen\b|\b(?:added|entered|saved)\b[^.!?\n]{0,30}?\b(?:to|in|into)\s+your\s+plan\b"
     r"|\b(?:ich|wir)\s+(?:habe|haben|hab)\b[^.!?\n]{0,80}?\b(?:angepasst|geändert"
     r"|umgestellt|verschoben|getauscht|gestrichen|ersetzt|gemacht|eingeplant)\b"
     r"|\b(?:habe|hab)\s+ich\b[^.!?\n]{0,80}?\b(?:angepasst|geändert|umgestellt"
