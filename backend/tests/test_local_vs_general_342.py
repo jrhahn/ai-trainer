@@ -94,6 +94,7 @@ def test_pain_in_one_place_is_captured(message):
         "I'm back from holiday, the legs are tight.",
         "Back to back sessions, the plan is tight.",
         "No problems with my knee anymore.",
+        "My knee hurts no more.",
     ],
 )
 def test_no_local_pain_where_none_is_said(message):

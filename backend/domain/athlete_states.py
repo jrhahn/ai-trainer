@@ -589,7 +589,9 @@ _NO_PAIN = re.compile(
     # knee hurts" (review of #1460): the problem has to be with something.
     r"|\b(?:kein\w*|no|not|nicht|never|ohne|without)\s+(?:\w+\s+)?"
     r"(?:probleme?|problems?|trouble|issues?)\s+(?:mehr\s+)?(?:mit|with|im|am|in)\b"
-    r"|(?:schmerz\w*|pain)\s+(?:ist\s+|is\s+)?(?:weg|gone|vorbei|over)",
+    r"|(?:schmerz\w*|pain)\s+(?:ist\s+|is\s+)?(?:weg|gone|vorbei|over)"
+    # "My knee hurts no more", "doesn't hurt any longer" (review of #1460).
+    r"|\b(?:hurts?|aches?|pains?)\s+no\s+(?:more|longer)\b",
     re.IGNORECASE,
 )
 _NOT_MY_PAIN = re.compile(
