@@ -173,6 +173,11 @@ _SOURCE_POLICY: dict[str, tuple[str, bool]] = {
     # pins both days and does not respect pins, like ``user_edit``; unlike it,
     # a health hold still applies to what the move puts on the free day.
     "moved_session": (USER_SOURCE, False),
+    # The athlete tapping "Add to plan" under a change the coach only offered
+    # (ai-trainer-ops#391 C8): their own change, like a chat edit they asked
+    # for, so it pins its days. The health holds and the constraints apply as
+    # in every write.
+    "coach_proposal": (USER_SOURCE, False),
     # The athlete said a medication blunts their heart rate (ai-trainer-ops#184):
     # every heart-rate target goes, pinned days included, because a pinned bpm
     # target is the very thing that is unsafe now.

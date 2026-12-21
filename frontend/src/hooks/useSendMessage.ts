@@ -151,6 +151,7 @@ export function useSendMessage(contextWorkout: TrainingDay | undefined) {
         raceProposal: result.raceProposal ?? undefined,
         raceOffer: result.raceOffer ?? undefined,
         profileProposal: result.profileProposal ?? undefined,
+        planProposal: result.planProposal ?? undefined,
         reportedSession: offerToEnter(userMsg),
       })
       setLastFailedMessage(null)

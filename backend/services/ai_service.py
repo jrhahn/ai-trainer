@@ -139,7 +139,7 @@ from .prompts import (
     process_pending_feedbacks_system,
     process_pending_feedbacks_user,
 )
-from domain import athlete_states, learning_hygiene, uncertainty_lifecycle
+from domain import athlete_states, change_mode, learning_hygiene, uncertainty_lifecycle
 
 MAX_CONVERSATION_HISTORY = 10
 MAX_PLAN_DAYS_PAST = 7
@@ -309,6 +309,8 @@ def _coach_result(parsed: dict, response: str) -> dict:
         "claims": _claims_of(parsed),
         "affected_until": _affected_until_of(parsed),
         "reported_state": _reported_state_of(parsed),
+        # Entered or offered (ai-trainer-ops#391 C8); None when left out.
+        "change_mode": change_mode.change_mode_of(parsed.get("changeMode")),
         "sources": parsed.get("sources") or [],
         "ride_note_update": parsed.get("ride_note_update"),
         "ride_label_update": parsed.get("ride_label_update"),

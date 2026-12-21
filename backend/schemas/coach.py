@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 from schemas.base import CamelModel
 from schemas.chat import (
     DaySummarySchema,
+    PlanProposalSchema,
     ProfileProposalSchema,
     RaceOfferSchema,
     RaceProposalSchema,
@@ -136,6 +137,8 @@ class AskTrainerResponse(CamelModel):
     race_proposal: Optional[RaceProposalSchema] = None
     race_offer: Optional[RaceOfferSchema] = None
     profile_proposal: Optional[ProfileProposalSchema] = None
+    # A plan change only offered, entered by a tap (ai-trainer-ops#391 C8).
+    plan_proposal: Optional[PlanProposalSchema] = None
     # The stored reply's id, to answer its offers by (ai-trainer-ops#338 T1).
     message_id: Optional[str] = None
     plan_updates: Optional[list[PlanDayUpdateSchema]] = None

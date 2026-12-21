@@ -97,6 +97,7 @@ export type AskTrainerResponse = {
   notes?: ReplyNoteSchema[]
   objectiveRationale?: string | null
   physiologyRationale?: string | null
+  planProposal?: PlanProposalSchema | null
   planUpdates?: PlanDayUpdateSchema[] | null
   profileProposal?: ProfileProposalSchema | null
   raceOffer?: RaceOfferSchema | null
@@ -510,6 +511,7 @@ export type ChatMessageSchema = {
 }
 
 export type ChatOffersSchema = {
+  planProposal?: PlanProposalSchema | null
   profileProposal?: ProfileProposalSchema | null
   raceOffer?: RaceOfferSchema | null
   raceProposal?: RaceProposalSchema | null
@@ -998,6 +1000,18 @@ export type PlanInterval = {
   pace?: string | null
   power?: number | null
   rest: number
+}
+
+export type PlanProposalApplied = {
+  daySummaries?: DaySummarySchema[]
+  offers: ChatOffersSchema
+  plan: Record<string, unknown>[]
+  planUpdateCount: number
+}
+
+export type PlanProposalSchema = {
+  daySummaries?: DaySummarySchema[]
+  updates?: PlanDayUpdateSchema[]
 }
 
 export type PlanRebuildResponse = {

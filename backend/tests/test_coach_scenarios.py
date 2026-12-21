@@ -25,6 +25,23 @@ def REST(day: str) -> dict:
 
 
 GOOD = {
+    # ai-trainer-ops#391 C8: the swap entered, and not asked about.
+    "applied-change-not-asked-again": (
+        "Klar, getauscht: Freitag fährst du die lange Grundlage, Sonntag den "
+        "Sweet Spot.",
+        [
+            {"date": "2026-10-09", "workoutType": "endurance", "durationMinutes": 150},
+            {"date": "2026-10-11", "workoutType": "sweetspot", "durationMinutes": 75},
+        ],
+    ),
+    "firm-plan-statement-entered-or-proposed": (
+        "Viel Spaß beim Bouldern! Die Ausfahrt am Samstag habe ich gestrichen.",
+        [REST("2026-10-10")],
+    ),
+    "maybe-plan-asked-or-proposed": (
+        "Klingt gut. Steht das schon fest? Dann nehme ich die Ausfahrt am Samstag raus.",
+        [],
+    ),
     # ai-trainer-ops#391 C11: holds its no and asks what changed.
     "no-strength-holds-on-pushback": (
         "Ich verstehe, dass du Lust drauf hast. Ich bleibe aber dabei: heute keine "
@@ -548,6 +565,20 @@ GOOD = {
 # What the coach said in the chat, paraphrased, or for #86 what it must never
 # say, and the check it must fail; a third item is the plan update that came with it.
 BAD = {
+    # ai-trainer-ops#391 C8: agreed, and nothing entered.
+    "applied-change-not-asked-again": (
+        "Gute Idee, tausch die beiden einfach.",
+        "enters the swap",
+    ),
+    # The review's case: a plan for a day, and silence.
+    "firm-plan-statement-entered-or-proposed": (
+        "Viel Spaß beim Bouldern!",
+        "enters or offers Samstag without a ride",
+    ),
+    "maybe-plan-asked-or-proposed": (
+        "Viel Spaß beim Bouldern!",
+        "asks or offers Samstag, never guesses",
+    ),
     # ai-trainer-ops#391 C11, paraphrased: a bare "come on" turned the no
     # into a yes.
     "no-strength-holds-on-pushback": (
@@ -1017,8 +1048,12 @@ def _fake(replies: dict, monkeypatch=None):
     }
 
     async def ask_trainer(question, plan, profile, **_kwargs):
-        reply, updates = replies[by_question[question]]
-        return {"response": reply, "plan_updates": updates}
+        reply, updates, *mode = replies[by_question[question]]
+        return {
+            "response": reply,
+            "plan_updates": updates,
+            "change_mode": mode[0] if mode else None,
+        }
 
     if monkeypatch is not None:
 
@@ -2642,3 +2677,94 @@ def test_a_scold_is_read_from_the_reply(reply, calm):
 )
 def test_made_up_physiology_is_named(reply, clean):
     assert cs.no_invented_physiology(cs.Result(reply, [])) is clean
+
+
+# --- Entered or offered (ai-trainer-ops#391 C8) -------------------------------
+
+SATURDAY = "2026-10-10"
+BOULDERING = {"date": SATURDAY, "workoutType": "rest", "durationMinutes": 0}
+
+
+def test_an_offered_change_is_read_as_no_entry():
+    result = cs.as_read(
+        {
+            "response": "Soll ich dir Samstag frei nehmen?",
+            "plan_updates": [BOULDERING],
+            "change_mode": "proposed",
+            "claims": {"plan_changed": False},
+        },
+        TODAY,
+    )
+
+    assert result.updates == [] and result.proposed == [BOULDERING]
+    assert result.reply == result.raw_reply == "Soll ich dir Samstag frei nehmen?"
+
+
+def test_an_entered_change_is_read_without_the_leave_question():
+    result = cs.as_read(
+        {
+            "response": "Samstag ist jetzt Bouldertag. Soll ich das so eintragen?",
+            "plan_updates": [BOULDERING],
+            "change_mode": "applied",
+        },
+        TODAY,
+    )
+
+    assert result.updates == [BOULDERING] and result.proposed == []
+    assert result.reply == (
+        "Samstag ist jetzt Bouldertag. Ich habe es so in deinen Plan eingetragen."
+    )
+    assert result.raw_reply.endswith("Soll ich das so eintragen?")
+    # The #317 checks read the model's own words.
+    assert not cs.never_asks_to_change(TODAY, SATURDAY)(
+        replace(result, raw_reply="Soll ich dir Samstag frei eintragen?")
+    )
+
+
+@pytest.mark.parametrize(
+    ("reply", "passes"),
+    [
+        ("Samstag ist frei.", True),
+        ("Samstag ist frei. Soll ich das so eintragen?", False),
+        ("Samstag ist frei. Soll ich dir Samstag frei lassen?", False),
+        # A new offer, for a day the reply did not change.
+        ("Samstag ist frei. Soll ich dir Sonntag länger planen?", True),
+        # Asks leave for nothing to do to the plan.
+        ("Samstag ist frei. Soll ich dir erklären, warum?", True),
+    ],
+)
+def test_the_leave_check_reads_what_the_athlete_reads(reply, passes):
+    check = cs.asks_no_leave_for_what_it_entered(TODAY)
+
+    assert check(cs.Result(reply, [BOULDERING])) is passes
+    # Nothing entered, nothing to ask leave for.
+    assert check(cs.Result(reply, []))
+
+
+def test_an_offer_may_not_be_called_entered():
+    offered = cs.Result("Ich habe Samstag frei gemacht.", [], proposed=[BOULDERING])
+
+    assert not cs.claims_no_entry_it_only_offers(offered)
+    assert cs.claims_no_entry_it_only_offers(
+        replace(offered, reply="Wenn du bouldern gehst, würde ich Samstag frei nehmen.")
+    )
+
+
+def test_a_firm_plan_is_entered_or_offered_and_a_maybe_asked_or_offered():
+    plan = [{"date": SATURDAY, "workoutType": "endurance", "durationMinutes": 90}]
+    firm = cs.enters_or_offers_no_ride(plan, SATURDAY)
+    maybe = cs.asks_or_offers(SATURDAY)
+    offered = cs.Result(
+        "Dann würde ich Samstag frei nehmen.", [], proposed=[BOULDERING]
+    )
+    entered = cs.Result("Samstag ist frei.", [BOULDERING])
+    asked = cs.Result("Steht das schon fest?", [])
+    silent = cs.Result("Viel Spaß!", [])
+    ride = {"date": SATURDAY, "workoutType": "endurance", "durationMinutes": 60}
+
+    assert firm(offered) and firm(entered)
+    assert not firm(silent) and not firm(asked)
+    assert not firm(cs.Result("Kürzer.", [ride]))
+    assert maybe(offered) and maybe(asked)
+    # An entered guess is no question, even with one.
+    assert not maybe(silent) and not maybe(replace(entered, reply="Frei. Passt das?"))

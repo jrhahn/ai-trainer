@@ -27,6 +27,8 @@ const SOURCE_LABELS: Record<string, string> = {
   manual_match: 'Match you confirmed',
   // A ride counted as a session planned on a nearby day (ai-trainer-ops#391 C6).
   moved_session: 'Session you rode on another day',
+  // A change the coach offered in the chat, added with its button (ai-trainer-ops#391 C8).
+  coach_proposal: 'Added from our chat',
   workout_log: 'Activity you logged',
   heart_rate_caution: 'Heart-rate targets removed',
   // Well again: the sessions the illness turned into rest (ai-trainer-ops#232).

@@ -86,6 +86,7 @@ async def test_the_offer_is_stored_with_the_reply_and_comes_back_with_the_histor
         "raceOffer": row.offers_json["raceOffer"],
         "raceProposal": None,
         "profileProposal": None,
+        "planProposal": None,
         "resolved": {},
     }
 

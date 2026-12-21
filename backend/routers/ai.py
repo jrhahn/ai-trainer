@@ -1092,6 +1092,8 @@ def _ask_trainer_response(
     result["race_proposal"] = captured.race_proposal
     result["race_offer"] = captured.race_offer
     result["profile_proposal"] = captured.profile_proposal
+    # A plan change the reply only offers (ai-trainer-ops#391 C8).
+    result["plan_proposal"] = outcome.plan_proposal
     result["captured_states"] = captured.captured_states
     result["captured_constraints"] = captured.captured_constraints
     result["captured_day_preferences"] = captured.captured_day_preferences

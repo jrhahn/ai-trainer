@@ -269,6 +269,15 @@ COACH_REPLY_SCHEMA: dict = {
             "description": "YYYY-MM-DD, or empty when nothing reported lasts",
         },
         "reportedState": _REPORTED_STATE,
+        # Entered or only offered (ai-trainer-ops#391 C8): the code saves the
+        # updates or puts them under the reply with a button, and takes a
+        # question asking leave for an entered change out of the reply.
+        "changeMode": {
+            "type": "STRING",
+            "enum": ["applied", "proposed"],
+            "description": "with planUpdates: applied = saved with this reply; "
+            "proposed = only offered, saved when the athlete taps the button",
+        },
     },
     "required": ["thinking", "response", "claims"],
     "propertyOrdering": [
@@ -282,6 +291,7 @@ COACH_REPLY_SCHEMA: dict = {
         "claims",
         "affectedUntil",
         "reportedState",
+        "changeMode",
         "planUpdates",
         "ride_label_update",
         "planCommitment",

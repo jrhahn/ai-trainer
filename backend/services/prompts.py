@@ -2271,10 +2271,13 @@ def ask_trainer_plan_updates_rule(
     # "I'd like to ride 1-1.5 h tomorrow", said about a rest day, was answered
     # twice with agreement and no plan change. The athlete had to ask for the
     # update in so many words before tomorrow became a ride.
+    # "Montag geh ich vermutlich bouldern" got neither an entry nor a question,
+    # and the nightly run planned a ride on that Monday (ai-trainer-ops#391 C8).
     _wish_rule = (
         "A plain wish for a given day counts as asking (\"I'd like to ride "
-        '1-1.5 h tomorrow" about a rest day). A maybe ("I might ride if it '
-        'stays dry") does not. '
+        '1-1.5 h tomorrow" about a rest day), and so does a plain plan '
+        '("Monday I go bouldering"). A maybe ("I might ride if it stays dry", '
+        '"probably") does not: propose it or ask, never let it pass. '
     )
     # Offered strength for today with "übermorgen bleibt dein Krafttraining",
     # the coach heard "ja" and also turned that strength day into a ride. The
@@ -3765,6 +3768,17 @@ def ask_trainer_system_sections(
         '- "reportedState": an illness the athlete reports in this message as their own now, '
         '{"kind": "fever" (fever or symptoms below the neck), "ill" (a cold or '
         'its first signs) or "none", "since"/"until": YYYY-MM-DD if said}\n'
+        # Entered or offered, said by the reply, enforced by the code
+        # (ai-trainer-ops#391 C8): "Soll ich das so eintragen?" under a change
+        # already saved read as nothing done.
+        '- "changeMode": with planUpdates, "applied" when you make the change '
+        "now: the app saves it, so say it is entered, never ask whether to "
+        'enter it; or "proposed" when you only suggest it: the app shows it '
+        "under your reply with a button and saves nothing until the athlete "
+        "taps it, so say what would change, never that it is entered. A "
+        "change the athlete did not ask for and that is not protective is "
+        'proposed, and so is one for a plan they state with a maybe ("probably '
+        '... on Thursday"), with a question whether it holds.\n'
         f"{plan_updates_rule}"
     )
 
@@ -5499,6 +5513,7 @@ _PLAN_CHANGE_TRIGGER_WORDING = {
     "activity_import": "an activity sync",
     "manual_match": "the athlete linking a ride to a session",
     "moved_session": "the athlete counting a ride as a session planned on another day",
+    "coach_proposal": "the athlete adding a change you offered in this chat",
     "workout_log": "the athlete logging the session",
     "heart_rate_caution": "the athlete's heart-rate medication, which removed heart-rate targets",
     "next_ride": "a next-ride recommendation the athlete asked for",

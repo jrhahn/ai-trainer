@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import auth
@@ -11,6 +11,8 @@ import models
 import schemas
 from config import settings
 from database import get_db
+from services import coach_chat
+from services.dates import request_timezone
 
 router = APIRouter(prefix="/users/me", tags=["users"])
 
@@ -57,7 +59,16 @@ async def resolve_chat_offer(
     current_user: models.User = Depends(auth.get_current_user),
 ) -> schemas.ChatOffersSchema:
     """The athlete accepted or dismissed an offer under a reply, so a reload
-    does not offer it again (ai-trainer-ops#338 T1). The first answer stands."""
+    does not offer it again (ai-trainer-ops#338 T1). The first answer stands.
+
+    An offered plan change is accepted only by entering it, through its own
+    route (ai-trainer-ops#391 C8): marked accepted here, it would read as
+    entered when nothing was."""
+    if kind == coach_chat.PROPOSAL and body.outcome == "accepted":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Add an offered plan change with its own request",
+        )
     offers = await crud.resolve_chat_offer(
         db, current_user.id, message_id, kind, body.outcome
     )
@@ -67,6 +78,44 @@ async def resolve_chat_offer(
         )
     await db.commit()
     return schemas.ChatOffersSchema.model_validate(offers)
+
+
+@router.post(
+    "/chat/{message_id}/plan-proposal", response_model=schemas.PlanProposalApplied
+)
+async def apply_plan_proposal(
+    request: Request,
+    message_id: str = Path(max_length=36),
+    db: AsyncSession = Depends(get_db, scope="function"),
+    current_user: models.User = Depends(auth.get_current_user),
+) -> schemas.PlanProposalApplied:
+    """The athlete tapped "Add to plan" under a change the coach only offered
+    (ai-trainer-ops#391 C8). The change is checked again and entered through
+    the plan pipeline, so constraints and health holds apply. A 409 means it
+    no longer changes anything, or was dismissed: nothing was entered."""
+    try:
+        applied = await coach_chat.apply_plan_proposal(
+            db,
+            current_user,
+            message_id,
+            timezone_name=request_timezone(request),
+        )
+    except coach_chat.ProposalNotFound as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="No such offer"
+        ) from exc
+    except coach_chat.ProposalGone as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This change no longer fits your plan. Nothing was changed.",
+        ) from exc
+    await db.commit()
+    return schemas.PlanProposalApplied(
+        plan=applied.plan,
+        offers=schemas.ChatOffersSchema.model_validate(applied.offers),
+        plan_update_count=applied.plan_update_count,
+        day_summaries=applied.day_summaries,
+    )
 
 
 # A tester flagging everything they read is still telling us something; a

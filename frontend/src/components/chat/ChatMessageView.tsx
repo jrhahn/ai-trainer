@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react'
 import type { ChatMessage } from '../../store/useAppStore'
 import { useT } from '../../i18n'
 import CoachMarkdown from './CoachMarkdown'
@@ -6,6 +7,7 @@ import ReportedSessionOffer from '../ReportedSessionOffer'
 import RaceOffer from '../RaceOffer'
 import CoachSaw from '../CoachSaw'
 import DaySummaries from './DaySummaries'
+import PlanProposalOffer from './PlanProposalOffer'
 import ReplyNotes from './ReplyNotes'
 import HealthNotes from './HealthNotes'
 import { isHealthNote } from '../../utils/healthNotes'
@@ -59,10 +61,13 @@ export default function ChatMessageView({
             ) : (
               <p className="whitespace-pre-wrap">{msg.content}</p>
             )}
-            <p className="mt-2 text-gray-500">
+            {/* Saved, said plainly: a reply that still sounded like a question
+                read as nothing done (ai-trainer-ops#391 C8). */}
+            <p data-testid="plan-saved" className="mt-2 flex items-center gap-1 font-medium text-emerald-700">
+              <Check size={14} aria-hidden="true" className="shrink-0" />
               {msg.planUpdateCount === 1
-                ? t('I changed 1 day in your plan.')
-                : t('I changed {count} days in your plan.', { count: msg.planUpdateCount })}
+                ? t('Saved to your plan: 1 day changed.')
+                : t('Saved to your plan: {count} days changed.', { count: msg.planUpdateCount })}
             </p>
           </>
         ) : msg.role === 'assistant' ? (
@@ -84,6 +89,9 @@ export default function ChatMessageView({
           </div>
         )}
         {msg.role === 'assistant' && <ReplyConfirmations msg={msg} />}
+        {msg.role === 'assistant' && msg.planProposal && (
+          <PlanProposalOffer proposal={msg.planProposal} messageId={msg.id} />
+        )}
         {msg.role === 'assistant' && msg.raceOffer && (
           <RaceOffer date={msg.raceOffer.date} replaces={msg.raceOffer.replaces} messageId={msg.id} />
         )}
