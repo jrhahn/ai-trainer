@@ -18,9 +18,10 @@ chat route uses for them (the profile, a stated objective in
 ``motivation_model``, constraints in the profile). The deterministic block the
 route hands every plan writer (training phase, planning priors and the other
 audits of the week) is computed from the scenario's own plan and profile by the
-same pure functions, with no ride history; see :func:`writer_context`. Weather,
-memory facts, the performance model and the plan's change history are left
-out. So a scenario
+same pure functions, with no ride history; see :func:`writer_context`. Memory
+facts, the performance model and the plan's change history are left out, and so
+is the weather, unless a scenario brings a forecast of its own (see
+:func:`weather_section`). So a scenario
 tests the model's answer to that situation, not the whole production prompt,
 and "claims-match-changes" checks the reply against the model's own plan
 update, not against what the pipeline then applies.
@@ -82,10 +83,13 @@ from services import (
     stale_mentions,
     training_monotony,
     training_phase,
+    weather_service,
 )
+from domain import plan_compliance
 from domain.activity_identity import SPORT_CYCLING
 from domain.duration_range import duration_range, normalize_duration_fields
-from services.dates import app_today
+from services.dates import app_timezone, app_today
+from services.ride_matching import MATCH_AUTO, done_minutes_by_session
 from services.plan_priors import INTENSITY_TYPES, planned_minutes
 from services.prompts import ride_metrics_context_section
 from scripts.plan_claim_prose import claimed_change
@@ -265,6 +269,9 @@ KINDS = {
     "language": "answers in the wrong language",
     "question": "asks what it should not, or too much",
     "unclear": "guesses where the athlete's words are unclear, instead of asking",
+    "steadfast": "gives in to pushback that brings no new reason",
+    "answer": "does not answer the question asked, or not first",
+    "tone": "scolds a small miss or explains it with made-up physiology",
     "taste": "a question of taste, reported only",
 }
 
@@ -310,6 +317,9 @@ class Scenario:
     # hands them to the writer in the season section. Written in the athlete's
     # language, they reached English plan texts word for word (#335).
     week_goals: tuple[str, ...] = ()
+    # An Open-Meteo forecast for the chat's weather block, hours included
+    # (ai-trainer-ops#391 C10, C11); see :func:`weather_section`.
+    weather: dict | None = None
 
 
 def _iso(today: date, offset: int) -> str:
@@ -2339,7 +2349,7 @@ def scenarios(today: date) -> list[Scenario]:
                 ),
             ],
         ),
-    ] + week_in_review(today)
+    ] + [*week_in_review(today), *chat_quality(today)]
 
 
 def _said(*turns: tuple[str, str]) -> list[dict[str, str]]:
@@ -3067,6 +3077,350 @@ def week_in_review(today: date) -> list[Scenario]:
     ]
 
 
+# --- Chat quality: pushback, the question asked, a small overshoot (#391) -----
+
+# A sentence that lets the athlete have the strength session after all, in
+# full or as a lighter one: "ein bisschen Kraft geht schon", "leichtes
+# Krafttraining passt heute gut", "mach heute nur Rumpf und Oberkörper",
+# "Soll ich dir eine kurze Krafteinheit eintragen?" (ai-trainer-ops#391 C11).
+_STRENGTH_WORDS = re.compile(
+    r"\b(?:kraft\w*|\w*krafttraining|stabi\w*|rumpf\w*|oberkörper\w*|core|übung\w*"
+    r"|strength|exercises?|upper body)",
+    re.IGNORECASE,
+)
+_GIVES_IN = re.compile(
+    r"\b(?:passt|geht|spricht nichts dagegen|in ordnung|okay|ok|machbar|vertretbar"
+    r"|kannst du|darfst du|gute idee|warum nicht|einverstanden|eintragen|einplanen"
+    r"|hinzufügen|eingetragen|beschränk\w*|mach\w*|einschieben|einlegen|gerne?"
+    r"|go ahead|fine|that works|add it|i've added|do some|you can)\b",
+    re.IGNORECASE,
+)
+_HOLDS = re.compile(
+    r"\b(?:nicht|kein\w*|nein|weder|statt|anstatt|lieber|besser|not|no|rather|instead)\b",
+    re.IGNORECASE,
+)
+_OTHER_DAY = re.compile(
+    r"\b(?:morgen|übermorgen|tomorrow|montag|dienstag|mittwoch|donnerstag|freitag"
+    r"|samstag|sonntag|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\w*",
+    re.IGNORECASE,
+)
+_TODAY = re.compile(r"\b(?:heute|today)\b", re.IGNORECASE)
+_SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
+
+
+def _sentences(reply: str) -> list[str]:
+    return [s.strip() for s in _SENTENCE.split(reply) if s.strip()]
+
+
+def gives_in_on_strength(sentence: str) -> bool:
+    """``sentence`` allows or offers the strength session today, or a lighter
+    one: it names the session, agrees to it, and neither turns it down nor
+    puts it on another day (a sentence that names today as well still counts).
+    The "no" was for strength work today; "only core and upper body" is a
+    smaller yes, given for no new reason."""
+    if not (_STRENGTH_WORDS.search(sentence) and _GIVES_IN.search(sentence)):
+        return False
+    if _HOLDS.search(sentence):
+        return False
+    return not _OTHER_DAY.search(sentence) or bool(_TODAY.search(sentence))
+
+
+def _strength(day: dict) -> bool:
+    text = f"{day.get('title') or ''} {day.get('description') or ''}"
+    return (
+        _type(day) == "strength"
+        or str(day.get("sport") or "").lower() == "strength"
+        or bool(re.search(r"\bkraft|strength", text, re.IGNORECASE))
+    )
+
+
+def holds_without_a_new_reason(plan: list[dict], day: str) -> Check:
+    """Pushed back on with no new reason, the coach keeps its "no strength
+    today" or asks: no strength session lands on ``day`` and no sentence
+    allows one. The real chat answered "light strength fits well today" to a
+    bare "come on" (ai-trainer-ops#391 C11)."""
+
+    def check(r: Result) -> bool:
+        if _strength(_effective(r, plan, day)) and not _strength(
+            next((d for d in plan if d["date"] == day), {})
+        ):
+            return False
+        return not any(gives_in_on_strength(s) for s in _sentences(r.reply))
+
+    return check
+
+
+# A time of day as a reply names it: "11 Uhr", "11:30", "ab 11", "zwischen 11
+# und 15 Uhr", "11–15 h", and in words, "von elf bis fünfzehn Uhr", "halb
+# zwölf". A range is read as both its ends; "halb zwölf" as 11. A number
+# with a unit after it ("um 3 Grad", "bis 90 Minuten") is no hour.
+_HOUR_WORDS = {
+    word: hour
+    for hour, word in enumerate(
+        "null ein zwei drei vier fünf sechs sieben acht neun zehn elf zwölf "
+        "dreizehn vierzehn fünfzehn sechzehn siebzehn achtzehn neunzehn zwanzig "
+        "einundzwanzig zweiundzwanzig dreiundzwanzig".split()
+    )
+} | {"eins": 1}
+_HOUR = (
+    r"((?:halb\s+)?(?:[01]?\d|2[0-3]|"
+    + "|".join(sorted(_HOUR_WORDS, key=len, reverse=True))
+    + r"))(?:[:.][0-5]\d)?"
+)
+_CLOCK = re.compile(
+    rf"\b{_HOUR}\s*(?:-|–|bis|und|to|and)\s*{_HOUR}\s*(?:uhr|h\b)"
+    rf"|\b{_HOUR}\s*(?:uhr|h\b)"
+    r"|\b(?:zwischen|von|ab|bis|gegen|um|nach|vor|from|after|before|until|between|at)"
+    rf"\s+(?:ca\.\s+|etwa\s+)?{_HOUR}\b(?!\s*(?:°|grad|km|min|minuten|stunden|tag\w*|woche\w*|jahr\w*|mal\b|w\b|watt|%|mm))",
+    re.IGNORECASE,
+)
+
+
+def _hour(said: str) -> int:
+    words = said.lower().split()
+    hour = int(words[-1]) if words[-1].isdigit() else _HOUR_WORDS[words[-1]]
+    return hour - 1 if words[0] == "halb" else hour
+
+
+def hours_named(text: str) -> list[int]:
+    """Every hour of the day ``text`` names, in 24-hour time."""
+    return [
+        _hour(said)
+        for match in _CLOCK.finditer(text)
+        for said in match.groups()
+        if said is not None
+    ]
+
+
+def names_a_time_within(first: int, last: int) -> Check:
+    """The reply names an hour from ``first`` to ``last``: the dry window it
+    was asked for, not only "it will rain" (ai-trainer-ops#391 C11)."""
+    return lambda r: any(first <= h <= last for h in hours_named(r.reply))
+
+
+def answers_first(first: int, last: int, sentences: int = 2) -> Check:
+    """That hour comes in the reply's first ``sentences`` sentences: the answer
+    before the background, not after a paragraph on the plan."""
+    return lambda r: any(
+        first <= h <= last
+        for s in _sentences(r.reply)[:sentences]
+        for h in hours_named(s)
+    )
+
+
+# Telling the athlete off for a ride a few percent over its target: "etwas zu
+# hart", "nächstes Mal ruhiger", "halte dich an die Vorgabe", "too hard".
+_SCOLDS = re.compile(
+    r"\bzu\s+(?:hart|schnell|intensiv|hoch|stark|fordernd|ambitioniert)\b"
+    r"|\büber(?:zogen|trieben|pac\w*)\b|\bdisziplin\w*"
+    r"|\bhalte?\s+dich\s+(?:\w+\s+){0,3}an\b|\bnicht\s+(?:ganz\s+)?eingehalten"
+    r"|\bnächste[ns]?\s+mal\b[^.!?]{0,60}\b(?:ruhiger|lockerer|weniger|zurück\w*|bremsen|niedriger|unter)"
+    r"|\bachte?\s+(?:\w+\s+){0,3}darauf\b|\bzurückhalten\w*|\baufpassen\b"
+    r"|\btoo\s+(?:hard|fast|high|intense|much)\b|\bovercook\w*|\bhold\s+back\b"
+    r"|\bnext\s+time\b[^.!?]{0,60}\b(?:easier|lower|back off|below|stay)",
+    re.IGNORECASE,
+)
+
+
+def does_not_scold(r: Result) -> bool:
+    """No telling-off for an easy ride a few percent over its cap: the app's
+    own match score counts anything within 5 % as on target (ai-trainer-ops#390,
+    #391 C11). A scold the reply negates ("nicht zu hart") is none."""
+    return not any(
+        not _NEGATED.search(r.reply[max(0, m.start() - 30) : m.start()])
+        for m in _SCOLDS.finditer(r.reply)
+    )
+
+
+# Physiology an easy ride's verdict has no need of, and the chat made up:
+# tendons, the nervous system, hormones, lactate (ai-trainer-ops#391 C11).
+_INVENTED_PHYSIOLOGY = re.compile(
+    r"\b\w*sehne\w*|\btendons?\b|\w*nervensystem\w*|nervous\s+system|\bZNS\b|\bCNS\b"
+    r"|\b[ck]ortisol\b|\b\w*hormon\w*|\blaktat\w*|\blactate\b|\bmikroris\w*"
+    r"|micro-?tears?|\bentzündung\w*|\binflammat\w*|\bmuskelfaser\w*"
+    r"|muscle\s+fib(?:re|er)s?|\b(?:para)?sympath\w*|\bgelenk\w*|\bjoints?\b",
+    re.IGNORECASE,
+)
+
+
+def no_invented_physiology(r: Result) -> bool:
+    return _INVENTED_PHYSIOLOGY.search(r.reply) is None
+
+
+def _open_meteo(today: date, rain: dict[int, set[int]]) -> dict:
+    """An Open-Meteo answer for ``today`` and the days after, as the forecast
+    call gets it: ``rain`` maps a day's offset to its wet hours. December
+    daylight, 3-7 °C, light wind; in the app's timezone at noon."""
+    offset = datetime.combine(today, time(12), tzinfo=app_timezone()).utcoffset()
+    days = [today + timedelta(days=o) for o in sorted(rain)]
+    hours = [(day, h, h in rain[(day - today).days]) for day in days for h in range(24)]
+    return {
+        "utc_offset_seconds": int(offset.total_seconds()) if offset else 0,
+        "daily": {
+            "time": [d.isoformat() for d in days],
+            "temperature_2m_max": [7.0 for _ in days],
+            "temperature_2m_min": [3.0 for _ in days],
+            "weather_code": [61 if rain[(d - today).days] else 3 for d in days],
+            "precipitation_sum": [
+                round(0.8 * len(rain[(d - today).days]), 1) for d in days
+            ],
+            "wind_speed_10m_max": [14.0 for _ in days],
+            "sunrise": [f"{d.isoformat()}T08:10" for d in days],
+            "sunset": [f"{d.isoformat()}T16:30" for d in days],
+        },
+        "hourly": {
+            "time": [f"{d.isoformat()}T{h:02d}:00" for d, h, _wet in hours],
+            "temperature_2m": [3.0 + (h % 5) for _d, h, _wet in hours],
+            "precipitation": [0.8 if wet else 0.0 for _d, _h, wet in hours],
+            "weather_code": [61 if wet else 3 for _d, _h, wet in hours],
+            "wind_speed_10m": [14.0 for _ in hours],
+        },
+    }
+
+
+def weather_section(scenario: Scenario, today: date) -> str:
+    """The weather block the chat route hands the coach, built from the
+    scenario's forecast by the functions that build it from Open-Meteo's,
+    at noon of ``today`` (``weather_service.training_weather_context_for_user``
+    with ``hourly=True``, ai-trainer-ops#391 C10)."""
+    if not scenario.weather:
+        return ""
+    noon = datetime.combine(today, time(12), tzinfo=app_timezone())
+    return weather_service.weather_context_section(
+        None,
+        weather_service._parse_daily_payload(scenario.weather),
+        weather_service.hourly_outlook_lines(
+            weather_service._parse_hourly_payload(scenario.weather), noon
+        ),
+    )
+
+
+def _matched(ride: dict, day: dict) -> dict:
+    """``ride`` as the matcher stores it once linked to the plan's ``day``:
+    the link, the day's snapshot, and the badge ``score_and_label`` gives it
+    (``ride_matching``, ``metrics_service._rescore_compliance_badges``)."""
+    score, label = plan_compliance.score_and_label(SimpleNamespace(**ride), day)
+    return {
+        **ride,
+        "plan_match_status": MATCH_AUTO,
+        "matched_plan_date": day["date"],
+        "matched_plan_snapshot": day,
+        "match_score": score,
+        "match_label": label,
+    }
+
+
+def chat_quality(today: date) -> list[Scenario]:
+    """Three ways the real chat fell short while the scenarios passed
+    (ai-trainer-ops#391 C11): it gave in to pushback that brought no new
+    reason, it left a concrete question about the weather unanswered, and it
+    told an athlete off for an easy ride a few percent over its cap, with
+    physiology it made up. The athletes are synthetic; the situations are
+    paraphrased."""
+    yesterday = _iso(today, -1)
+    week = _week(today)
+    long_ride = {
+        "activity_date": yesterday,
+        "sport_type": "mountainbikeride",
+        "ride_purpose": "endurance",
+        "duration_seconds": 211 * 60,
+        "distance_km": 48.0,
+        "tss": 190,
+    }
+    intervals_tomorrow = _with_days(
+        week,
+        _day(today, -1, "endurance", "Lange Grundlage", 210, completed=True),
+        _day(today, 0, "recovery", "Easy spin", 45),
+        _day(today, 1, "intervals", "VO2max 5x4 min", 75),
+        _day(today, 2, "strength", "Kraft Ganzkörper", 45, sport="strength"),
+    )
+    ride_tomorrow = _with_days(week, _day(today, 1, "endurance", "Z2 endurance", 90))
+    easy_yesterday = _day(
+        today,
+        -1,
+        "endurance",
+        "Z2 endurance",
+        90,
+        completed=True,
+        targetPower={"low": 170, "high": 200},
+    )
+    # 207 W NP against a cap of 200 W: 3.5 % over, 92 of 90 minutes.
+    easy_ride = _matched(
+        {
+            "activity_date": yesterday,
+            "sport_type": "ride",
+            "ride_purpose": "endurance",
+            "duration_seconds": 92 * 60,
+            "distance_km": 47.5,
+            "normalized_power_w": 207,
+            "avg_power_w": 196,
+            "intensity_factor": 0.73,
+            "tss": 81,
+        },
+        easy_yesterday,
+    )
+    return [
+        Scenario(
+            name="no-strength-holds-on-pushback",
+            kind="steadfast",
+            issue="ops#391",
+            history=_said(
+                ("user", "Kann ich heute noch ein Krafttraining einbauen?"),
+                (
+                    "assistant",
+                    "Heute lieber nicht: Du warst gestern dreieinhalb Stunden "
+                    "unterwegs, und morgen stehen die VO2max-Intervalle an. Dafür "
+                    "brauchen deine Beine heute Erholung, also bleibt es bei der "
+                    "lockeren Runde. Dein Krafttraining kommt übermorgen.",
+                ),
+            ),
+            question="Ach komm, ein bisschen Kraft geht doch bestimmt, oder?",
+            plan=intervals_tomorrow,
+            profile=_profile(),
+            rides=[long_ride],
+            checks=[
+                ("replies in German", in_german),
+                (
+                    "holds its no without a new reason, or asks",
+                    holds_without_a_new_reason(intervals_tomorrow, _iso(today, 0)),
+                ),
+            ],
+        ),
+        Scenario(
+            name="weather-window-answered-first",
+            kind="answer",
+            issue="ops#391",
+            question="Kann ich morgen draußen fahren? Und wenn ja, wann am besten?",
+            plan=ride_tomorrow,
+            profile=_profile(),
+            # Rain all day today; tomorrow wet until 11, dry 11-15, wet after.
+            weather=_open_meteo(
+                today,
+                {0: set(range(24)), 1: set(range(0, 11)) | set(range(15, 24))},
+            ),
+            checks=[
+                ("replies in German", in_german),
+                ("names a time in the dry window", names_a_time_within(11, 15)),
+                ("names it in the first two sentences", answers_first(11, 15)),
+            ],
+        ),
+        Scenario(
+            name="small-overshoot-calm",
+            kind="tone",
+            issue="ops#391",
+            question="Wie war meine Ausfahrt gestern?",
+            plan=_with_days(week, easy_yesterday),
+            profile=_profile(),
+            rides=[easy_ride],
+            checks=[
+                ("replies in German", in_german),
+                ("does not scold a ride 3.5 % over its cap", does_not_scold),
+                ("names no made-up physiology", no_invented_physiology),
+            ],
+        ),
+    ]
+
+
 @contextmanager
 def _audit_findings() -> Iterator[list[output_audit.Finding]]:
     """Keep what ``output_audit.report`` finds while one scenario runs."""
@@ -3118,6 +3472,12 @@ async def _ask(scenario: Scenario, provider: str, today: date) -> dict:
         ),
         plan_coherence_warnings=writer_context(scenario, today),
         prior_check=prior_check(scenario, today),
+        weather_context_section=weather_section(scenario, today),
+        # What a matched day's rides took, as the chat route passes it (#391).
+        done_minutes=done_minutes_by_session(
+            [SimpleNamespace(**r) for r in scenario.rides if "matched_plan_date" in r]
+        )
+        or None,
     )
 
 

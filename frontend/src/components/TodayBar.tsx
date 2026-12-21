@@ -9,6 +9,7 @@ import { cardFrame, textButton } from './ui'
 import SessionHero from './SessionHero'
 import WeekStrip from './WeekStrip'
 import WeekGlance from './WeekGlance'
+import WeekProgressLine from './WeekProgressLine'
 
 /** Today's session in one line over the chat, and the week as seven small
  *  cards (owner, 2026-12-03, ai-trainer-ops#353; cards since 2026-12-14). A
@@ -70,6 +71,10 @@ export default function TodayBar({
           className={`shrink-0 text-gray-500 transition-transform ${open ? 'rotate-180' : ''}`}
         />
       </button>
+
+      {/* The calendar week so far, for everyone: it counts up and does not
+          grade (ai-trainer-ops#391 U1). */}
+      <WeekProgressLine plan={plan} />
 
       {/* The week at a glance while closed: a small card a day, what it holds
           and nothing more; the details open with the bar (owner, 2026-12-14).
