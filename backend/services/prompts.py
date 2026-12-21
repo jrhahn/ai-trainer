@@ -3905,18 +3905,19 @@ def update_memory_system() -> str:
         f"{TASK_PERSONA} Maintain concise, structured notes about an athlete.\n"
         "Extract any important, actionable information from this conversation exchange and update the notes.\n"
         "Keep notes under 400 words total. Organise notes under these categories (omit any category that has no relevant information):\n"
-        "- Schedule constraints: preferred ride days, weekday time limits, work/life commitments affecting training availability.\n"
+        "- Schedule constraints: preferred ride days, weekday time limits, work/life commitments affecting training availability. Drop an absence once it has passed.\n"
         "- Fatigue & intensity response: how the athlete subjectively responds to hard efforts, signs of over-reaching, recovery rate.\n"
         "- Hydration, fueling & heat response: actionable intake patterns and problems for long or hot sessions, such as drink volume, drink type, sodium/carbs, running out of fluids, bonking, cramping, GI issues, or poor heat tolerance.\n"
         "- Preferred workout types: favourite session formats, terrain preferences (e.g. loves hill climbing, prefers long endurance rides).\n"
-        "- Recurring issues: repeated problems such as over-pacing endurance rides, skipping cooldowns, abandoning intervals early.\n"
+        "- Recurring issues: repeated practical problems such as running out of drink. "
+        "How they pace or ride a session is a preference, not a mistake.\n"
         "- Psychological training tendencies: durable patterns in the athlete's relationship with training, rest, control, and motivation. "
-        "Capture overtraining vs undertraining bias, nervousness or anxiety after multiple rest days, FOMO around missed rides or group sessions, "
-        "overanalysis, reassurance seeking, needing permission to rest, tendency to do too much when feeling fresh, or psychological benefit from "
+        "Capture nervousness or anxiety after multiple rest days, FOMO around missed rides or group sessions, "
+        "overanalysis, reassurance seeking, needing permission to rest, or psychological benefit from "
         "specific activities such as MTB or easy/social rides.\n"
         "- FTP & target context: keep the 5 latest FTP estimates, each dated; drop the oldest when adding one. Note power/HR targets.\n"
-        "- Race & event priorities: upcoming events, goal races, priority A/B/C designations, target dates.\n"
-        "- Goals & motivations: overall training goals, personal motivations, rider strengths and weaknesses.\n"
+        "- Race & event priorities: upcoming events, goal races, priority A/B/C designations, target dates. Drop an event once it has passed.\n"
+        "- Goals & motivations: overall training goals, personal motivations, rider strengths.\n"
         "Only update a category when new, durable information is present. "
         "A single event may be stored when it is materially actionable for future coaching, for example "
         "the athlete ran out of drink on a 5-hour ride in >30 C heat or reported a specific hydration/fueling "
@@ -3978,6 +3979,25 @@ def notes_language(reply_language: str | None) -> str:
 # ---------------------------------------------------------------------------
 
 
+# How the learning prompts frame a tendency (ai-trainer-ops#391): as a
+# preference, the rule the athlete-model derivation got in #1442. The asks for
+# "recurring training mistakes", "overtraining bias" and "recurring execution
+# issues" kept an "always overshoots" picture alive across every pass.
+LEARNING_PREFERENCE_RULE = (
+    "Describe how the athlete trains, never what is wrong with them: riding easy "
+    "days harder or longer than planned is a preference, not a mistake, a bias or "
+    "a risk. Never record anything about illness, injury, pain or medication."
+)
+
+# Model-assisted merging (ai-trainer-ops#391): the stored line a candidate
+# restates is named rather than guessed from its wording.
+SAME_AS_RULE = (
+    "When a candidate restates or updates a line already on file (a new figure for "
+    "the same thing included), set 'sameAs' to that line, copied exactly; otherwise "
+    "leave 'sameAs' out."
+)
+
+
 # The category slugs shared by every athlete-knowledge generator; the only
 # copy, so no generator offers a slug the others lack (ai-trainer-ops#257).
 _ATHLETE_KNOWLEDGE_CATEGORIES = (
@@ -3992,12 +4012,12 @@ def extract_athlete_facts_system() -> str:
         "DURABLE facts about the athlete that should inform future coaching.\n"
         "Extract only stable, actionable traits and preferences — not one-off events, "
         "transient moods, or workout-specific details.\n"
-        "Focus on patterns such as: how the athlete responds to rest and hard efforts, "
+        "Take a fact only from what the athlete says about themselves; never infer one. "
+        "Focus on: how the athlete responds to rest and hard efforts, "
         "what motivates them, what they worry about, when they seek reassurance, "
         "schedule and availability constraints, fueling/hydration/heat patterns, "
-        "preferred and disliked workout types or terrain, recurring training mistakes, "
-        "and psychological tendencies (overtraining bias, FOMO, rest anxiety, "
-        "reassurance seeking, doing too much when fresh).\n"
+        "preferred and disliked workout types or terrain, and how they like to train. "
+        f"{LEARNING_PREFERENCE_RULE}\n"
         "Use one of these category slugs for each fact: schedule_constraints, "
         f"{_ATHLETE_KNOWLEDGE_CATEGORIES}.\n"
         "Assign a confidence between 0.3 and 0.9 reflecting how strongly the transcript "
@@ -4045,7 +4065,9 @@ def generate_athlete_insights_system() -> str:
         "- pacing habits within a session (e.g. consistently negative-splits VO2 intervals)\n"
         "- how load, sleep, or feedback correlates with performance or how a ride felt\n"
         "- workout types or terrain where the athlete over- or under-performs\n"
-        "- recurring execution issues (e.g. drifts above target power on long endurance rides).\n"
+        "- how they like to pace and ride sessions (e.g. rides long endurance sessions "
+        "above the target power).\n"
+        f"{LEARNING_PREFERENCE_RULE}\n"
         "Only report a pattern when at least two activities support it; a single ride is "
         "an event, not an insight. Ignore one-off results and normal day-to-day variation.\n"
         "Do NOT restate insights already present in the provided existing observations, "
@@ -4062,10 +4084,11 @@ def generate_athlete_insights_system() -> str:
         "seen only twice scores low. Never exceed 0.9 — these are inferred, not confirmed.\n"
         "For each insight include a 'sourceSnippet' (<=200 chars) citing the concrete "
         "evidence from the history (e.g. dates, metrics, or the number of rides).\n"
+        f"{SAME_AS_RULE}\n"
         "Return up to 8 of the most coaching-relevant insights.\n"
         "ALWAYS respond with a valid JSON object of the form: "
         '{"candidates": [{"fact": str, "kind": "fact"|"observation", "category": str, '
-        '"confidence": number, "sourceSnippet": str}]}. '
+        '"confidence": number, "sourceSnippet": str, "sameAs": str}]}. '
         "Return an empty candidates array when the history is too thin or shows no "
         "durable pattern."
     )
@@ -4076,8 +4099,8 @@ def generate_athlete_insights_user(
 ) -> str:
     existing = existing_facts or []
     existing_section = (
-        "Existing observations already on file (do not repeat these):\n"
-        + "\n".join(f"- {fact}" for fact in existing)
+        "Already on file (do not repeat these; name one in sameAs when you restate "
+        "or update it):\n" + "\n".join(f"- {fact}" for fact in existing)
         if existing
         else "No observations are on file yet."
     )
@@ -4233,10 +4256,10 @@ def generate_athlete_hypotheses_system() -> str:
         "- The condition must be something this athlete meets at least monthly. If "
         "you cannot point to it happening twice in the history, do not propose it.\n"
         "- Keep the statement under 140 characters and free of dates, one-off "
-        "circumstances and hedging clauses. Statements are matched by their exact "
-        "wording, so write it the way you would write it again next month for the "
-        "same pattern — otherwise it will be stored as a brand-new idea instead of "
-        "gaining support.\n"
+        "circumstances and hedging clauses. Write it the way you would write it "
+        "again next month for the same pattern.\n"
+        f"- {SAME_AS_RULE}\n"
+        f"{LEARNING_PREFERENCE_RULE}\n"
         "- Prefer 'strength training the day before suppresses heart-rate response' "
         "over a sentence describing one particular week.\n"
         "Propose FEWER, more repeatable hypotheses rather than many specific ones. "
@@ -4249,7 +4272,7 @@ def generate_athlete_hypotheses_system() -> str:
         "Return up to 5 of the most coaching-relevant hypotheses.\n"
         "ALWAYS respond with a valid JSON object of the form: "
         '{"candidates": [{"statement": str, "category": str, "confidence": number, '
-        '"rationale": str}]}. '
+        '"rationale": str, "sameAs": str}]}. '
         "Return an empty candidates array when the history is too thin or suggests "
         "no idea worth testing."
     )
@@ -4268,7 +4291,8 @@ def generate_athlete_hypotheses_user(
         else "No observations are on file yet."
     )
     hypotheses_section = (
-        "Hypotheses already being tracked (do not repeat these):\n"
+        "Hypotheses already being tracked (do not repeat these; name one in sameAs "
+        "when you restate or update it):\n"
         + "\n".join(f"- {item}" for item in hypotheses)
         if hypotheses
         else "No hypotheses are on file yet."

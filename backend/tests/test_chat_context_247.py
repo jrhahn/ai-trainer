@@ -170,7 +170,9 @@ async def test_a_session_report_is_read_for_curiosity_only_with_memory_on(
     )
     user.memory_updates_enabled = memory
 
-    await _context(db, user, "Ich bin heute müde, können wir es lockerer machen?")
+    # A rule that stores a trait; tiredness is health and stores none
+    # (ai-trainer-ops#391).
+    await _context(db, user, "Heute einen Fahrer vor mir eingeholt, das war super.")
 
     observations = [
         fact.fact

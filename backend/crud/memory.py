@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from datetime import datetime, timedelta, timezone
 from typing import Sequence
 
@@ -11,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import models
 from crud.keys import normalise_key
+from domain import learning_hygiene
 
 
 ATHLETE_MEMORY_DEFAULT_CONFIDENCE = 0.35
@@ -199,65 +199,20 @@ async def upsert_athlete_context(
 # ---------------------------------------------------------------------------
 
 
-# Near-duplicate memory facts (ai-trainer-ops#73). The extractor rewords what
-# it already knows on every pass: one athlete's memory held "FTP is
-# approximately 285W", "The athlete has a typical functional threshold power of
-# 285W" and eleven more, each a new row because the exact key differed, and all
-# of them competing for the prompt's few memory slots. Two facts are the same
-# when they carry the same figures and most of the same words once the
-# extractor's habitual filler is dropped; without figures, nearly all words.
-_MEMORY_FACT_FILLER = frozenset(
-    """the a an athlete athlete's athletes has have had is are was be been being of to in
-    on at for with and or by maintains maintain maintained consistently consistent highly
-    high stable reliable reliably typical typically approximately around about roughly
-    estimated estimate generally usually frequently regularly often tends tend their
-    his her its this that these those which who across during while when""".split()
-)
+# Near-duplicate memory facts (ai-trainer-ops#73, #391). The extractor rewords
+# what it already knows on every pass, and restates a value with a new figure.
+# Two facts are the same when they are on the same topic slot, or, without a
+# slot, carry the same figures and most of the same words:
+# ``domain.learning_hygiene.relation``.
+MEMORY_FACT_SAME_WITH_FIGURES = learning_hygiene.SAME_WITH_FIGURES
 
 
-_MEMORY_FACT_SYNONYMS = (
-    (re.compile(r"functional threshold power(?:\s*\(ftp\))?"), "ftp"),
-    (re.compile(r"\bwatts?\b"), "w"),
-)
-
-
-_MEMORY_FACT_FIGURE = re.compile(r"\d+(?:[.,]\d+)?\s*(?:w|bpm|h|min|km|hm|m|%)?\b")
-
-
-MEMORY_FACT_SAME_WITH_FIGURES = 0.4
-
-
-MEMORY_FACT_SAME_WITHOUT_FIGURES = 0.7
-
-
-def _memory_fact_signature(fact: str) -> tuple[frozenset[str], frozenset[str]]:
-    text = fact.casefold()
-    for pattern, replacement in _MEMORY_FACT_SYNONYMS:
-        text = pattern.sub(replacement, text)
-    figures = frozenset(
-        re.sub(r"\s+", "", figure) for figure in _MEMORY_FACT_FIGURE.findall(text)
-    )
-    words = frozenset(
-        word
-        for word in re.findall(r"[a-zäöüß]+", _MEMORY_FACT_FIGURE.sub(" ", text))
-        if len(word) > 2 and word not in _MEMORY_FACT_FILLER
-    )
-    return figures, words
+MEMORY_FACT_SAME_WITHOUT_FIGURES = learning_hygiene.SAME_WITHOUT_FIGURES
 
 
 def _memory_fact_overlap(a: str, b: str) -> float:
     """How alike two facts are, 0 to 1; 0 when their figures differ."""
-    (figures_a, words_a), (figures_b, words_b) = (
-        _memory_fact_signature(a),
-        _memory_fact_signature(b),
-    )
-    if not words_a or not words_b or figures_a != figures_b:
-        return 0.0
-    overlap = len(words_a & words_b) / len(words_a | words_b)
-    floor = (
-        MEMORY_FACT_SAME_WITH_FIGURES if figures_a else MEMORY_FACT_SAME_WITHOUT_FIGURES
-    )
-    return overlap if overlap >= floor else 0.0
+    return learning_hygiene.word_overlap(a, b)
 
 
 def _normalise_athlete_memory_category(category: str | None) -> str:
@@ -317,13 +272,13 @@ async def apply_athlete_memory_confidence_decay(
     changed.
     """
     reference = now or datetime.now(timezone.utc)
+    changed = await _archive_expired_facts(db, user_id, now=reference)
     facts = await db.scalars(
         select(models.AthleteMemoryFact).where(
             models.AthleteMemoryFact.user_id == user_id,
             models.AthleteMemoryFact.status.in_(_ATHLETE_MEMORY_DECAYABLE_STATUSES),
         )
     )
-    changed = 0
     for fact in facts:
         idle_days = (reference - _as_aware_utc(fact.last_confirmed_at)).days
         # Archive observations that have gone unmentioned for a long time. This
@@ -353,6 +308,55 @@ async def apply_athlete_memory_confidence_decay(
     if changed:
         await db.flush()
     return changed
+
+
+# Statuses an expiry ends (ai-trainer-ops#391): everything still in use,
+# confirmed facts included, whose date or time to live has passed. A fact
+# flagged for validation waits for the athlete instead.
+_ATHLETE_MEMORY_EXPIRABLE_STATUSES = (
+    "active",
+    "stale",
+    "user_confirmed",
+)
+
+
+async def _archive_expired_facts(
+    db: AsyncSession, user_id: str, *, now: datetime
+) -> int:
+    """Archive the facts whose ``expires_at`` has passed, with the reason."""
+    facts = await db.scalars(
+        select(models.AthleteMemoryFact).where(
+            models.AthleteMemoryFact.user_id == user_id,
+            models.AthleteMemoryFact.status.in_(_ATHLETE_MEMORY_EXPIRABLE_STATUSES),
+            models.AthleteMemoryFact.expires_at.is_not(None),
+        )
+    )
+    changed = 0
+    for fact in facts:
+        if learning_hygiene.has_expired(fact.expires_at, now):
+            _retire_fact(fact, learning_hygiene.RETIRED_EXPIRED, now)
+            changed += 1
+    return changed
+
+
+def _retire_fact(fact: models.AthleteMemoryFact, reason: str, now: datetime) -> None:
+    """Archive, never delete: every rule here can be undone (ai-trainer-ops#391)."""
+    fact.status = "archived"
+    fact.retired_reason = reason
+    fact.updated_at = now
+
+
+def _fact_expiry(
+    fact: models.AthleteMemoryFact, *, evidence_at: datetime
+) -> datetime | None:
+    return learning_hygiene.expires_at(
+        fact.fact,
+        kind=fact.kind,
+        category=fact.category,
+        evidence_at=evidence_at,
+        observed_at=fact.first_observed_at,
+        vetted=fact.status == "user_confirmed",
+    )
 
 
 async def list_athlete_memory_facts(
@@ -394,6 +398,7 @@ async def observe_athlete_memory_fact(
     confidence: float | None = None,
     observed_at: datetime | None = None,
     trusted: bool = False,
+    evidence_at: datetime | None = None,
 ) -> models.AthleteMemoryFact:
     """Create a fact or strengthen an existing fact from a new observation.
 
@@ -403,6 +408,18 @@ async def observe_athlete_memory_fact(
     repeated confirmation before the coach relies on it. A ``trusted`` write —
     the athlete confirming a hypothesis — records the supplied confidence as-is
     and seeds enough evidence to be usable immediately.
+
+    Matching is by meaning, not wording (ai-trainer-ops#391): a restatement on
+    the same topic slot strengthens the stored fact and gives it the newest
+    wording, so a new figure replaces the old one; a statement on the same slot
+    that leans the other way supersedes it (archived, reason ``superseded``).
+    A fact the athlete confirmed is not overruled by an untrusted one: it goes
+    to ``needs_validation`` for the athlete instead, and nothing new is stored.
+
+    ``evidence_at`` is when the evidence behind an automated observation was
+    made, the newest ride a pass read. A pass that read nothing newer than the
+    fact's last confirmation is no new evidence and changes nothing, so a
+    weekly restatement of the same history cannot keep a fact alive.
     """
     cleaned_fact = fact.strip()
     if not cleaned_fact:
@@ -426,23 +443,36 @@ async def observe_athlete_memory_fact(
             models.AthleteMemoryFact.fact_key == fact_key,
         )
     )
-    if existing is None:
+    # The same words, retired by a rule, come back only if nothing in use
+    # already says the same or the opposite: that is matched first.
+    same_words = existing
+    verdict = learning_hygiene.SAME if existing is not None else None
+    if (
+        existing is None
+        or existing.retired_reason in learning_hygiene.RULE_RETIRED_REASONS
+    ):
         # A reworded restatement strengthens the fact it restates, in any
         # category: the extractor files the same FTP under "fact" one day and
         # "general" the next (ai-trainer-ops#73).
-        # ponytail: scans every fact of the athlete (a few hundred at most); an
-        # index on the figures would be needed for thousands.
-        candidates = await db.scalars(
-            select(models.AthleteMemoryFact).where(
-                models.AthleteMemoryFact.user_id == user_id
+        existing, verdict = await _matching_fact(db, user_id, cleaned_fact)
+    if existing is not None and verdict == learning_hygiene.CONTRADICTS:
+        if existing.status == "user_confirmed" and not trusted:
+            return await record_athlete_memory_fact_contradiction(
+                db,
+                existing,
+                reason=f"A newer observation says: {cleaned_fact}",
+                now=now,
             )
-        )
-        scored = [
-            (_memory_fact_overlap(candidate.fact, cleaned_fact), candidate)
-            for candidate in candidates
-        ]
-        best = max(scored, key=lambda pair: pair[0], default=(0.0, None))
-        existing = best[1] if best[0] > 0 else None
+        _retire_fact(existing, learning_hygiene.RETIRED_SUPERSEDED, now)
+        existing = None
+    if existing is None and same_words is not None:
+        if same_words.retired_reason in learning_hygiene.NEVER_REVIVED and not trusted:
+            # Junk or a health remark stays retired; only the athlete's own
+            # word brings it back.
+            return same_words
+        # The row with these words is the one to revive; a second row with the
+        # same key cannot exist.
+        existing = same_words
     if existing is None:
         existing = models.AthleteMemoryFact(
             user_id=user_id,
@@ -461,16 +491,42 @@ async def observe_athlete_memory_fact(
             observation_count=ATHLETE_MEMORY_MIN_EVIDENCE if trusted else 1,
             updated_at=now,
         )
+        existing.expires_at = _fact_expiry(existing, evidence_at=now)
         db.add(existing)
     else:
+        if (
+            not trusted
+            and evidence_at is not None
+            and _as_aware_utc(evidence_at) <= _as_aware_utc(existing.last_confirmed_at)
+        ):
+            # Read again from evidence the fact has already been confirmed by.
+            return existing
+        rewords = trusted or existing.status != "user_confirmed"
+        if rewords:
+            holder = await _new_value_holder(db, existing, cleaned_fact, fact_key)
+            if holder is _KEEP_WORDS:
+                rewords = False
+            elif holder is not None:
+                # Another fact of the category already says the new value: that
+                # one goes on, and this one leaves as its duplicate.
+                _retire_fact(existing, learning_hygiene.RETIRED_DUPLICATE, now)
+                existing = holder
+                # The holder's own standing decides: an automated write does
+                # not re-classify what the athlete confirmed (#387).
+                rewords = trusted or existing.status != "user_confirmed"
         existing.observation_count += 1
         existing.last_confirmed_at = now
         existing.updated_at = now
         # Fresh evidence can re-classify a row (e.g. a value the coach once
         # inferred is later stated outright), but a single automated observation
         # must not overwrite knowledge the athlete has confirmed (#387).
-        if trusted or existing.status != "user_confirmed":
+        if rewords:
             existing.kind = normalized_kind
+            if learning_hygiene.figures_of(
+                existing.fact
+            ) != learning_hygiene.figures_of(cleaned_fact):
+                existing.fact = cleaned_fact
+                existing.fact_key = fact_key
         if source_snippet:
             existing.source_snippet = source_snippet.strip()
         if source_exchange_id is not None:
@@ -478,6 +534,7 @@ async def observe_athlete_memory_fact(
         revived = existing.status in _ATHLETE_MEMORY_REVIVABLE_STATUSES
         if revived:
             existing.status = "active"
+            existing.retired_reason = None
             # Fresh evidence re-confirms the fact, so any pending contradiction is
             # resolved and the validation prompt is cleared.
             existing.contradiction_note = None
@@ -487,8 +544,85 @@ async def observe_athlete_memory_fact(
         if revived:
             base_confidence = max(base_confidence, ATHLETE_MEMORY_DEFAULT_CONFIDENCE)
         existing.confidence = min(1.0, base_confidence + ATHLETE_MEMORY_CONFIDENCE_STEP)
+        existing.expires_at = _fact_expiry(existing, evidence_at=now)
     await db.flush()
     return existing
+
+
+async def _matching_fact(
+    db: AsyncSession, user_id: str, text: str
+) -> tuple[models.AthleteMemoryFact | None, str | None]:
+    """The stored fact a new text restates or contradicts, and which.
+
+    A restatement beats a contradiction, a fact in use beats an archived one,
+    and the best word overlap breaks the rest.
+    """
+    # ponytail: scans every fact of the athlete (a few hundred at most); an
+    # index on the topic slot would be needed for thousands.
+    candidates = await db.scalars(
+        select(models.AthleteMemoryFact).where(
+            models.AthleteMemoryFact.user_id == user_id
+        )
+    )
+    best: tuple[tuple, models.AthleteMemoryFact | None, str | None] = (
+        (),
+        None,
+        None,
+    )
+    for candidate in candidates:
+        if candidate.retired_reason in learning_hygiene.RULE_RETIRED_REASONS:
+            continue
+        if candidate.status == "rejected":
+            continue
+        verdict = learning_hygiene.relation(candidate.fact, text)
+        if verdict is None:
+            continue
+        rank = (
+            verdict == learning_hygiene.SAME,
+            candidate.status in _ATHLETE_MEMORY_VISIBLE_STATUSES,
+            learning_hygiene.word_overlap(candidate.fact, text),
+            _as_aware_utc(candidate.last_confirmed_at),
+        )
+        if not best[0] or rank > best[0]:
+            best = (rank, candidate, verdict)
+    return best[1], best[2]
+
+
+# ``_new_value_holder``'s answer when the new words belong to a row that must
+# not carry on.
+_KEEP_WORDS = object()
+
+
+async def _new_value_holder(
+    db: AsyncSession, fact: models.AthleteMemoryFact, text: str, key: str
+) -> models.AthleteMemoryFact | None:
+    """Another fact of the same category whose words are already ``text``.
+
+    A new figure gives a fact the new words (ai-trainer-ops#391): "strength takes
+    45 min" after "40 min". Their key is unique per category, so when another
+    row already has them, that row is the one to carry on.
+    """
+    if fact.fact_key == key or learning_hygiene.figures_of(
+        fact.fact
+    ) == learning_hygiene.figures_of(text):
+        return None
+    holder = await db.scalar(
+        select(models.AthleteMemoryFact).where(
+            models.AthleteMemoryFact.user_id == fact.user_id,
+            models.AthleteMemoryFact.category == fact.category,
+            models.AthleteMemoryFact.fact_key == key,
+            models.AthleteMemoryFact.id != fact.id,
+        )
+    )
+    if holder is None:
+        return None
+    if holder.status == "rejected" or (
+        holder.retired_reason in learning_hygiene.NEVER_REVIVED
+    ):
+        # The athlete rejected that value, or a rule found it no knowledge: it
+        # does not carry on, and the stored fact keeps its words.
+        return _KEEP_WORDS
+    return holder
 
 
 async def athlete_memory_observation_counts(
@@ -599,6 +733,12 @@ async def update_athlete_memory_fact(
         if status == "user_confirmed":
             existing.confidence = max(existing.confidence, 0.9)
             existing.last_confirmed_at = now
+        if status in _ATHLETE_MEMORY_VISIBLE_STATUSES:
+            existing.retired_reason = None
+    if fact is not None or status is not None:
+        # The athlete's edit or verdict is new evidence; a date in the new
+        # words still ends it (ai-trainer-ops#391).
+        existing.expires_at = _fact_expiry(existing, evidence_at=now)
     existing.updated_at = now
     await db.flush()
     return existing
@@ -641,6 +781,9 @@ async def get_prompt_athlete_memory_facts(
         # Facts contradicted by fresh evidence are withheld from the coach until
         # the athlete validates or corrects them.
         if fact.status == "needs_validation":
+            continue
+        # Expired items are never fed to a prompt (ai-trainer-ops#391).
+        if learning_hygiene.has_expired(fact.expires_at, reference):
             continue
         if fact.status == "user_confirmed":
             prompt_facts.append(fact)

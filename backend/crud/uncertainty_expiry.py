@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import models
-from domain import uncertainty_lifecycle
+from domain import learning_hygiene, uncertainty_lifecycle
 from crud.experiments import _ATHLETE_EXPERIMENT_OPEN_STATUSES
 from crud.hypotheses import _ATHLETE_HYPOTHESIS_OPEN_STATUSES
 from crud.open_questions import _ATHLETE_OPEN_QUESTION_OPEN_STATUSES
@@ -40,19 +40,29 @@ async def expire_stale_uncertainties(
         count = 0
         for row in rows:
             evidence = evidence_of(row)
-            if not uncertainty_lifecycle.has_expired(
+            # A record bound to a date ends with it (ai-trainer-ops#391).
+            dated = learning_hygiene.has_expired(
+                getattr(row, "expires_at", None), reference
+            )
+            if not dated and not uncertainty_lifecycle.has_expired(
                 last_seen=row.updated_at,
                 evidence_count=evidence,
                 policy=policy,
                 now=reference,
             ):
                 continue
-            reason = uncertainty_lifecycle.expiry_reason(
-                last_seen=row.updated_at,
-                evidence_count=evidence,
-                policy=policy,
-                now=reference,
+            reason = (
+                "The date it was about has passed."
+                if dated
+                else uncertainty_lifecycle.expiry_reason(
+                    last_seen=row.updated_at,
+                    evidence_count=evidence,
+                    policy=policy,
+                    now=reference,
+                )
             )
+            if dated:
+                row.retired_reason = learning_hygiene.RETIRED_DATED
             age_days = uncertainty_lifecycle.age_in_days(row.updated_at, reference)
             row.status = uncertainty_lifecycle.STATUS_EXPIRED
             row.updated_at = reference

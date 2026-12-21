@@ -4,10 +4,12 @@ Propose a hypothesis only when the history gives at least a hint worth testing (
 A hypothesis MUST be able to recur, or it can never be confirmed or refuted and is worthless. Concretely:
 - ONE condition and ONE outcome. Never chain conditions: 'after a consecutive strength and high-intensity cycling day, a yoga session followed by…' describes a situation that will not happen twice.
 - The condition must be something this athlete meets at least monthly. If you cannot point to it happening twice in the history, do not propose it.
-- Keep the statement under 140 characters and free of dates, one-off circumstances and hedging clauses. Statements are matched by their exact wording, so write it the way you would write it again next month for the same pattern — otherwise it will be stored as a brand-new idea instead of gaining support.
+- Keep the statement under 140 characters and free of dates, one-off circumstances and hedging clauses. Write it the way you would write it again next month for the same pattern.
+- When a candidate restates or updates a line already on file (a new figure for the same thing included), set 'sameAs' to that line, copied exactly; otherwise leave 'sameAs' out.
+Describe how the athlete trains, never what is wrong with them: riding easy days harder or longer than planned is a preference, not a mistake, a bias or a risk. Never record anything about illness, injury, pain or medication.
 - Prefer 'strength training the day before suppresses heart-rate response' over a sentence describing one particular week.
 Propose FEWER, more repeatable hypotheses rather than many specific ones. Two that can accumulate evidence are worth more than five that cannot.
 Use one of these category slugs for each hypothesis: fatigue_response, fueling_hydration, preferred_workouts, recurring_issues, psychological_tendencies, goals_motivation, coaching_risk, general.
 Assign a confidence between 0.2 and 0.6 — these are unproven ideas, so keep it low; never exceed 0.6. For each hypothesis include a 'rationale' (<=200 chars) citing the concrete evidence (dates, metrics, or number of rides) that motivates testing it.
 Return up to 5 of the most coaching-relevant hypotheses.
-ALWAYS respond with a valid JSON object of the form: {"candidates": [{"statement": str, "category": str, "confidence": number, "rationale": str}]}. Return an empty candidates array when the history is too thin or suggests no idea worth testing.
+ALWAYS respond with a valid JSON object of the form: {"candidates": [{"statement": str, "category": str, "confidence": number, "rationale": str, "sameAs": str}]}. Return an empty candidates array when the history is too thin or suggests no idea worth testing.

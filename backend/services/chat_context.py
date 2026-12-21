@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -178,6 +178,19 @@ async def build_coach_context(
         ).model_dump(by_alias=True, mode="json")
         for fact in athlete_memory_fact_rows
     ]
+    # An open question this message, or an earlier answer, already answers is
+    # closed before the coach sees the list, so it is not asked again
+    # (ai-trainer-ops#391). Best-effort, like the captures above.
+    if memory_enabled:
+        try:
+            async with db.begin_nested():
+                await crud.close_answered_open_questions(
+                    db,
+                    current_user.id,
+                    chat_messages=[(message, datetime.now(timezone.utc))],
+                )
+        except Exception:
+            logger.warning("Closing answered open questions failed", exc_info=True)
     # Capped, not the full list (#512) — see get_prompt_athlete_open_questions.
     open_question_rows = (
         await crud.get_prompt_athlete_open_questions(db, current_user.id)

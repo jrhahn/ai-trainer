@@ -139,7 +139,7 @@ from .prompts import (
     process_pending_feedbacks_system,
     process_pending_feedbacks_user,
 )
-from domain import athlete_states, uncertainty_lifecycle
+from domain import athlete_states, learning_hygiene, uncertainty_lifecycle
 
 MAX_CONVERSATION_HISTORY = 10
 MAX_PLAN_DAYS_PAST = 7
@@ -3307,6 +3307,10 @@ def _normalise_fact_candidate(raw: object) -> dict | None:
     fact = raw.get("fact")
     if not isinstance(fact, str) or not fact.strip():
         return None
+    # A bare number, an empty phrase or a remark about the athlete's health is
+    # not knowledge about them (ai-trainer-ops#391).
+    if learning_hygiene.rejection(fact) is not None:
+        return None
     category = raw.get("category")
     category = (
         category.strip()
@@ -3329,13 +3333,23 @@ def _normalise_fact_candidate(raw: object) -> dict | None:
         if isinstance(kind_raw, str) and kind_raw.strip().lower() == "fact"
         else "observation"
     )
-    return {
+    candidate = {
         "fact": fact.strip(),
         "kind": kind,
         "category": category,
         "confidence": round(confidence, 2),
         "source_snippet": snippet,
     }
+    return _with_same_as(candidate, raw)
+
+
+def _with_same_as(candidate: dict, raw: dict) -> dict:
+    """The line on file the model says this candidate restates or updates
+    (ai-trainer-ops#391), when it names one."""
+    same_as = raw.get("sameAs") or raw.get("same_as")
+    if isinstance(same_as, str) and same_as.strip():
+        candidate["same_as"] = same_as.strip()[:300]
+    return candidate
 
 
 async def extract_athlete_facts(
@@ -3596,12 +3610,15 @@ def _normalise_hypothesis_candidate(raw: object) -> dict | None:
     confidence = max(0.0, min(0.6, confidence))
     rationale = raw.get("rationale") or raw.get("source_snippet") or ""
     rationale = rationale.strip()[:240] if isinstance(rationale, str) else ""
-    return {
-        "statement": statement.strip(),
-        "category": category,
-        "confidence": round(confidence, 2),
-        "rationale": rationale,
-    }
+    return _with_same_as(
+        {
+            "statement": statement.strip(),
+            "category": category,
+            "confidence": round(confidence, 2),
+            "rationale": rationale,
+        },
+        raw,
+    )
 
 
 async def generate_athlete_hypotheses(

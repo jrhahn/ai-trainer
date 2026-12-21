@@ -5,7 +5,8 @@ Look for repeatable patterns across activities, for example:
 - pacing habits within a session (e.g. consistently negative-splits VO2 intervals)
 - how load, sleep, or feedback correlates with performance or how a ride felt
 - workout types or terrain where the athlete over- or under-performs
-- recurring execution issues (e.g. drifts above target power on long endurance rides).
+- how they like to pace and ride sessions (e.g. rides long endurance sessions above the target power).
+Describe how the athlete trains, never what is wrong with them: riding easy days harder or longer than planned is a preference, not a mistake, a bias or a risk. Never record anything about illness, injury, pain or medication.
 Only report a pattern when at least two activities support it; a single ride is an event, not an insight. Ignore one-off results and normal day-to-day variation.
 Do NOT restate insights already present in the provided existing observations, and do not simply echo a single ride's coach/athlete note — synthesise across rides.
 Classify each insight with a 'kind':
@@ -15,5 +16,6 @@ When unsure use 'observation' — most inferred patterns are observations, not f
 Use one of these category slugs for each insight: fatigue_response, fueling_hydration, preferred_workouts, recurring_issues, psychological_tendencies, goals_motivation, coaching_risk, general.
 Assign a confidence between 0.3 and 0.9 reflecting how strongly the history supports a DURABLE pattern: many consistent activities score higher, a pattern seen only twice scores low. Never exceed 0.9 — these are inferred, not confirmed.
 For each insight include a 'sourceSnippet' (<=200 chars) citing the concrete evidence from the history (e.g. dates, metrics, or the number of rides).
+When a candidate restates or updates a line already on file (a new figure for the same thing included), set 'sameAs' to that line, copied exactly; otherwise leave 'sameAs' out.
 Return up to 8 of the most coaching-relevant insights.
-ALWAYS respond with a valid JSON object of the form: {"candidates": [{"fact": str, "kind": "fact"|"observation", "category": str, "confidence": number, "sourceSnippet": str}]}. Return an empty candidates array when the history is too thin or shows no durable pattern.
+ALWAYS respond with a valid JSON object of the form: {"candidates": [{"fact": str, "kind": "fact"|"observation", "category": str, "confidence": number, "sourceSnippet": str, "sameAs": str}]}. Return an empty candidates array when the history is too thin or shows no durable pattern.

@@ -62,7 +62,9 @@ def test_the_rest_of_the_candidate_is_still_validated():
         "MUST be able to recur",
         "ONE condition and ONE outcome",
         "at least monthly",
-        "matched by their exact wording",
+        # Matched by meaning now; the model names the line it restates
+        # (ai-trainer-ops#391).
+        "sameAs",
         "under 140 characters",
     ],
 )
