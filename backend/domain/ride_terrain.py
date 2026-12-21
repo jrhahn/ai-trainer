@@ -57,6 +57,16 @@ _OFFROAD_WORDS = re.compile(
     r"cyclo[\s-]?cross|trails?|singletrails?|gelände\w*)(?![a-zäöüß])",
     re.IGNORECASE,
 )
+# A title that names a run, a hike or a walk is none, whatever ground it is on:
+# "Trail run" on a day that names no sport (review of PR #1451).
+_ON_FOOT_WORDS = re.compile(
+    r"(?<![a-zäöüß])(?:runs?|running|runner|jog\w*|hike|hikes|hiking|walks?|walking)"
+    r"(?![a-zäöüß])"
+    # German compounds end in the word: "Geländelauf", "Waldläufe". Not
+    # "Runde", a loop on any bike.
+    r"|(?:lauf|laufen|läufe|wanderung|wandern)(?![a-zäöüß])",
+    re.IGNORECASE,
+)
 
 
 def is_offroad_sport(sport_type: object) -> bool:
@@ -84,11 +94,14 @@ def is_terrain_day(day: object) -> bool:
         return True
     if not _is_ride_sport(sport):
         return False
-    for key in ("title", "workoutType", "workout_type"):
-        value = day.get(key)
-        if isinstance(value, str) and _OFFROAD_WORDS.search(value):
-            return True
-    return False
+    words = [
+        value
+        for key in ("title", "workoutType", "workout_type")
+        if isinstance(value := day.get(key), str)
+    ]
+    if any(_ON_FOOT_WORDS.search(value) for value in words):
+        return False
+    return any(_OFFROAD_WORDS.search(value) for value in words)
 
 
 def is_terrain_ride(ride: object, day: object) -> bool:

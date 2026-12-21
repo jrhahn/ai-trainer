@@ -235,6 +235,9 @@ def test_a_planned_terrain_ride_is_found_by_its_sport_title_or_type(day):
     [
         {"title": "Endurance ride", "description": "Avoid the gravel path."},
         {"sport": "running", "title": "Trail run"},
+        {"title": "Trail run"},  # no sport, but on foot
+        {"title": "Geländelauf"},
+        {"title": "Gravel walk"},
         {"title": "Strategic ride"},  # "trail" inside another word
         {"title": None},
         "not a day",
@@ -278,6 +281,29 @@ def test_a_terrain_session_gets_no_watts_and_keeps_its_heart_rate_guide():
     assert road["targetPower"] == {"low": 165, "high": 225}
 
 
+@pytest.mark.parametrize(
+    ("words", "struck"),
+    [
+        ("Ride 150 minutes steady at 165–225 W.", "Ride 150 minutes steady."),
+        ("Easy (165-225 W, zone 2) on the trails.", "Easy on the trails."),
+        ("Bei 150 bis 200 Watt locker rollen.", "locker rollen."),
+        ("Hold 250 W on the climbs.", "Hold 250 W on the climbs."),
+        ("By feel, RPE 3 of 10.", "By feel, RPE 3 of 10."),
+    ],
+)
+def test_a_terrain_session_s_words_quote_no_watt_range(words, struck):
+    day = {
+        "workoutType": "endurance",
+        "title": "MTB",
+        "description": words,
+        "keyFocusPoints": [words, 3],
+        "targetPower": {"low": 165, "high": 225},
+    }
+    out = power_targets.without_watts(day)
+    assert out["description"] == struck
+    assert out["keyFocusPoints"] == [struck, 3]
+
+
 def test_a_terrain_session_with_nothing_to_drop_is_returned_as_it_is():
     day = {"workoutType": "endurance", "title": "Gravel", "durationMinutes": 120}
     assert power_targets.without_watts(day) is day
@@ -318,7 +344,12 @@ async def _rider(db, *, history: bool = True, training_days=None) -> models.User
 
 def _week(**saturday) -> list[dict]:
     return [
-        _endurance(date=_coming_weekday(5), **saturday),
+        _endurance(
+            date=_coming_weekday(5),
+            durationMinutes=150,
+            description="Ride 150 minutes steady.",
+            **saturday,
+        ),
         _endurance(date=_coming_weekday(2)),
         {
             "date": _coming_weekday(3),
@@ -403,8 +434,8 @@ async def test_a_per_day_update_gets_the_window_and_no_watts_on_terrain(
                     "date": saturday,
                     "workoutType": "endurance",
                     "title": "MTB-Runde",
-                    "description": "Ride 100 minutes on the trails, by feel.",
-                    "durationMinutes": 100,
+                    "description": "Ride 150 minutes on the trails, by feel.",
+                    "durationMinutes": 150,
                     "targetPower": {"low": 175, "high": 215},
                 }
             ],
@@ -437,9 +468,57 @@ async def test_the_athlete_s_own_edit_and_the_holds_keep_the_length(
         await db.commit()
 
     plan = _by_date(result.plan)
-    assert plan[_coming_weekday(5)]["durationMinutes"] == 90
+    assert plan[_coming_weekday(5)]["durationMinutes"] == 150
     assert "durationMaxMinutes" not in plan[_coming_weekday(5)]
     assert "targetPower" not in plan[_coming_weekday(3)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("source", "widened"), [("coach_chat", False), ("nightly_maintenance", True)]
+)
+async def test_a_short_chat_session_keeps_its_length(
+    client, auth_headers, source, widened
+):
+    """The coach wrote the length the athlete asked for; an automatic writer's
+    short Saturday is the plan's habit, which the window replaces."""
+    from services import plan_pipeline
+
+    async with TestSessionLocal() as db:
+        user = await _rider(db)
+        short = _endurance(date=_coming_weekday(5), durationMinutes=60)
+        result = await plan_pipeline.commit_plan(
+            db, user, [short], base_plan=[], source=source
+        )
+        await db.rollback()
+
+    day = result.plan[0]
+    assert ("durationMaxMinutes" in day) is widened
+    assert day["durationMinutes"] == (180 if widened else 60)
+
+
+@pytest.mark.asyncio
+async def test_a_session_the_write_shortened_stays_short(client, auth_headers):
+    """A ride cut for time stays cut, whoever cut it."""
+    from services import plan_pipeline
+
+    async with TestSessionLocal() as db:
+        user = await _rider(db)
+        stored = _endurance(date=_coming_weekday(5), durationMinutes=200)
+        await crud.upsert_training_plan(db, user.id, [stored])
+        await db.flush()
+        result = await plan_pipeline.commit_plan(
+            db,
+            user,
+            [{**stored, "durationMinutes": 75, "description": "Short today."}],
+            base_plan=[stored],
+            source="ride_review",
+        )
+        await db.rollback()
+
+    day = result.plan[0]
+    assert day["durationMinutes"] == 75
+    assert "durationMaxMinutes" not in day
 
 
 @pytest.mark.asyncio
@@ -456,7 +535,7 @@ async def test_without_the_history_or_the_day_there_is_no_window(client, auth_he
             )
             await db.rollback()
         saturday = _by_date(result.plan)[_coming_weekday(5)]
-        assert saturday["durationMinutes"] == 90, kwargs
+        assert saturday["durationMinutes"] == 150, kwargs
         assert "durationMaxMinutes" not in saturday
 
 
@@ -477,7 +556,7 @@ async def test_a_session_the_write_leaves_alone_keeps_its_length(client, auth_he
         await db.commit()
 
     plan = _by_date(result.plan)
-    assert plan[_coming_weekday(5)]["durationMinutes"] == 90
+    assert plan[_coming_weekday(5)]["durationMinutes"] == 150
     assert plan[_coming_weekday(3)]["targetPower"] == {"low": 135, "high": 180}
 
 

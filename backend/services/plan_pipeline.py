@@ -36,6 +36,7 @@ from services import heart_rate_caution
 from services import interference
 from services import plan_inputs
 from domain import day_preference, power_targets, ride_terrain
+from domain.duration_range import duration_range
 from services import rest_days
 from services import plan_coherence
 from services import plan_commitments
@@ -1468,37 +1469,54 @@ async def _with_long_ride_windows(
     plan: list[dict],
     *,
     asked: set,
+    base_by_key: dict,
+    trigger: str,
     today: str,
 ) -> list[dict]:
     """``plan`` with the endurance rides this write asks for on a long-ride day
     set to the long-ride window (``domain.ride_terrain``, ai-trainer-ops#391 C3).
 
-    The athlete's history is read only when such a session is on a weekend.
+    Not a session this write made shorter than it was: a ride cut for time
+    stays cut. Nor a chat session shorter than the window: the coach wrote the
+    length the athlete asked for (review of PR #1451). The athlete's history is
+    read only when a session is left to widen on a weekend.
     """
-    candidates = [
-        day
+
+    def upper(day: dict) -> int | None:
+        return duration_range(day)[1]
+
+    def wanted_short(day: dict) -> bool:
+        before = base_by_key.get(_key(day))
+        now = upper(day)
+        if now is None:
+            return False
+        if isinstance(before, dict) and (upper(before) or 0) > now:
+            return True
+        return trigger == "coach_chat" and now < ride_terrain.LONG_RIDE_WINDOW[0]
+
+    widen = {
+        _key(day)
         for day in plan
         if isinstance(day, dict)
         and _key(day) in asked
         and str(day.get("date") or "") >= today
         and ride_terrain.weekday_name(day.get("date")) in ride_terrain.WEEKEND
-    ]
-    if not candidates:
+        and not wanted_short(day)
+    }
+    if not widen:
         return plan
     rides = await crud.get_ride_metrics_history(db, user.id, limit=120)
-    days = ride_terrain.long_ride_days(
+    day_names = ride_terrain.long_ride_days(
         rides,
         training_days=user.training_days,
         today=date.fromisoformat(today),
     )
-    if not days:
+    if not day_names:
         return plan
     window = ride_terrain.long_ride_window(rides, today=date.fromisoformat(today))
     return [
-        ride_terrain.with_long_ride_window(day, days, window)
-        if isinstance(day, dict)
-        and _key(day) in asked
-        and str(day.get("date") or "") >= today
+        ride_terrain.with_long_ride_window(day, day_names, window)
+        if isinstance(day, dict) and _key(day) in widen
         else day
         for day in plan
     ]
@@ -1619,7 +1637,13 @@ async def _enforce_and_persist(
     # (ai-trainer-ops#391 C3), before the gate: a cap the athlete set wins.
     if source.trigger in LONG_RIDE_WRITERS:
         proposed_plan = await _with_long_ride_windows(
-            db, user, proposed_plan, asked=asked, today=today
+            db,
+            user,
+            proposed_plan,
+            asked=asked,
+            base_by_key=base_by_key,
+            trigger=source.trigger,
+            today=today,
         )
     enforced = sanitize_plan_for_constraints(proposed_plan, constraints)
     # Locked and read fresh (#282): the merge below protects whatever changed
