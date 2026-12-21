@@ -5,11 +5,6 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import DashboardPage from './DashboardPage'
-import {
-  buildMatchCoachPrompt,
-  computeMatchScore,
-  matchScoreLabel,
-} from '../utils/rideMatch'
 import { useAppStore } from '../store/useAppStore'
 import type { RideMetricPoint, RiderAssessment, TrainingDay, UserProfile } from '../store/useAppStore'
 import { formatLocalDate } from '../utils/workout'
@@ -1248,6 +1243,8 @@ describe('DashboardPage — plan comparison row', () => {
       durationSeconds: 3600,
       normalizedPowerW: 290,
       planMatchStatus: 'auto_matched',
+      matchScore: 93,
+      matchLabel: 'Close to plan',
       matchedPlanSnapshot: {
         title: 'Tempo Intervals',
         workoutType: 'tempo',
@@ -1260,9 +1257,47 @@ describe('DashboardPage — plan comparison row', () => {
 
     expect(await screen.findByText('planned:')).toBeInTheDocument()
     expect(screen.getByText(/Tempo Intervals/)).toBeInTheDocument()
-    // Score badge should show a label
+    // The stored level, in words; the score is for expert mode (ai-trainer-ops#391 U11).
     const badge = await screen.findByTitle('Why this rating?')
-    expect(['Perfect', 'Solid', 'Close', 'Off plan', 'Needs work', '?']).toContain(badge.textContent)
+    expect(badge.textContent).toBe('Close to plan')
+    expect(screen.getByTestId('feed-activity')).toHaveAttribute('data-rating-tone', 'close')
+  })
+
+  it('shows the score next to the level in expert mode only (ai-trainer-ops#391 U11)', async () => {
+    const matchedRide = makeRide({
+      activityDate: yesterday,
+      activityName: 'Evening Ride',
+      durationSeconds: 3600,
+      planMatchStatus: 'auto_matched',
+      matchScore: 55,
+      matchLabel: 'Different from plan',
+      matchedPlanSnapshot: { title: 'Tempo Intervals', workoutType: 'tempo', durationMinutes: 60 },
+    })
+    setupStore({ rideMetricsHistory: [matchedRide], isExpertMode: true })
+    renderDashboard()
+
+    const badge = await screen.findByTitle('Why this rating?')
+    expect(badge.textContent).toBe('Different from plan· 55%')
+    expect(screen.getByTestId('feed-activity')).toHaveAttribute('data-rating-tone', 'different')
+    fireEvent.click(badge)
+    expect(await screen.findByTestId('rating-explanation')).toHaveTextContent('Why "Different from plan" (55%)')
+  })
+
+  it('rates nothing the backend has not rated: no plan data, no grade (ai-trainer-ops#391 U11)', async () => {
+    const unrated = makeRide({
+      activityDate: yesterday,
+      activityName: 'Recovery spin, no power',
+      durationSeconds: 2700,
+      planMatchStatus: 'auto_matched',
+      matchedPlanSnapshot: { title: 'Recovery Spin', workoutType: 'recovery', durationMinutes: 45 },
+    })
+    setupStore({ rideMetricsHistory: [unrated], isExpertMode: true })
+    renderDashboard()
+
+    expect(await screen.findByText(/Recovery Spin/)).toBeInTheDocument()
+    expect(screen.queryByTitle('Why this rating?')).not.toBeInTheDocument()
+    expect(screen.queryByText(/%/)).not.toBeInTheDocument()
+    expect(screen.getByTestId('feed-activity')).toHaveAttribute('data-rating-tone', 'none')
   })
 
   it('shows when no planned workout can be found for an activity date', async () => {
@@ -1370,7 +1405,8 @@ describe('DashboardPage — plan comparison row', () => {
 
     expect(await screen.findByText('planned:')).toBeInTheDocument()
     expect(screen.getByText(/Complete Rest Day/)).toBeInTheDocument()
-    expect(screen.getByTitle('Why this rating?')).toHaveTextContent('OK')
+    // An extra ride has no planned session, so no rating (ai-trainer-ops#391 U11).
+    expect(screen.queryByTitle('Why this rating?')).not.toBeInTheDocument()
   })
 
   it('uses the current same-date training plan over an older matched snapshot', async () => {
@@ -1479,7 +1515,7 @@ describe('DashboardPage — plan comparison row', () => {
       durationSeconds: 3600,
       planMatchStatus: 'auto_matched',
       matchScore: 100,
-      matchLabel: 'Perfect',
+      matchLabel: 'As planned',
       matchComponents: [
         { kind: 'duration', actual: 60, low: 60, high: 60, unit: 'min', score: 100, weight: 1, verdict: 'within' },
       ],
@@ -1498,12 +1534,13 @@ describe('DashboardPage — plan comparison row', () => {
 
     expect(badge).toHaveAttribute('aria-expanded', 'true')
     const explanation = await screen.findByTestId('rating-explanation')
-    expect(explanation).toHaveTextContent('Why "Perfect" (100%)')
+    expect(explanation).toHaveTextContent('Why "As planned"')
+    expect(explanation).not.toHaveTextContent('100%')
     expect(explanation).toHaveTextContent('Duration 60 min, inside the planned 60 min.')
     // Opening the explanation asks the coach nothing by itself.
     expect(useAppStore.getState().pendingCoachMessage).toBeNull()
     // And the card's edge takes the rating's calm tone.
-    expect(screen.getByTestId('feed-activity')).toHaveAttribute('data-rating-tone', 'positive')
+    expect(screen.getByTestId('feed-activity')).toHaveAttribute('data-rating-tone', 'planned')
 
     fireEvent.click(screen.getByRole('button', { name: 'Ask the coach about it' }))
     const msg = useAppStore.getState().pendingCoachMessage
@@ -1513,117 +1550,6 @@ describe('DashboardPage — plan comparison row', () => {
 
     fireEvent.click(badge)
     expect(screen.queryByTestId('rating-explanation')).not.toBeInTheDocument()
-  })
-})
-
-// ---------------------------------------------------------------------------
-// computeMatchScore — unit tests
-// ---------------------------------------------------------------------------
-
-describe('computeMatchScore — rest/no-target plan', () => {
-  // A plan that triggers isRestOrNoTargetPlan: workoutType 'rest' (LLM may assign this to Active Recovery)
-  const restPlanWithDuration: Partial<TrainingDay> = { workoutType: 'rest', durationMinutes: 45 }
-  const restPlanNoData: Partial<TrainingDay> = { workoutType: 'rest' }
-
-  it('returns ~0 for a 5h25m ride vs a 45-min rest plan (TSS null)', () => {
-    const ride = { stravaActivityId: 1, sportType: 'MountainBikeRide', durationSeconds: 19500 } as RideMetricPoint
-    const score = computeMatchScore(ride, restPlanWithDuration)
-    expect(score).toBe(0)
-  })
-
-  it('returns 80 when TSS ≤ 30 on a rest plan', () => {
-    const ride = { stravaActivityId: 2, sportType: 'Ride', durationSeconds: 2700, tss: 20 } as RideMetricPoint
-    const score = computeMatchScore(ride, restPlanNoData)
-    expect(score).toBe(80)
-  })
-
-  it('returns 90 (no-data fallback) for a rest plan with no duration data on either side', () => {
-    const ride = { stravaActivityId: 3, sportType: 'Ride' } as RideMetricPoint
-    const score = computeMatchScore(ride, restPlanNoData)
-    expect(score).toBe(90)
-  })
-
-  it('returns close to 100 for a ride matching planned duration with no TSS', () => {
-    // 44 min on a 45-min plan — should score high (ratio ≈ 0.978)
-    const ride = { stravaActivityId: 4, sportType: 'Ride', durationSeconds: 2640 } as RideMetricPoint
-    const score = computeMatchScore(ride, restPlanWithDuration)
-    expect(score).toBeGreaterThanOrEqual(95)
-  })
-
-  it('label for score=0 on rest plan is "Too much", not "OK"', () => {
-    const ride = { stravaActivityId: 5, sportType: 'MountainBikeRide', durationSeconds: 19500 } as RideMetricPoint
-    const score = computeMatchScore(ride, restPlanWithDuration)
-    expect(matchScoreLabel(score, restPlanWithDuration)).toBe('Too much')
-  })
-
-  it('label for score=90 on rest plan with no data is "OK"', () => {
-    const ride = { stravaActivityId: 6, sportType: 'Ride' } as RideMetricPoint
-    const score = computeMatchScore(ride, restPlanNoData)
-    expect(matchScoreLabel(score, restPlanNoData)).toBe('OK')
-  })
-
-  it('scores an in-window ride on a duration range as fully on-target (#368)', () => {
-    // 2.75 h ride vs a 2.5–3 h endurance window → any in-range duration is on-target.
-    const rangePlan: Partial<TrainingDay> = {
-      workoutType: 'rest',
-      durationMinutes: 165,
-      durationMinMinutes: 150,
-      durationMaxMinutes: 180,
-    }
-    const ride = { stravaActivityId: 9, sportType: 'Ride', durationSeconds: 165 * 60 } as RideMetricPoint
-    expect(computeMatchScore(ride, rangePlan)).toBe(100)
-  })
-})
-
-describe('computeMatchScore — strength plan', () => {
-  const strengthPlan: Partial<TrainingDay> = { workoutType: 'strength', durationMinutes: 60 }
-
-  it('scores purely on duration completion', () => {
-    const ride = { stravaActivityId: 10, sportType: 'WeightTraining', durationSeconds: 30 * 60 } as RideMetricPoint
-    // 30 min of a 60-min plan → 50 %.
-    expect(computeMatchScore(ride, strengthPlan)).toBe(50)
-  })
-
-  it('caps a longer-than-planned session at 100 %', () => {
-    const ride = { stravaActivityId: 11, sportType: 'WeightTraining', durationSeconds: 90 * 60 } as RideMetricPoint
-    expect(computeMatchScore(ride, strengthPlan)).toBe(100)
-  })
-})
-
-describe('computeMatchScore — endurance plan', () => {
-  const endurancePlan: Partial<TrainingDay> = {
-    workoutType: 'endurance',
-    title: 'Long Endurance Ride with Climbing Focus',
-    durationMinutes: 180,
-  }
-
-  it('rates a 3h25 ride against a 3h endurance plan as solid, not too much', () => {
-    const ride = {
-      stravaActivityId: 7,
-      sportType: 'Ride',
-      durationSeconds: 205 * 60,
-      tss: 140,
-    } as RideMetricPoint
-    const score = computeMatchScore(ride, endurancePlan)
-    // 14 % over: past the 5 % tolerance, on the gentle curve (ai-trainer-ops#390).
-    expect(score).toBe(87)
-    expect(matchScoreLabel(score, endurancePlan)).toBe('Solid')
-  })
-
-  it('anchors coach match prompts to the displayed label and score', () => {
-    const ride = {
-      stravaActivityId: 8,
-      activityName: 'Darmstadt Road Cycling',
-      sportType: 'Ride',
-      durationSeconds: 205 * 60,
-    } as RideMetricPoint
-    const score = computeMatchScore(ride, endurancePlan)
-    const prompt = buildMatchCoachPrompt(ride, endurancePlan, score)
-
-    expect(prompt).toContain('The app shows "Solid (87%)"')
-    // The rule against invented data-quality causes is the coach prompt's
-    // (backend prompts.py), not words in the athlete's message (ai-trainer-ops#338).
-    expect(prompt).not.toContain('do not invent data-quality causes')
   })
 })
 

@@ -2189,6 +2189,13 @@ class RideMetric(Base):
     # ("fresh"/"normal"/"heavy"); NULL means not set and is ignored everywhere.
     feel_legs: Mapped[str | None] = mapped_column(String(10), nullable=True)
     label_override: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    # Whether ``label_override`` was set by the matcher, which recomputes it on
+    # every pass, rather than by the coach, whose label stays. Both speak the
+    # same four rating levels since ai-trainer-ops#391 U11, so the word alone
+    # no longer tells them apart.
+    label_override_auto: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
     # The compliance badge shown on the activity card, scored against the
     # matched plan day by ``domain.plan_compliance``. Persisted rather than
     # derived in the browser so the coach can see the badge it is asked to

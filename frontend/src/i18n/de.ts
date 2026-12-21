@@ -27,21 +27,16 @@ export const DE: Record<string, string> = {
   Normal: 'normal',
   Heavy: 'schwer',
   'planned:': 'geplant:',
-  // Match badges
-  OK: 'OK',
+  // The four rating levels (ai-trainer-ops#391 U11): calm, no grade.
+  'As planned': 'Wie geplant',
+  'Close to plan': 'Nah dran',
+  'Different from plan': 'Anders als geplant',
+  'Very different': 'Ganz anders',
+  'no rating': 'keine Bewertung',
+  '· {score}%': '· {score} %',
+  // Session words, not ratings: a session type and a done session.
   Recovery: 'Erholung',
-  Warning: 'Warnung',
-  'Too much': 'Zu viel',
   Done: 'Erledigt',
-  Partial: 'Teilweise',
-  Short: 'Zu kurz',
-  'Off plan': 'Abweichend',
-  'Needs work': 'Ausbaufähig',
-  Perfect: 'Perfekt',
-  Solid: 'Solide',
-  Close: 'Knapp',
-  // "Close" on screen read like a close button (ai-trainer-ops#391 U2).
-  'Nearly on plan': 'Knapp',
   // Today and the week
   Today: 'Heute',
   'No session planned for today': 'Für heute ist keine Einheit geplant',

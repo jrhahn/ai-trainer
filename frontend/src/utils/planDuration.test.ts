@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  effectivePlannedMinutes,
   formatPlanDuration,
   planDurationRange,
 } from './planDuration'
@@ -48,29 +47,6 @@ describe('formatPlanDuration', () => {
 
   it('is empty when there is no duration', () => {
     expect(formatPlanDuration({ durationMinutes: 0 })).toBe('')
-  })
-})
-
-describe('effectivePlannedMinutes', () => {
-  const windowDay = { durationMinMinutes: 150, durationMaxMinutes: 180, durationMinutes: 165 }
-
-  it('treats an in-window actual as on-target (returns the actual minutes)', () => {
-    expect(effectivePlannedMinutes(windowDay, 165 * 60)).toBe(165)
-    expect(effectivePlannedMinutes(windowDay, 150 * 60)).toBe(150)
-  })
-
-  it('snaps to the nearest bound outside the window', () => {
-    expect(effectivePlannedMinutes(windowDay, 120 * 60)).toBe(150)
-    expect(effectivePlannedMinutes(windowDay, 200 * 60)).toBe(180)
-  })
-
-  it('falls back to the scalar when there is no window', () => {
-    expect(effectivePlannedMinutes({ durationMinutes: 90 }, 60 * 60)).toBe(90)
-  })
-
-  it('returns 0 when there is no planned duration at all', () => {
-    expect(effectivePlannedMinutes({ durationMinutes: 0 }, 60 * 60)).toBe(0)
-    expect(effectivePlannedMinutes(null, 60 * 60)).toBe(0)
   })
 })
 

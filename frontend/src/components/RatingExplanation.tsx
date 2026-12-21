@@ -15,17 +15,20 @@ export default function RatingExplanation({
   ride,
   label,
   score,
+  expert = false,
   onAskCoach,
 }: {
   id: string
   ride: RideMetricPoint
   label: string
   score: number | null
+  /** Expert mode: the score and how it is made show too (U11). */
+  expert?: boolean
   onAskCoach: () => void
 }) {
   const t = useT()
   const language = useLanguage()
-  const explanation = explainRating(ride.matchComponents, label, score, ride.labelOverride, t, language)
+  const explanation = explainRating(ride.matchComponents, label, score, ride.labelOverride, t, language, expert)
   return (
     <div
       id={id}

@@ -38,7 +38,7 @@ export default function Modal({
           <button
             type="button"
             onClick={onClose}
-            // Not t('Close'): de.ts reads that as "Knapp", a badge (ai-trainer-ops#121).
+            // Not the bare word "Close": de.ts once read that as "Knapp", a badge (ai-trainer-ops#121).
             aria-label={t('Close dialog')}
             className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700"
           >

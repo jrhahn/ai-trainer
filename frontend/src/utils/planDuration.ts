@@ -51,24 +51,6 @@ export function formatPlanDuration(
 }
 
 /**
- * The planned minutes to compare an actual session against: an actual inside
- * the window is on-target (returns the actual, so a ratio-based score is 1.0);
- * otherwise the nearest bound. Falls back to `durationMinutes` when no window.
- */
-export function effectivePlannedMinutes(
-  day: PlanDurationFields | null | undefined,
-  actualSeconds: number,
-): number {
-  const range = planDurationRange(day)
-  if (!range) return positive(day?.durationMinutes) ?? 0
-  const [lo, hi] = range
-  const actualMinutes = actualSeconds / 60
-  if (actualMinutes < lo) return lo
-  if (actualMinutes > hi) return hi
-  return actualMinutes
-}
-
-/**
  * The planned duration as short as it goes, for the week's day cards on a
  * phone, where a column is about 44 px wide. The same units as everywhere else
  * (ai-trainer-ops#391 U2): minutes up to two hours ("90 min", "45–60 min"),

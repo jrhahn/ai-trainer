@@ -71,20 +71,20 @@ def test_recovery_ride_that_ran_long_is_not_needs_work():
     """
     score, label = plan_compliance.score_and_label(RECOVERY_RIDE, RECOVERY_PLAN)
 
-    assert label == "Recovery"
+    assert label == "Close to plan"
     assert score == 85
 
 
 def test_recovery_ride_on_plan_scores_full_marks():
     ride = _ride(duration_seconds=50 * 60, intensity_factor=0.52, tss=22)
-    assert plan_compliance.score_and_label(ride, RECOVERY_PLAN) == (100, "OK")
+    assert plan_compliance.score_and_label(ride, RECOVERY_PLAN) == (100, "As planned")
 
 
 def test_recovery_ride_ridden_hard_is_too_much():
     """Intensity, not duration, is what a recovery ride can fail on."""
     ride = _ride(duration_seconds=50 * 60, intensity_factor=0.85, tss=60)
     score, label = plan_compliance.score_and_label(ride, RECOVERY_PLAN)
-    assert label == "Too much"
+    assert label == "Very different"
     assert score < 40
 
 
@@ -92,15 +92,15 @@ def test_recovery_ride_far_past_planned_duration_is_capped():
     """Legs decide when they are flushed, but three hours is not a flush."""
     ride = _ride(duration_seconds=3 * 60 * 60, intensity_factor=0.55, tss=90)
     score, label = plan_compliance.score_and_label(ride, RECOVERY_PLAN)
-    assert label == "Warning"
+    assert label == "Different from plan"
     assert score == plan_compliance.RECOVERY_LONG_OVERRUN_CAP
 
 
 def test_rest_day_still_grades_on_load():
     """A rest day prescribes no session, so any load taken is the measurement."""
     rest = {"date": "2026-08-06", "workoutType": "rest"}
-    assert plan_compliance.score_and_label(_ride(tss=22), rest)[1] == "Recovery"
-    assert plan_compliance.score_and_label(_ride(tss=140), rest)[1] == "Too much"
+    assert plan_compliance.score_and_label(_ride(tss=22), rest)[1] == "Close to plan"
+    assert plan_compliance.score_and_label(_ride(tss=140), rest)[1] == "Very different"
 
 
 def test_endurance_ride_on_target_is_perfect():
@@ -110,7 +110,7 @@ def test_endurance_ride_on_target_is_perfect():
         "targetPower": {"low": 190, "high": 215},
     }
     ride = _ride(duration_seconds=3 * 60 * 60, normalized_power_w=200, tss=105)
-    assert plan_compliance.score_and_label(ride, day) == (100, "Perfect")
+    assert plan_compliance.score_and_label(ride, day) == (100, "As planned")
 
 
 def test_endurance_ride_cut_short_loses_the_duration_half():
@@ -123,7 +123,7 @@ def test_endurance_ride_cut_short_loses_the_duration_half():
     score, label = plan_compliance.score_and_label(ride, day)
     # Half the planned time scores 15 on the duration curve (ai-trainer-ops#390).
     assert score == 58
-    assert label == "Off plan"
+    assert label == "Different from plan"
 
 
 def test_duration_window_makes_any_in_range_actual_on_target():
@@ -141,7 +141,7 @@ def test_strength_session_grades_on_completion():
     day = {"workoutType": "strength", "durationMinutes": 60}
     assert plan_compliance.score_and_label(_ride(duration_seconds=30 * 60), day) == (
         50,
-        "Short",
+        "Different from plan",
     )
 
 
@@ -154,7 +154,7 @@ def test_describe_badge_names_what_was_measured():
     score, label = plan_compliance.score_and_label(RECOVERY_RIDE, RECOVERY_PLAN)
     described = plan_compliance.describe_badge(score, label, RECOVERY_PLAN)
     assert described == (
-        '"Recovery" (score 85/100 on how easy it was ridden vs a planned recovery ride)'
+        '"Close to plan" (score 85/100 on how easy it was ridden vs a planned recovery ride)'
     )
 
 
@@ -196,7 +196,7 @@ async def test_matching_a_ride_persists_its_badge():
         await db.commit()
 
         assert ride.match_score == 85
-        assert ride.match_label == "Recovery"
+        assert ride.match_label == "Close to plan"
 
 
 @pytest.mark.asyncio
@@ -322,12 +322,12 @@ def test_recalculating_metrics_rescores_the_badge():
     # At 320 W FTP those 160 W are IF 0.50 — a genuine recovery spin.
     _recalculate_metric_chain([ride], 320)
     _rescore_compliance_badges([ride])
-    assert ride.match_label == "Recovery"
+    assert ride.match_label == "Close to plan"
 
     # At 200 W FTP the same watts are IF 0.80, which is no longer recovery.
     _recalculate_metric_chain([ride], 200)
     _rescore_compliance_badges([ride])
-    assert ride.match_label == "Too much"
+    assert ride.match_label == "Very different"
 
 
 def test_rescoring_leaves_unmatched_rides_alone():

@@ -49,7 +49,7 @@ def test_the_persona_alone_says_not_to_use_the_name():
 
 
 def test_the_badge_rule_comes_with_the_badge_and_only_once():
-    section = ride_metrics_context_section([_metric(label_override="Perfect")])
+    section = ride_metrics_context_section([_metric(label_override="As planned")])
 
     assert BADGE_GROUNDING_RULE not in ask_trainer_plan_updates_rule(None)
     assert section.count(BADGE_GROUNDING_RULE) == 1

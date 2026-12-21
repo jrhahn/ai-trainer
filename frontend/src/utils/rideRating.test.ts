@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { english, translate, type Translate } from '../i18n'
 import type { MatchComponent, RideMetricPoint, TrainingDay } from '../types/domain'
-import { buildMatchCoachPrompt } from './rideMatch'
-import { RATING_TONE_BORDER, describePart, explainRating, ratingTone, ratingWord } from './rideRating'
+import { buildMatchCoachPrompt, type RideBadge } from './rideMatch'
+import { RATING_LEVELS, RATING_TONE_BORDER, describePart, explainRating, ratingTone, ratingWord } from './rideRating'
 
 const de: Translate = (text, vars) => translate('de', text, vars)
 
 // The case of ai-trainer-ops#390, as the backend scorer returns it: 111 min
-// against an 80–100 min window, 184 W NP against 135–180 W, "Solid (85%)".
+// against an 80–100 min window, 184 W NP against 135–180 W, scored 85: "Close
+// to plan" since U11.
 const DURATION: MatchComponent = {
   kind: 'duration', actual: 111.45, low: 80, high: 100, unit: 'min', score: 77, weight: 0.5, verdict: 'over',
 }
@@ -18,10 +19,10 @@ const POWER: MatchComponent = {
 const OWNER_CASE = [DURATION, POWER]
 
 describe('explainRating for the reported ride (ai-trainer-ops#390)', () => {
-  it('reads in German exactly as the owner will see it', () => {
-    const explanation = explainRating(OWNER_CASE, 'Solid', 85, null, de, 'de')
+  it('reads in German exactly as the owner will see it in expert mode', () => {
+    const explanation = explainRating(OWNER_CASE, 'Close to plan', 85, null, de, 'de', true)
     expect(explanation).toEqual({
-      heading: 'Warum „Solide“ (85 %)',
+      heading: 'Warum „Nah dran“ (85 %)',
       good: ['NP 184 W bei geplanten 135–180 W: knapp darüber, im Toleranzbereich.'],
       deviations: ['Dauer 111 min bei geplanten 80–100 min: 11 min länger.'],
       composition: 'Die Bewertung ist der Mittelwert aus Dauer 77/100 und Leistung 93/100.',
@@ -30,16 +31,24 @@ describe('explainRating for the reported ride (ai-trainer-ops#390)', () => {
     })
   })
 
+  it('shows neither the score nor how it is made outside expert mode (ai-trainer-ops#391 U11)', () => {
+    const explanation = explainRating(OWNER_CASE, 'Close to plan', 85, null, de, 'de')
+    expect(explanation.heading).toBe('Warum „Nah dran“')
+    expect(explanation.composition).toBeNull()
+    expect(JSON.stringify(explanation)).not.toContain('/100')
+    expect(explanation.deviations).toEqual(['Dauer 111 min bei geplanten 80–100 min: 11 min länger.'])
+  })
+
   it('reads in English for an English interface', () => {
-    const explanation = explainRating(OWNER_CASE, 'Solid', 85, null, english, 'en')
-    expect(explanation.heading).toBe('Why "Solid" (85%)')
+    const explanation = explainRating(OWNER_CASE, 'Close to plan', 85, null, english, 'en', true)
+    expect(explanation.heading).toBe('Why "Close to plan" (85%)')
     expect(explanation.good).toEqual(['NP 184 W for 135–180 W planned: just above, within tolerance.'])
     expect(explanation.deviations).toEqual(['Duration 111 min for 80–100 min planned: 11 min longer.'])
     expect(explanation.tip).toBe('Tip: next time, start rolling home at about 100 min.')
   })
 
   it('never makes a deviation inside the tolerance the fault or the tip', () => {
-    const explanation = explainRating([{ ...DURATION, actual: 95, verdict: 'within', score: 100 }, POWER], 'Perfect', 97, null, english, 'en')
+    const explanation = explainRating([{ ...DURATION, actual: 95, verdict: 'within', score: 100 }, POWER], 'As planned', 97, null, english, 'en')
     expect(explanation.deviations).toEqual([])
     expect(explanation.tip).toBeNull()
     expect(explanation.good).toHaveLength(2)
@@ -48,18 +57,18 @@ describe('explainRating for the reported ride (ai-trainer-ops#390)', () => {
   it('gives one tip, for the part that cost the most', () => {
     const power: MatchComponent = { ...POWER, actual: 200, verdict: 'over', score: 67 }
     // Power in the middle, so neither the first nor the last part is simply taken.
-    const explanation = explainRating([DURATION, power, { ...DURATION, score: 80 }], 'Close', 72, null, english, 'en')
+    const explanation = explainRating([DURATION, power, { ...DURATION, score: 80 }], 'Close to plan', 72, null, english, 'en')
     expect(explanation.deviations).toHaveLength(3)
     expect(explanation.tip).toBe('Tip: ease off a little earlier on climbs to stay under 180 W.')
   })
 
   it('leads with the session done when no part went to plan', () => {
     const power: MatchComponent = { ...POWER, actual: 200, verdict: 'over', score: 67 }
-    expect(explainRating([DURATION, power], 'Close', 72, null, english, 'en').good).toEqual(['Session done; that counts.'])
+    expect(explainRating([DURATION, power], 'Close to plan', 72, null, english, 'en').good).toEqual(['Session done; that counts.'])
   })
 
   it('says so rather than guessing when the backend sent no parts', () => {
-    const explanation = explainRating(null, 'Solid', 85, null, english, 'en')
+    const explanation = explainRating(null, 'Close to plan', 85, null, english, 'en', true)
     expect(explanation.good).toEqual(['The app has no breakdown for this rating yet.'])
     expect(explanation.deviations).toEqual([])
     expect(explanation.composition).toBeNull()
@@ -67,14 +76,14 @@ describe('explainRating for the reported ride (ai-trainer-ops#390)', () => {
   })
 
   it('notes an explicitly set label, and a heading without a score', () => {
-    const explanation = explainRating(OWNER_CASE, 'Too much', null, 'Too much', english, 'en')
-    expect(explanation.heading).toBe('Why "Too much"')
+    const explanation = explainRating(OWNER_CASE, 'Very different', null, 'Very different', english, 'en', true)
+    expect(explanation.heading).toBe('Why "Very different"')
     expect(explanation.override).toBe('This rating was set explicitly.')
   })
 
   it('names an interval session weighting power three times', () => {
     const parts = [{ ...DURATION, weight: 0.25 }, { ...POWER, weight: 0.75 }]
-    expect(explainRating(parts, 'Solid', 89, null, english, 'en').composition).toBe(
+    expect(explainRating(parts, 'Close to plan', 89, null, english, 'en', true).composition).toBe(
       'The score counts power 93/100 three times and duration 77/100 once.'
     )
   })
@@ -150,7 +159,7 @@ describe('describePart', () => {
 })
 
 describe('tips', () => {
-  const tip = (c: MatchComponent) => explainRating([c], 'Close', 60, null, english, 'en').tip
+  const tip = (c: MatchComponent) => explainRating([c], 'Different from plan', 60, null, english, 'en').tip
 
   it('suggests more time when a ride ran short', () => {
     expect(tip({ ...DURATION, actual: 60, verdict: 'under', score: 50, weight: 1 })).toBe(
@@ -189,23 +198,26 @@ describe('tips', () => {
   })
 })
 
-describe('ratingTone', () => {
-  it('is calm for good ratings, nothing for average ones, muted for weak ones', () => {
-    for (const label of ['Perfect', 'Solid', 'Done', 'OK']) expect(ratingTone(label)).toBe('positive')
-    for (const label of ['Close', 'Partial', 'Recovery', '?', 'Something custom']) expect(ratingTone(label)).toBe('neutral')
-    for (const label of ['Off plan', 'Needs work', 'Short', 'Skipped', 'Warning', 'Too much']) {
-      expect(ratingTone(label)).toBe('weak')
+describe('ratingTone (ai-trainer-ops#391 U11)', () => {
+  it('gives each of the four levels its own tone, and none to a ride without a rating', () => {
+    expect(RATING_LEVELS.map((label) => ratingTone(label))).toEqual(['planned', 'close', 'different', 'veryDifferent'])
+    for (const label of [null, undefined, '', 'Perfect', 'Needs work', 'Something custom']) {
+      expect(ratingTone(label)).toBe('none')
     }
-    expect(ratingTone(null)).toBe('neutral')
   })
 
-  it('never uses red, and stays a thin line', () => {
+  it('keeps the edges of #1437: calm green, the card grey, pale amber, and never red', () => {
+    expect(RATING_TONE_BORDER.planned).toBe('border-l-2 border-l-emerald-300')
+    expect(RATING_TONE_BORDER.close).toBe('border-l-2 border-l-emerald-200')
+    expect(RATING_TONE_BORDER.different).toBe('border-l-2 border-l-amber-200')
+    expect(RATING_TONE_BORDER.veryDifferent).toBe('border-l-2 border-l-amber-300')
+    expect(RATING_TONE_BORDER.none).toBe('border-l-2 border-l-gray-200')
     for (const classes of Object.values(RATING_TONE_BORDER)) {
       expect(classes).not.toMatch(/red|rose/)
       expect(classes).toMatch(/^border-l-2 /)
       expect(classes).not.toMatch(/bg-/)
     }
-    expect(RATING_TONE_BORDER.weak).toContain('amber-200')
+    expect(new Set(Object.values(RATING_TONE_BORDER)).size).toBe(5)
   })
 })
 
@@ -218,9 +230,10 @@ describe('buildMatchCoachPrompt with the scorer parts (ai-trainer-ops#390)', () 
     normalizedPowerW: 184,
     avgPowerW: 184,
     matchScore: 85,
-    matchLabel: 'Solid',
+    matchLabel: 'Close to plan',
     matchComponents: OWNER_CASE,
   } as RideMetricPoint
+  const badge: RideBadge = { score: 85, label: 'Close to plan' }
   const plan = {
     title: 'Sunday Aerobic Base Ride',
     workoutType: 'endurance',
@@ -231,42 +244,52 @@ describe('buildMatchCoachPrompt with the scorer parts (ai-trainer-ops#390)', () 
   } as Partial<TrainingDay>
 
   it('asks in German with the verdicts, minutes on both sides', () => {
-    expect(buildMatchCoachPrompt(ride, plan, 85, de, 'de')).toBe(
-      'Wie lief „Darmstadt Road Cycling“ im Vergleich zum Plan „Sunday Aerobic Base Ride“? Die App zeigt „Solide (85%)“. ' +
+    expect(buildMatchCoachPrompt(ride, plan, badge, de, 'de')).toBe(
+      'Wie lief „Darmstadt Road Cycling“ im Vergleich zum Plan „Sunday Aerobic Base Ride“? Die App zeigt „Nah dran“. ' +
         'Dauer 111 min bei geplanten 80–100 min: 11 min länger. ' +
         'NP 184 W bei geplanten 135–180 W: knapp darüber, im Toleranzbereich.'
     )
   })
 
   it('asks in English for an English interface', () => {
-    const prompt = buildMatchCoachPrompt(ride, plan, 85)
-    expect(prompt).toContain('The app shows "Solid (85%)". Duration 111 min for 80–100 min planned: 11 min longer.')
+    const prompt = buildMatchCoachPrompt(ride, plan, badge, english, 'en', true)
+    expect(prompt).toContain('The app shows "Close to plan (85%)". Duration 111 min for 80–100 min planned: 11 min longer.')
     expect(prompt).not.toMatch(/1\.33|1\.67h/)
   })
 
   it('without parts still keeps minutes on both sides and names the power figure', () => {
     const bare = { ...ride, matchComponents: null }
-    const prompt = buildMatchCoachPrompt(bare, plan, 85)
+    const prompt = buildMatchCoachPrompt(bare, plan, badge)
     expect(prompt).toContain('I did 111 min, 184 W NP; the plan had "Sunday Aerobic Base Ride" for 80–100 min, 135–180 W.')
-    const average = buildMatchCoachPrompt({ ...bare, normalizedPowerW: undefined }, { title: 'Ride', durationMinutes: 60 }, 85)
+    const average = buildMatchCoachPrompt({ ...bare, normalizedPowerW: undefined }, { title: 'Ride', durationMinutes: 60 }, badge)
     expect(average).toContain('I did 111 min, 184 W average; the plan had "Ride" for 60 min.')
   })
 })
 
-describe('ratingWord (ai-trainer-ops#391 U2)', () => {
+describe('ratingWord (ai-trainer-ops#391 U11)', () => {
   const german: Translate = (text, vars) => translate('de', text, vars)
 
-  it('shows "Close" as words that cannot pass for a close button', () => {
-    expect(ratingWord('Close', english)).toBe('Nearly on plan')
-    expect(ratingWord('Close', german)).toBe('Knapp')
+  it('shows the four levels in calm words, in German too', () => {
+    expect(RATING_LEVELS.map((label) => ratingWord(label, english))).toEqual([
+      'As planned',
+      'Close to plan',
+      'Different from plan',
+      'Very different',
+    ])
+    expect(RATING_LEVELS.map((label) => ratingWord(label, german))).toEqual([
+      'Wie geplant',
+      'Nah dran',
+      'Anders als geplant',
+      'Ganz anders',
+    ])
   })
 
-  it('leaves every other label as it was', () => {
-    expect(ratingWord('Solid', english)).toBe('Solid')
-    expect(ratingWord('Solid', german)).toBe('Solide')
+  it('writes the expert score with a German space', () => {
+    expect(german('· {score}%', { score: 85 })).toBe('· 85 %')
   })
 
   it('names the rating in the heading of its explanation', () => {
-    expect(explainRating([], 'Close', 72, null, english, 'en').heading).toBe('Why "Nearly on plan" (72%)')
+    expect(explainRating([], 'Close to plan', 72, null, english, 'en').heading).toBe('Why "Close to plan"')
+    expect(explainRating([], 'Close to plan', 72, null, german, 'de', true).heading).toBe('Warum „Nah dran“ (72 %)')
   })
 })

@@ -3,7 +3,7 @@ import type { MatchComponent } from '../types/domain'
 
 /*
  * Why a ride got its rating, told from the scorer's own parts
- * (ai-trainer-ops#390). Asked about a "Solid (85%)", the coach called 111 min
+ * (ai-trainer-ops#390). Asked about a rating of 85 %, the coach called 111 min
  * against an 80–100 min window "right around" it, named the power figure
  * without saying which one, and gave a 2 % overshoot a paragraph of
  * correction. The parts and their verdicts come from the backend scorer
@@ -11,37 +11,46 @@ import type { MatchComponent } from '../types/domain'
  * a deviation inside the tolerance as a neutral note, at most one tip.
  */
 
-/** How a rating colours its card: calm for a good one, nothing for an average
- *  one, a muted amber at most for a weak one, never red (owner, 2026-12-20:
- *  "sehr dezent … sonst demotiviert es"). */
-export type RatingTone = 'positive' | 'neutral' | 'weak'
+/** The four rating levels, from the backend scorer
+ *  (`MATCH_LEVELS` in backend/domain/plan_compliance.py), which owns the cut
+ *  (ai-trainer-ops#391 U11). A ride without a plan or without the data to
+ *  compare has none. */
+export const RATING_LEVELS = ['As planned', 'Close to plan', 'Different from plan', 'Very different'] as const
+export type RatingLevel = (typeof RATING_LEVELS)[number]
 
-const POSITIVE_LABELS = new Set(['Perfect', 'Solid', 'Done', 'OK'])
-const WEAK_LABELS = new Set(['Off plan', 'Needs work', 'Short', 'Skipped', 'Warning', 'Too much'])
+/** How a rating colours its card: one quiet tone per level, never red, and
+ *  none for a ride without a rating (owner, 2026-12-20: "sehr dezent … sonst
+ *  demotiviert es"; 2026-12-21, U11: the edge follows the four levels). */
+export type RatingTone = 'planned' | 'close' | 'different' | 'veryDifferent' | 'none'
 
-/** The words a rating label is shown in, where the label itself misleads:
- *  "Close" read like a button that closes something (ai-trainer-ops#391 U2).
- *  The backend keeps its labels; only the word on the screen changes. */
-const RATING_WORDS: Record<string, string> = {
-  Close: 'Nearly on plan',
+const LEVEL_TONES: Record<RatingLevel, RatingTone> = {
+  'As planned': 'planned',
+  'Close to plan': 'close',
+  'Different from plan': 'different',
+  'Very different': 'veryDifferent',
+}
+
+export function isRatingLevel(label: string | null | undefined): label is RatingLevel {
+  return !!label && (RATING_LEVELS as readonly string[]).includes(label)
 }
 
 /** A rating label as the athlete reads it, in the interface language. */
 export function ratingWord(label: string, t: Translate): string {
-  return t(RATING_WORDS[label] ?? label)
+  return t(label)
 }
 
 export function ratingTone(label: string | null | undefined): RatingTone {
-  if (label && POSITIVE_LABELS.has(label)) return 'positive'
-  if (label && WEAK_LABELS.has(label)) return 'weak'
-  return 'neutral'
+  return isRatingLevel(label) ? LEVEL_TONES[label] : 'none'
 }
 
-/** The left edge of a ride card for its rating: a thin line, never a fill. */
+/** The left edge of a ride card for its rating: a thin line, never a fill.
+ *  Without a rating it is the card's own grey, so no edge shows. */
 export const RATING_TONE_BORDER: Record<RatingTone, string> = {
-  positive: 'border-l-2 border-l-emerald-300',
-  neutral: 'border-l-2 border-l-gray-200',
-  weak: 'border-l-2 border-l-amber-200',
+  planned: 'border-l-2 border-l-emerald-300',
+  close: 'border-l-2 border-l-emerald-200',
+  different: 'border-l-2 border-l-amber-200',
+  veryDifferent: 'border-l-2 border-l-amber-300',
+  none: 'border-l-2 border-l-gray-200',
 }
 
 function decimal(value: number, digits: number, language: Language): string {
@@ -206,7 +215,8 @@ export interface RatingExplanation {
   good: string[]
   /** Parts that cost points beyond the tolerance. */
   deviations: string[]
-  /** How the parts make the score, when it is an average of two. */
+  /** How the parts make the score, when it is an average of two; expert
+   *  mode only. */
   composition: string | null
   /** At most one, forward-looking. */
   tip: string | null
@@ -224,11 +234,16 @@ export function explainRating(
   score: number | null,
   labelOverride: string | null | undefined,
   t: Translate,
-  language: Language
+  language: Language,
+  expert = false
 ): RatingExplanation {
   const shown = ratingWord(label, t)
+  // The score and how it is made are for expert mode only (U11): everyone
+  // else reads the level and the parts in words.
   const heading =
-    score != null ? t('Why "{label}" ({score}%)', { label: shown, score }) : t('Why "{label}"', { label: shown })
+    expert && score != null
+      ? t('Why "{label}" ({score}%)', { label: shown, score })
+      : t('Why "{label}"', { label: shown })
   const parts = components ?? []
   const faults = parts.filter(isFault)
   const good = parts.filter((c) => !isFault(c)).map((c) => describePart(c, t, language))
@@ -242,7 +257,7 @@ export function explainRating(
           ? good
           : [t('Session done; that counts.')],
     deviations: faults.map((c) => describePart(c, t, language)),
-    composition: composition(parts, t),
+    composition: expert ? composition(parts, t) : null,
     tip: worst ? tipFor(worst, t, language) : null,
     override: labelOverride ? t('This rating was set explicitly.') : null,
   }

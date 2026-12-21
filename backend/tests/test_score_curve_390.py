@@ -106,13 +106,8 @@ def test_clearly_off_plan_rides_still_score_clearly_lower():
     )
     assert over_power == 33
     assert half_time == 15
-    assert (
-        plan_compliance.match_score_label(over_power, POWER_RANGE_PLAN) == "Needs work"
-    )
-    assert (
-        plan_compliance.match_score_label(half_time, DURATION_RANGE_PLAN)
-        == "Needs work"
-    )
+    assert plan_compliance.match_score_label(over_power) == "Very different"
+    assert plan_compliance.match_score_label(half_time) == "Very different"
 
 
 @pytest.mark.parametrize("slope", [POWER_DEDUCTION_SLOPE, DURATION_DEDUCTION_SLOPE])
@@ -164,7 +159,7 @@ def test_slightly_over_the_power_cap_scores_full_marks_and_reads_as_no_fault():
     assert power.verdict == "slightly over"
     assert power.score == 100
     assert components["duration"].score == 100
-    assert (score, label) == (100, "Perfect")
+    assert (score, label) == (100, "As planned")
 
     described = plan_compliance.describe_badge(score, label, CAPPED_PLAN, CAPPED_RIDE)
     power_part = plan_compliance.describe_component(power)
@@ -276,7 +271,7 @@ def test_the_migration_rescores_stored_badges_on_the_new_curve(tmp_path):
             normalized_power_w=184,
         )
         # Already right: left alone.
-        _insert(conn, 3, POWER_RANGE_PLAN, 100, "Perfect", normalized_power_w=170)
+        _insert(conn, 3, POWER_RANGE_PLAN, 100, "As planned", normalized_power_w=170)
         # Not matched, or an unreadable snapshot: nothing to score against.
         _insert(conn, 4, None, None, None, normalized_power_w=300)
         _insert(conn, 5, "not json", 40, "Off plan", normalized_power_w=300)
@@ -286,9 +281,9 @@ def test_the_migration_rescores_stored_badges_on_the_new_curve(tmp_path):
         assert migration.rescore(conn) == 2
 
     rows = _rows(engine)
-    assert rows[1] == (100, "Perfect", None)
-    assert rows[2] == (96, "Perfect", "Mismatch")
-    assert rows[3] == (100, "Perfect", None)
+    assert rows[1] == (100, "As planned", None)
+    assert rows[2] == (96, "As planned", "Mismatch")
+    assert rows[3] == (100, "As planned", None)
     assert rows[4] == (None, None, None)
     assert rows[5] == (40, "Off plan", None)
 
@@ -330,5 +325,5 @@ def test_the_migration_scores_heart_rate_intervals_from_the_stored_heart_rate(tm
     with engine.begin() as conn:
         _load_migration().rescore(conn)
     rows = _rows(engine)
-    assert rows[1] == (100, "Perfect", None)
+    assert rows[1] == (100, "As planned", None)
     assert rows[2][0] < 60

@@ -160,7 +160,7 @@ def test_the_coach_line_explains_the_badge_from_what_was_measured():
     metric = _ride(
         avg_heart_rate_bpm=None,
         match_score=100,
-        match_label="Perfect",
+        match_label="As planned",
         matched_plan_snapshot=HR_PLAN,
         label_override=None,
     )

@@ -472,12 +472,14 @@ async def test_a_commute_and_an_evening_ride_do_not_add_up_to_the_session():
 
     assert by_id[9402].plan_match_status == ride_matching.MATCH_AUTO
     assert by_id[9401].plan_match_status == ride_matching.MATCH_UNMATCHED
-    assert by_id[9401].label_override == ride_matching.LABEL_ADDITIONAL
+    # An extra has no planned session, so no rating (ai-trainer-ops#391 U11).
+    assert by_id[9401].label_override is None
+    assert by_id[9401].match_label is None
 
 
 @pytest.mark.asyncio
-async def test_a_hard_extra_ride_is_flagged_as_too_much_not_merely_additional():
-    """Same shape, but the ride that missed out was a hard one."""
+async def test_a_hard_extra_ride_is_not_rated_either():
+    """Same shape, but the ride that missed out was a hard one: still no plan."""
     date = "2026-08-18"
     plan = [_session(date, "endurance", duration=120)]
     user_id = await create_planned_user("hard-extra@example.com", plan)
@@ -503,7 +505,8 @@ async def test_a_hard_extra_ride_is_flagged_as_too_much_not_merely_additional():
 
     assert by_id[9502].plan_match_status == ride_matching.MATCH_AUTO
     assert by_id[9501].plan_match_status == ride_matching.MATCH_UNMATCHED
-    assert by_id[9501].label_override == ride_matching.LABEL_TOO_MUCH
+    assert by_id[9501].label_override is None
+    assert by_id[9501].match_label is None
 
 
 def test_session_feedback_adds_the_halves_up():
