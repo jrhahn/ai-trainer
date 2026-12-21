@@ -149,7 +149,31 @@ def _target(value: object) -> dict | None:
     return {"low": int(low), "high": int(high)}
 
 
-def with_class_target(day: dict, ftp: float | None, *, ride: bool) -> dict:
+def without_watts(day: dict) -> dict:
+    """``day`` with no watt target and no interval watts: a terrain ride
+    (ai-trainer-ops#391 C3), where power swings with the ground and a cap is
+    no guide. Its heart-rate target and its words stay; a synonym of a class
+    is written as the class."""
+    if not isinstance(day, dict):
+        return day
+    changed = {k: v for k, v in day.items() if k not in ("targetPower", "target_power")}
+    session = session_class(day.get("workoutType"))
+    if session is not None and day.get("workoutType") != session:
+        changed["workoutType"] = session
+    intervals = day.get("intervals")
+    if isinstance(intervals, list):
+        changed["intervals"] = [
+            {k: v for k, v in interval.items() if k != "power"}
+            if isinstance(interval, dict)
+            else interval
+            for interval in intervals
+        ]
+    return changed if changed != day else day
+
+
+def with_class_target(
+    day: dict, ftp: float | None, *, ride: bool, terrain: bool = False
+) -> dict:
     """``day`` with the watts its class sets at ``ftp``.
 
     ``ride`` says whether the day is a ride: a run, a walk or a gym session has
@@ -159,9 +183,14 @@ def with_class_target(day: dict, ftp: float | None, *, ride: bool) -> dict:
     target the writer set that differs is replaced, and where the day's words
     quote that range ("135–180 W") they quote the new one. An interval session
     of a harder class keeps its target: the intervals carry its watts.
+
+    A ``terrain`` ride (MTB, gravel: ``domain.ride_terrain``) gets no watts at
+    all, whatever its class (ai-trainer-ops#391 C3): :func:`without_watts`.
     """
     if not isinstance(day, dict) or not ride:
         return day
+    if terrain:
+        return without_watts(day)
     raw = day.get("workoutType")
     session = session_class(raw)
     target = class_target(session, ftp)

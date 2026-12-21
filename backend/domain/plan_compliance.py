@@ -24,6 +24,7 @@ from dataclasses import asdict, dataclass
 from typing import Any, Protocol
 
 from domain.duration_range import duration_range
+from domain.ride_terrain import is_terrain_ride
 
 # Recovery and rest days are graded on how easy the athlete kept it, never on
 # how closely they hit the clock. The generic cycling ladder below has only the
@@ -411,6 +412,68 @@ def score_structured_interval_power(actual_power: float, day: dict) -> int | Non
     return target_score
 
 
+def _judged_intensity_factor(ride: RideLike, day: dict) -> float | None:
+    """The intensity factor a recovery ride is judged on, or None on terrain.
+
+    The intensity factor is the ride's watts over the FTP, and on an MTB or a
+    gravel ride power swings with the ground: it judges no watts there
+    (ai-trainer-ops#391 C3). Its load is what is left to grade by.
+    """
+    if is_terrain_ride(ride, day):
+        return None
+    return getattr(ride, "intensity_factor", None)
+
+
+def _measured_power(ride: RideLike) -> tuple[float, str] | None:
+    """The ride's power and which figure it is ("NP" or "average"), or None
+    when it has none: a ride recorded without a power meter carries no figure,
+    or a 0, and is not scored 0 on power for it (ai-trainer-ops#391 C3)."""
+    for attr, metric in (("normalized_power_w", "NP"), ("avg_power_w", "average")):
+        value = getattr(ride, attr, None)
+        if (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and value > 0
+        ):
+            return float(value), metric
+    return None
+
+
+def _target_heart_rate(day: dict) -> tuple[int, int] | None:
+    """The planned heart-rate window as ``(low, high)``, or None when unset."""
+    target = day.get("targetHeartRate")
+    if target is None:
+        target = day.get("target_heart_rate")
+    if not isinstance(target, dict):
+        return None
+    try:
+        low, high = int(target.get("low")), int(target.get("high"))  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    if low <= 0 or high <= 0:
+        return None
+    return (low, high) if low <= high else (high, low)
+
+
+def _heart_rate_component(ride: RideLike, day: dict) -> ScoreComponent | None:
+    """A terrain ride's heart rate against the session's heart-rate guide, on
+    the same ladder as watts; None without a guide or a heart rate."""
+    target = _target_heart_rate(day)
+    actual = getattr(ride, "avg_heart_rate_bpm", None)
+    if target is None or not isinstance(actual, (int, float)) or actual <= 0:
+        return None
+    return ScoreComponent(
+        kind="heart rate",
+        actual=float(actual),
+        low=target[0],
+        high=target[1],
+        unit="bpm",
+        score=score_target_power(float(actual), target),
+        weight=1,
+        verdict=deviation_verdict(float(actual), target[0], target[1]),
+    )
+
+
 def compute_match_score(ride: RideLike, day: dict | None) -> int | None:
     """0-100 compliance score, or None when there is too little to compare."""
     if not isinstance(day, dict):
@@ -418,7 +481,7 @@ def compute_match_score(ride: RideLike, day: dict | None) -> int | None:
 
     duration_seconds = getattr(ride, "duration_seconds", None)
     tss = getattr(ride, "tss", None)
-    intensity_factor = getattr(ride, "intensity_factor", None)
+    intensity_factor = _judged_intensity_factor(ride, day)
     planned_minutes = _planned_minutes(day)
 
     if is_load_graded_plan(day):
@@ -565,10 +628,10 @@ def _effort_component(ride: RideLike, day: dict, kind: str) -> ScoreComponent | 
 def _power_component(
     ride: RideLike, day: dict, interval_workout: bool
 ) -> ScoreComponent | None:
-    normalized = getattr(ride, "normalized_power_w", None)
-    actual_power = normalized or getattr(ride, "avg_power_w", None)
-    if actual_power is None:
+    measured = _measured_power(ride)
+    if measured is None:
         return None
+    actual_power, metric = measured
     target = _target_power(day)
     if interval_workout:
         powers = _interval_powers(day)
@@ -602,7 +665,7 @@ def _power_component(
         score=score,
         weight=1,
         verdict=deviation_verdict(float(actual_power), target[0], target[1]),
-        metric="NP" if normalized else "average",
+        metric=metric,
     )
 
 
@@ -625,7 +688,14 @@ def _execution_components(ride: RideLike, day: dict) -> list[ScoreComponent]:
         components.append(_duration_component(duration_seconds, day, duration_score, 1))
 
     effort_kind = interval_target_kind(day) if interval_workout else None
-    if effort_kind in ("heart rate", "pace"):
+    if is_terrain_ride(ride, day) and effort_kind not in ("heart rate", "pace"):
+        # On terrain power swings with the ground: no watts are judged, and
+        # the session's heart-rate guide stands in where it has one
+        # (ai-trainer-ops#391 C3).
+        heart_rate = _heart_rate_component(ride, day)
+        if heart_rate is not None:
+            components.append(heart_rate)
+    elif effort_kind in ("heart rate", "pace"):
         # Heart-rate or pace intervals are scored on that signal, never on watts
         # the plan did not ask for. Without it, the clock is all there is (#133).
         effort = _effort_component(ride, day, effort_kind)
@@ -663,7 +733,7 @@ def score_components(ride: RideLike, day: dict | None) -> list[ScoreComponent]:
         return []
     duration_seconds = getattr(ride, "duration_seconds", None)
     tss = getattr(ride, "tss", None)
-    intensity_factor = getattr(ride, "intensity_factor", None)
+    intensity_factor = _judged_intensity_factor(ride, day)
     planned_minutes = _planned_minutes(day)
 
     if is_load_graded_plan(day):
@@ -853,8 +923,13 @@ def grading_basis(day: dict | Any | None, ride: Any = None) -> str:
         return "training load taken on a day with no session planned"
     if is_strength_plan(day):
         return "how much of the planned session was completed"
+    interval_kind = interval_target_kind(day) if is_interval_workout_plan(day) else None
+    if is_terrain_ride(ride, day) and interval_kind not in ("heart rate", "pace"):
+        if _target_heart_rate(day) is not None:
+            return "duration and heart rate vs plan; no watts judged on terrain"
+        return "duration vs plan; no watts judged on terrain"
     if is_interval_workout_plan(day):
-        kind = interval_target_kind(day)
+        kind = interval_kind
         if kind in ("heart rate", "pace"):
             # Without the signal there is no interval target to compare, and the
             # coach must not explain the badge from one (#133).
