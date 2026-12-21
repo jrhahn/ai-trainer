@@ -580,9 +580,15 @@ _PAIN = re.compile(
 )
 # "Keine Knieschmerzen mehr", "no knee pain", "mein Knie tut nicht mehr weh".
 _NO_PAIN = re.compile(
-    r"\b(?:kein\w*|no|not|nicht|nie|never|ohne|without)\b[^.!?,;\n]{0,25}"
+    # Not across a "but": "No issues but my knee hurts" (review of #1460).
+    r"\b(?:kein\w*|no|not|nicht|nie|never|ohne|without)\b"
+    r"(?:(?!\b(?:but|aber|sondern|doch|however)\b)[^.!?,;\n]){0,25}"
     r"(?:schmerz|pain|weh|hurt|sore|ache|zwick|verhärtet|verhaertet|verspannt|gereizt"
-    r"|geschwollen|tight|stiff|swollen|probleme|problems?|trouble|issues?)"
+    r"|geschwollen|tight|stiff|swollen)"
+    # "Keine Probleme mit dem Knie", but not the small talk of "No problem, my
+    # knee hurts" (review of #1460): the problem has to be with something.
+    r"|\b(?:kein\w*|no|not|nicht|never|ohne|without)\s+(?:\w+\s+)?"
+    r"(?:probleme?|problems?|trouble|issues?)\s+(?:mehr\s+)?(?:mit|with|im|am|in)\b"
     r"|(?:schmerz\w*|pain)\s+(?:ist\s+|is\s+)?(?:weg|gone|vorbei|over)",
     re.IGNORECASE,
 )

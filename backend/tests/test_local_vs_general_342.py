@@ -62,6 +62,10 @@ MONDAY = date(2026, 11, 2)
         "sore knee after the hike",
         "I have trouble with my knee.",
         "My ankle hurts.",
+        # Small talk before it denies nothing (review of #1460).
+        "No problem, my knee hurts.",
+        "Keine Probleme, aber das Knie tut weh.",
+        "No issues but my knee hurts.",
     ],
 )
 def test_pain_in_one_place_is_captured(message):
@@ -83,6 +87,10 @@ def test_pain_in_one_place_is_captured(message):
         "Falls das Knie wehtut, was dann.",
         "My wife has a tight calf.",
         "Symptome oberhalb des Halses, the neck check.",
+        # "back" as no body part (review of #1460).
+        "I'm back from holiday, the legs are tight.",
+        "Back to back sessions, the plan is tight.",
+        "No problems with my knee anymore.",
     ],
 )
 def test_no_local_pain_where_none_is_said(message):
@@ -283,6 +291,14 @@ def test_a_session_that_replaces_the_efforts_is_none(title):
     """The coach's own replacement named what it replaced, and the prior read
     the name as the work (the runs of ai-trainer-ops#342)."""
     assert not plan_priors._torque_in(title)
+
+
+@pytest.mark.parametrize(
+    "title", ["SFR, replacing the easy ride", "Bergintervalle ersetzen die Grundlage"]
+)
+def test_a_replace_word_after_the_efforts_leaves_them(title):
+    """The denial looks back from the work, never forward (review of #1460)."""
+    assert plan_priors._torque_in(title)
 
 
 def test_the_writer_hears_a_local_complaint_keeps_the_other_sessions():
