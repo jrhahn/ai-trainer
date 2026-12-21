@@ -27,7 +27,7 @@ from services import plan_context
 from services import plan_pipeline
 from services.token_accounting import TokenBudgetExceededError, track_llm_usage
 from services import summary_pipeline
-from domain import ride_purpose_question
+from domain import plan_compliance, ride_purpose_question
 
 logger = logging.getLogger(__name__)
 
@@ -36,16 +36,16 @@ MATCH_AUTO = "auto_matched"
 MATCH_AMBIGUOUS = "ambiguous"
 MATCH_MANUAL = "manual_matched"
 
-LABEL_ADDITIONAL = "Additional"
-LABEL_OK = "OK"
-LABEL_TOO_MUCH = "Too much"
-LABEL_MISMATCH = "Mismatch"
-
-# Labels produced by automatic ride↔plan matching. These are recomputed live on
-# every match pass, so they may be freely overwritten. Any *other* non-null label
-# (subjective rider feedback like "Solid"/"Close"/"Off plan", or an explicit coach
-# label) is sticky and must survive re-matching.
-AUTO_LABELS = frozenset({LABEL_ADDITIONAL, LABEL_OK, LABEL_TOO_MUCH, LABEL_MISMATCH})
+# Labels the matcher sets on its own, on the four rating levels
+# (ai-trainer-ops#391 U11): parts of one split session that together fit the
+# plan read "As planned", a ride that is far from the planned length "Very
+# different". A ride left over once every session has its ride gets none: it has
+# no planned session, and a ride without one is not rated. These are recomputed
+# on every match pass; ``label_override_auto`` marks them, so a coach's label,
+# which may name the same level, is never mistaken for one (see
+# :func:`_label_fields`).
+LABEL_OK = plan_compliance.AS_PLANNED
+LABEL_MISMATCH = plan_compliance.VERY_DIFFERENT
 
 COMBINED_DURATION_MIN_RATIO = 0.8
 COMBINED_DURATION_MAX_RATIO = 1.25
@@ -96,8 +96,6 @@ _EASY_PLAN_MARKERS = (
     "mobility",
     "stretch",
 )
-HARD_EXTRA_INTENSITY_FACTOR = 0.82
-HARD_EXTRA_TSS = 85.0
 
 
 def _is_training_day(day: dict | None) -> bool:
@@ -292,19 +290,20 @@ def _duration_mismatch_label(
     return None
 
 
-def _resolve_label(ride: models.RideMetric, auto_label: str | None) -> str | None:
-    """Decide the label to persist when (re-)matching ``ride``.
+def _label_fields(ride: models.RideMetric, auto_label: str | None) -> dict[str, Any]:
+    """The label to persist when (re-)matching ``ride``, and whose it is.
 
     Automatic match labels are recomputed on every pass and reflect the *current*
-    ride and the *current* matched plan day, so they stay live. Subjective rider
-    feedback and explicit coach labels are sticky: they are preserved and never
-    clobbered by a re-match (which would otherwise reset them — often to ``None``
-    — on the next page reload).
+    ride and the *current* matched plan day, so they stay live. An explicit coach
+    label is sticky: it is preserved and never clobbered by a re-match (which
+    would otherwise reset it — often to ``None`` — on the next page reload).
+    Which one a stored label is, the flag says, not the word: since U11 both
+    speak the same four levels.
     """
     existing = ride.label_override
-    if existing is not None and existing not in AUTO_LABELS:
-        return existing
-    return auto_label
+    if existing is not None and not getattr(ride, "label_override_auto", False):
+        return {"label_override": existing, "label_override_auto": False}
+    return {"label_override": auto_label, "label_override_auto": auto_label is not None}
 
 
 def _is_easy_plan(day: dict) -> bool:
@@ -422,28 +421,6 @@ def _best_matching_ride(
             abs((_ride_duration_minutes(ride) or 0) - plan_duration_min),
             -(_ride_duration_minutes(ride) or 0),
         ),
-    )
-
-
-def _is_hard_extra_ride(ride: models.RideMetric) -> bool:
-    if (
-        ride.intensity_factor is not None
-        and ride.intensity_factor >= HARD_EXTRA_INTENSITY_FACTOR
-    ):
-        return True
-    if ride.tss is not None and ride.tss >= HARD_EXTRA_TSS:
-        return True
-    if (
-        ride.normalized_power_w is not None
-        and ride.ftp_used is not None
-        and ride.ftp_used > 0
-        and ride.normalized_power_w / ride.ftp_used >= HARD_EXTRA_INTENSITY_FACTOR
-    ):
-        return True
-    purpose = str(ride.ride_purpose or "").lower()
-    return any(
-        marker in purpose
-        for marker in ("interval", "vo2", "threshold", "anaerobic", "sprint", "race")
     )
 
 
@@ -597,7 +574,7 @@ async def _match_multi_session_date(
     session takes at most one ride (chosen on sport plausibility then duration
     fit), so a morning gym session and an evening ride are each recorded against
     the session they belong to. Rides left over after every session is filled are
-    genuine extras and keep the existing ``Additional`` / ``Too much`` labelling.
+    genuine extras: they have no planned session, so they carry no rating (U11).
     """
     assigned = _assign_rides_to_sessions(sessions, date_rides)
     auto_matched: list[models.RideMetric] = []
@@ -615,10 +592,7 @@ async def _match_multi_session_date(
                 matched_plan_slot=None,
                 matched_plan_snapshot=None,
                 matched_at=None,
-                label_override=_resolve_label(
-                    ride,
-                    LABEL_TOO_MUCH if _is_hard_extra_ride(ride) else LABEL_ADDITIONAL,
-                ),
+                **_label_fields(ride, None),
             )
             continue
         await crud.update_ride_match(
@@ -629,7 +603,7 @@ async def _match_multi_session_date(
             matched_plan_slot=schemas.day_slot(session),
             matched_plan_snapshot=session,
             matched_at=_utcnow(),
-            label_override=_resolve_label(
+            **_label_fields(
                 ride,
                 _duration_mismatch_label(
                     _ride_duration_minutes(ride),
@@ -706,7 +680,7 @@ async def apply_ride_plan_matches(
                         ),
                         matched_plan_snapshot=manual_session,
                         matched_at=ride.matched_at or _utcnow(),
-                        label_override=_resolve_label(ride, None),
+                        **_label_fields(ride, None),
                     )
                 else:
                     await crud.update_ride_match(
@@ -715,7 +689,7 @@ async def apply_ride_plan_matches(
                         status=MATCH_UNMATCHED,
                         matched_plan_date=activity_date if display_plan_day else None,
                         matched_plan_snapshot=display_plan_day,
-                        label_override=_resolve_label(ride, None),
+                        **_label_fields(ride, None),
                     )
             continue
 
@@ -735,7 +709,7 @@ async def apply_ride_plan_matches(
                     status=MATCH_UNMATCHED,
                     matched_plan_date=activity_date if display_plan_day else None,
                     matched_plan_snapshot=display_plan_day,
-                    label_override=_resolve_label(ride, None),
+                    **_label_fields(ride, None),
                 )
             continue
 
@@ -766,7 +740,7 @@ async def apply_ride_plan_matches(
                 matched_plan_date=None,
                 matched_plan_snapshot=None,
                 matched_at=None,
-                label_override=_resolve_label(ride, None),
+                **_label_fields(ride, None),
             )
         if not candidates:
             continue
@@ -787,7 +761,7 @@ async def apply_ride_plan_matches(
                 matched_plan_slot=schemas.day_slot(plan_day),
                 matched_plan_snapshot=plan_day,
                 matched_at=_utcnow(),
-                label_override=_resolve_label(ride, label_override),
+                **_label_fields(ride, label_override),
             )
             auto_matched.append(ride)
         else:
@@ -823,7 +797,7 @@ async def apply_ride_plan_matches(
                             matched_plan_slot=schemas.day_slot(plan_day),
                             matched_plan_snapshot=plan_day,
                             matched_at=_utcnow(),
-                            label_override=_resolve_label(ride, LABEL_OK),
+                            **_label_fields(ride, LABEL_OK),
                         )
                     elif ride.strava_activity_id == best_match.strava_activity_id:
                         await crud.update_ride_match(
@@ -834,7 +808,7 @@ async def apply_ride_plan_matches(
                             matched_plan_slot=schemas.day_slot(plan_day),
                             matched_plan_snapshot=plan_day,
                             matched_at=_utcnow(),
-                            label_override=_resolve_label(
+                            **_label_fields(
                                 ride,
                                 _duration_mismatch_label(
                                     _ride_duration_minutes(ride),
@@ -851,12 +825,7 @@ async def apply_ride_plan_matches(
                             matched_plan_date=activity_date,
                             matched_plan_snapshot=plan_day,
                             matched_at=None,
-                            label_override=_resolve_label(
-                                ride,
-                                LABEL_TOO_MUCH
-                                if _is_hard_extra_ride(ride)
-                                else LABEL_ADDITIONAL,
-                            ),
+                            **_label_fields(ride, None),
                         )
                 # One entry per matched *session*, not per matched ride: when a
                 # split session put two rides on this slot, returning both would
@@ -873,7 +842,7 @@ async def apply_ride_plan_matches(
                         matched_plan_date=activity_date,
                         matched_plan_snapshot=plan_day,
                         matched_at=None,
-                        label_override=_resolve_label(ride, None),
+                        **_label_fields(ride, None),
                     )
 
     return auto_matched
@@ -1008,14 +977,14 @@ async def resolve_manual_match(
                 matched_plan_slot=target_slot,
                 matched_plan_snapshot=plan_day,
                 matched_at=_utcnow(),
-                label_override=_resolve_label(ride, None),
+                **_label_fields(ride, None),
             )
         elif _competes_for_session(ride, planned_date, target_slot):
             await crud.update_ride_match(
                 db,
                 ride,
                 status=MATCH_UNMATCHED,
-                label_override=_resolve_label(ride, None),
+                **_label_fields(ride, None),
             )
 
     return selected

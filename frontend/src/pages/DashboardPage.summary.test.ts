@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { splitTrainingSummary } from '../utils/trainingSummary'
 import { formatDuration } from '../utils/workout'
-import {
-  computeMatchScore,
-  matchScoreLabel,
-  buildMatchCoachPrompt,
-  rideMatchBadge,
-} from '../utils/rideMatch'
+import { buildMatchCoachPrompt, rideMatchBadge, type RideBadge } from '../utils/rideMatch'
 import type { RideMetricPoint, TrainingDay } from '../store/useAppStore'
 import { translate, type Translate } from '../i18n'
 
@@ -108,7 +103,7 @@ describe('splitTrainingSummary', () => {
 })
 
 // ---------------------------------------------------------------------------
-// computeMatchScore
+// buildMatchCoachPrompt
 // ---------------------------------------------------------------------------
 
 const basePlan: Partial<TrainingDay> = {
@@ -118,7 +113,7 @@ const basePlan: Partial<TrainingDay> = {
   targetPower: { low: 280, high: 320 },
 }
 
-function makeRideForScore(overrides: Partial<RideMetricPoint> = {}): RideMetricPoint {
+function makeRide(overrides: Partial<RideMetricPoint> = {}): RideMetricPoint {
   return {
     stravaActivityId: 1,
     activityDate: '2026-05-20',
@@ -127,284 +122,88 @@ function makeRideForScore(overrides: Partial<RideMetricPoint> = {}): RideMetricP
   }
 }
 
-describe('computeMatchScore', () => {
-  it('rates a no-target plan as OK when the activity has no duration or power', () => {
-    const score = computeMatchScore(makeRideForScore(), {})
-
-    expect(score).toBe(90)
-    expect(matchScoreLabel(score, {})).toBe('OK')
-  })
-
-  it('returns 100 when duration matches exactly and power is in zone', () => {
-    const ride = makeRideForScore({ durationSeconds: 60 * 60, normalizedPowerW: 300 })
-    expect(computeMatchScore(ride, basePlan)).toBe(100)
-  })
-
-  it('scores duration-only when no power target exists', () => {
-    const ride = makeRideForScore({ durationSeconds: 60 * 60 })
-    const score = computeMatchScore(ride, { durationMinutes: 60 })
-    expect(score).toBe(100)
-  })
-
-  it('penalises duration deviation', () => {
-    // Actual 48 min vs planned 60 min (−20 %): 15 % past the tolerance on the
-    // gentle curve (ai-trainer-ops#390) → 100 − 200 × (0.15 − 0.025) = 75
-    const ride = makeRideForScore({ durationSeconds: 48 * 60 })
-    const score = computeMatchScore(ride, { durationMinutes: 60 })
-    expect(score).toBe(75)
-  })
-
-  it('scores half the planned duration clearly low', () => {
-    const ride = makeRideForScore({ durationSeconds: 30 * 60 })
-    const score = computeMatchScore(ride, { durationMinutes: 60 })
-    expect(score).toBe(15)
-  })
-
-  it('penalises power outside the target zone', () => {
-    // NP = 380 W, zone high = 320 W → deviation ≈ 18.8 % → power 66, averaged with duration 100
-    const ride = makeRideForScore({ normalizedPowerW: 380, durationSeconds: 60 * 60 })
-    const score = computeMatchScore(ride, basePlan)
-    expect(score).toBeGreaterThan(0)
-    expect(score).toBeLessThan(90)
-  })
-
-  it('averages duration and power components', () => {
-    // Perfect duration (100), power out of zone → average < 100
-    const ride = makeRideForScore({ durationSeconds: 60 * 60, normalizedPowerW: 400 })
-    const score = computeMatchScore(ride, basePlan)
-    expect(score).not.toBeNull()
-    expect(score!).toBeLessThan(100)
-  })
-
-  it('falls back to avgPowerW when normalizedPowerW is absent', () => {
-    const ride = makeRideForScore({ avgPowerW: 300, durationSeconds: 60 * 60 })
-    expect(computeMatchScore(ride, basePlan)).toBe(100)
-  })
-
-  it('rates a longer VO2 interval ride as solid when the session intensity is plausible', () => {
-    const plan: Partial<TrainingDay> = {
-      workoutType: 'intervals',
-      title: 'VO2 Max',
-      durationMinutes: 80,
-      targetPower: { low: 320, high: 380 },
-      intervals: [
-        { duration: 240, power: 350, rest: 240 },
-        { duration: 240, power: 350, rest: 240 },
-        { duration: 240, power: 350, rest: 240 },
-        { duration: 240, power: 350, rest: 240 },
-        { duration: 240, power: 350, rest: 240 },
-      ],
-    }
-
-    const score = computeMatchScore(
-      makeRideForScore({ durationSeconds: 115 * 60, normalizedPowerW: 268, tss: 135 }),
-      plan
-    )
-
-    expect(score).toBeGreaterThanOrEqual(75)
-    expect(matchScoreLabel(score, plan)).toBe('Solid')
-  })
-
-  it('takes the power target only from the intervals that give watts', () => {
-    // A heart-rate or pace interval has no power (ai-trainer-ops#117).
-    const plan: Partial<TrainingDay> = {
-      workoutType: 'intervals',
-      title: 'Threshold',
-      durationMinutes: 60,
-      intervals: [
-        { duration: 600, power: 280, rest: 300 },
-        { duration: 600, heartRate: 165, rest: 300 },
-        { duration: 600, pace: '4:10/km', rest: 300 },
-      ],
-    }
-
-    const ride = makeRideForScore({ durationSeconds: 60 * 60, normalizedPowerW: 280 })
-
-    expect(computeMatchScore(ride, plan)).toBe(100)
-  })
-
-  it('infers no power target from heart-rate intervals', () => {
-    const plan: Partial<TrainingDay> = {
-      workoutType: 'intervals',
-      title: 'Threshold',
-      durationMinutes: 60,
-      intervals: [{ duration: 600, heartRate: 165, rest: 300 }],
-    }
-
-    const ride = makeRideForScore({ durationSeconds: 60 * 60, normalizedPowerW: 280 })
-
-    // Heart-rate intervals are not scored on watts the plan did not ask for, and
-    // this ride has no heart rate: the clock is all there is (ai-trainer-ops#133).
-    expect(computeMatchScore(ride, plan)).toBe(100)
-  })
-
-  it('does not mark a long VO2 row as needs work when the snapshot only has title and duration', () => {
-    const plan: Partial<TrainingDay> = {
-      workoutType: 'intervals',
-      title: 'VO2 Max Intervals',
-      durationMinutes: 60,
-    }
-
-    const score = computeMatchScore(
-      makeRideForScore({ durationSeconds: 115 * 60, normalizedPowerW: 268, tss: 135 }),
-      plan
-    )
-
-    expect(score).toBeGreaterThanOrEqual(75)
-    expect(matchScoreLabel(score, plan)).toBe('Solid')
-  })
-
-  it('marks a low-TSS rest-day activity as recovery effort', () => {
-    const plan: Partial<TrainingDay> = { workoutType: 'rest', durationMinutes: 0 }
-    const score = computeMatchScore(makeRideForScore({ durationSeconds: 30 * 60, normalizedPowerW: 120, tss: 18 }), plan)
-
-    expect(score).toBe(80)
-    expect(matchScoreLabel(score, plan)).toBe('Recovery')
-  })
-
-  it('marks a medium-TSS rest-day activity as a warning', () => {
-    const plan: Partial<TrainingDay> = { workoutType: 'rest', durationMinutes: 0 }
-    const score = computeMatchScore(makeRideForScore({ durationSeconds: 60 * 60, normalizedPowerW: 180, tss: 48 }), plan)
-
-    expect(score).toBe(55)
-    expect(matchScoreLabel(score, plan)).toBe('Warning')
-  })
-
-  it('marks a high-TSS rest-day activity as too much', () => {
-    const plan: Partial<TrainingDay> = { workoutType: 'rest', durationMinutes: 0 }
-    const score = computeMatchScore(makeRideForScore({ durationSeconds: 2 * 60 * 60, normalizedPowerW: 240, tss: 95 }), plan)
-
-    expect(score).toBe(20)
-    expect(matchScoreLabel(score, plan)).toBe('Too much')
-  })
-})
-
-// ---------------------------------------------------------------------------
-// buildMatchCoachPrompt
-// ---------------------------------------------------------------------------
+const rated = (score: number | null, label = 'Close to plan'): RideBadge => ({ score, label })
 
 describe('buildMatchCoachPrompt', () => {
   it('includes the ride name in the prompt', () => {
-    const ride = makeRideForScore({ activityName: 'Morning Blast', durationSeconds: 60 * 60 })
-    const prompt = buildMatchCoachPrompt(ride, basePlan, 85)
-    expect(prompt).toContain('Morning Blast')
+    const ride = makeRide({ activityName: 'Morning Blast', durationSeconds: 60 * 60 })
+    expect(buildMatchCoachPrompt(ride, basePlan, rated(85))).toContain('Morning Blast')
   })
 
   it('includes the plan title in the prompt', () => {
-    const ride = makeRideForScore({ durationSeconds: 60 * 60 })
-    const prompt = buildMatchCoachPrompt(ride, basePlan, 85)
-    expect(prompt).toContain('VO2max')
+    const ride = makeRide({ durationSeconds: 60 * 60 })
+    expect(buildMatchCoachPrompt(ride, basePlan, rated(85))).toContain('VO2max')
   })
 
-  it('includes the score when provided', () => {
-    const ride = makeRideForScore({ durationSeconds: 60 * 60 })
-    const prompt = buildMatchCoachPrompt(ride, basePlan, 72)
-    expect(prompt).toContain('72%')
+  it('names the rating by its word, and the score only in expert mode (ai-trainer-ops#391 U11)', () => {
+    const ride = makeRide({ durationSeconds: 60 * 60 })
+    const plain = buildMatchCoachPrompt(ride, basePlan, rated(72))
+    expect(plain).toContain('The app shows "Close to plan".')
+    expect(plain).not.toContain('72')
+    const expert = buildMatchCoachPrompt(ride, basePlan, rated(72), undefined, 'en', true)
+    expect(expert).toContain('The app shows "Close to plan (72%)".')
   })
 
-  it('omits score wording when score is null', () => {
-    const ride = makeRideForScore({ durationSeconds: 60 * 60 })
-    const prompt = buildMatchCoachPrompt(ride, { title: 'Easy Spin' }, null)
+  it('omits score wording when score is null, even in expert mode', () => {
+    const ride = makeRide({ durationSeconds: 60 * 60 })
+    const prompt = buildMatchCoachPrompt(ride, { title: 'Easy Spin' }, rated(null, 'As planned'), undefined, 'en', true)
     expect(prompt).not.toContain('%')
+    expect(prompt).toContain('"As planned"')
+  })
+
+  it('says there is no rating rather than inventing one', () => {
+    const ride = makeRide({ durationSeconds: 60 * 60 })
+    const prompt = buildMatchCoachPrompt(ride, basePlan, { score: null, label: null })
+    expect(prompt).toContain('The app shows "no rating".')
   })
 
   it('is a question the athlete could have written, with no instruction to the model (ai-trainer-ops#338)', () => {
-    const ride = makeRideForScore({ activityName: 'Morning Blast', durationSeconds: 60 * 60 })
-    const prompt = buildMatchCoachPrompt(ride, basePlan, 72)
+    const ride = makeRide({ activityName: 'Morning Blast', durationSeconds: 60 * 60 })
+    const prompt = buildMatchCoachPrompt(ride, basePlan, rated(72))
     expect(prompt).toMatch(/^How did "Morning Blast" go against the plan\?/)
     expect(prompt).not.toMatch(/Treat this|do not invent|app state/)
   })
 
   it('handles a missing ride name gracefully', () => {
-    const ride = makeRideForScore({ activityName: undefined })
-    const prompt = buildMatchCoachPrompt(ride, basePlan, 50)
-    expect(prompt).toContain('my ride')
+    const ride = makeRide({ activityName: undefined })
+    expect(buildMatchCoachPrompt(ride, basePlan, rated(50))).toContain('my ride')
   })
 })
 
 describe('rideMatchBadge', () => {
-  const recoveryPlan: Partial<TrainingDay> = {
-    workoutType: 'recovery',
-    title: 'Gentle Active Recovery Spin',
-    durationMinutes: 50,
-  }
-
-  it('shows the badge the backend scored rather than recomputing it', () => {
-    const ride = makeRideForScore({
-      durationSeconds: 4539,
-      normalizedPowerW: 160,
-      tss: 31.5,
-      matchScore: 85,
-      matchLabel: 'Recovery',
-    })
-
-    const badge = rideMatchBadge(ride, recoveryPlan)
-
-    expect(badge.label).toBe('Recovery')
-    expect(badge.score).toBe(85)
+  it('shows the level and score the backend stored', () => {
+    const ride = makeRide({ durationSeconds: 4539, normalizedPowerW: 160, tss: 31.5, matchScore: 85, matchLabel: 'Close to plan' })
+    expect(rideMatchBadge(ride)).toEqual({ score: 85, label: 'Close to plan' })
   })
 
-  it('never labels a well-executed recovery spin that ran long as needs work', () => {
-    // The #551 regression: a recovery day with a duration went down the generic
-    // cycling ladder, where an unset targetPower left the clock as the only
-    // signal and 76 min against a planned 50 scored zero.
-    const ride = makeRideForScore({
-      durationSeconds: 4539,
-      normalizedPowerW: 160,
-      tss: 31.5,
-    })
-
-    const badge = rideMatchBadge(ride, recoveryPlan)
-
-    expect(badge.label).not.toBe('Needs work')
-    expect(badge.label).toBe('Warning')
+  it('computes nothing for a ride the backend has not rated (ai-trainer-ops#391 U11)', () => {
+    // A free ride, or one without the data to compare: no rating, and no
+    // local guess against whatever was planned that day.
+    const ride = makeRide({ durationSeconds: 60 * 60, normalizedPowerW: 300, tss: 80 })
+    expect(rideMatchBadge(ride)).toEqual({ score: null, label: null })
   })
 
-  it('falls back to the local score when the backend has none', () => {
-    const ride = makeRideForScore({ durationSeconds: 60 * 60, normalizedPowerW: 300 })
-
-    const badge = rideMatchBadge(ride, basePlan)
-
-    expect(badge.score).toBe(100)
-    expect(badge.label).toBe('Perfect')
-  })
-
-  it('lets an explicit label override the backend badge', () => {
-    const ride = makeRideForScore({
-      durationSeconds: 4539,
-      matchScore: 85,
-      matchLabel: 'Recovery',
-      labelOverride: 'Too much',
-    })
-
-    expect(rideMatchBadge(ride, recoveryPlan).label).toBe('Too much')
-  })
-
-  it('still renders a backend badge for a ride with no plan on screen', () => {
-    const ride = makeRideForScore({ matchScore: 20, matchLabel: 'Too much' })
-
-    const badge = rideMatchBadge(ride, null)
-
-    expect(badge.label).toBe('Too much')
-  })
-
-  it('falls back to a question mark when there is neither plan nor badge', () => {
-    expect(rideMatchBadge(makeRideForScore(), null).label).toBe('?')
+  it('lets an explicit label override the backend level, without its score', () => {
+    const ride = makeRide({ matchScore: 85, matchLabel: 'Close to plan', labelOverride: 'As planned' })
+    expect(rideMatchBadge(ride)).toEqual({ score: null, label: 'As planned' })
   })
 })
 
 describe('buildMatchCoachPrompt in German (ai-trainer-ops#121)', () => {
+  const de: Translate = (text, vars) => translate('de', text, vars)
+  const ride = { activityDate: '2026-10-18', sportType: 'cycling', activityName: 'Morgenrunde', durationSeconds: 3600, normalizedPowerW: 230 } as RideMetricPoint
+  const plan = { title: 'Ausdauer', durationMinutes: 60, workoutType: 'endurance' } as Partial<TrainingDay>
+
   it('asks in the interface language, so the coach answers in it', () => {
-    const de: Translate = (text, vars) => translate('de', text, vars)
-    const prompt = buildMatchCoachPrompt(
-      { activityDate: '2026-10-18', sportType: 'cycling', activityName: 'Morgenrunde', durationSeconds: 3600, normalizedPowerW: 230 } as RideMetricPoint,
-      { title: 'Ausdauer', durationMinutes: 60, workoutType: 'endurance' } as Partial<TrainingDay>,
-      92,
-      de
-    )
+    const prompt = buildMatchCoachPrompt(ride, plan, rated(92, 'As planned'), de, 'de')
     expect(prompt).toContain('Wie lief „Morgenrunde“ im Vergleich zum Plan?')
     expect(prompt).toContain('Ich habe 60 min, 230 W NP geschafft')
-    expect(prompt).toContain('(92%)')
+    expect(prompt).toContain('„Wie geplant“')
+    expect(prompt).not.toContain('92')
     expect(prompt).not.toMatch(/How did|against the plan|Nimm das als/)
+  })
+
+  it('carries the score in expert mode', () => {
+    expect(buildMatchCoachPrompt(ride, plan, rated(92, 'As planned'), de, 'de', true)).toContain('Wie geplant (92%)')
   })
 })

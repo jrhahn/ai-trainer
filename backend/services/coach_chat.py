@@ -28,7 +28,15 @@ from domain.availability import (
     WEEKDAYS,
     weekday_label_for,
 )
-from domain import age_health, conditions, fatigue, injury, medical_line, red_flags
+from domain import (
+    age_health,
+    conditions,
+    fatigue,
+    injury,
+    medical_line,
+    plan_compliance,
+    red_flags,
+)
 from services import chat_capture
 from services import plan_commitments
 from services import plan_pipeline
@@ -417,7 +425,9 @@ async def apply_reply(
     ride_label_updates: list[dict] = []
     if ride_label_update and isinstance(ride_label_update, dict):
         label_date = ride_label_update.get("activity_date")
-        label_text = ride_label_update.get("label")
+        # One of the four rating levels, or nothing: a word the card cannot
+        # place is not stored (ai-trainer-ops#391 U11).
+        label_text = plan_compliance.match_level(ride_label_update.get("label"))
         if label_date and label_text:
             target_metrics = await crud.get_ride_metrics_by_date(
                 db, current_user.id, label_date

@@ -73,7 +73,7 @@ def test_the_parts_add_up_to_the_score_the_card_shows():
     assert [c.score for c in components] == [92, 100]
     assert [c.weight for c in components] == [0.5, 0.5]
     assert round(sum(c.score * c.weight for c in components)) == score == 96
-    assert plan_compliance.match_score_label(score, BASE_RIDE_PLAN) == "Perfect"
+    assert plan_compliance.match_score_label(score) == "As planned"
 
 
 @pytest.mark.parametrize(
@@ -115,7 +115,7 @@ def test_the_power_figure_is_named_average_when_there_is_no_np():
 
 def test_the_coach_reads_the_verdicts_not_the_bare_numbers():
     described = plan_compliance.describe_badge(
-        96, "Perfect", BASE_RIDE_PLAN, OWNER_RIDE
+        96, "As planned", BASE_RIDE_PLAN, OWNER_RIDE
     )
 
     assert "duration 111 min vs 80–100 min planned" in described
@@ -125,8 +125,8 @@ def test_the_coach_reads_the_verdicts_not_the_bare_numbers():
 
 
 def test_without_a_ride_the_badge_reads_as_before():
-    described = plan_compliance.describe_badge(85, "Solid", BASE_RIDE_PLAN)
-    assert described == '"Solid" (score 85/100 on duration and power vs plan)'
+    described = plan_compliance.describe_badge(85, "Close to plan", BASE_RIDE_PLAN)
+    assert described == '"Close to plan" (score 85/100 on duration and power vs plan)'
 
 
 def test_the_coach_is_told_to_keep_small_deviations_small():
@@ -293,7 +293,7 @@ def test_the_api_carries_the_parts_with_the_score():
         normalized_power_w=184,
         avg_power_w=184,
         match_score=96,
-        match_label="Perfect",
+        match_label="As planned",
         matched_plan_snapshot=BASE_RIDE_PLAN,
     )
 

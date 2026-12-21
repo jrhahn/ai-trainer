@@ -277,39 +277,68 @@ async def test_a_plan_the_heart_rate_caution_stripped_comes_back_with_the_reply(
         assert outcome.updated_plan is None
 
 
-@pytest.mark.asyncio
-async def test_the_coach_corrects_a_rides_note_and_label(db, user):
-    day = _iso(-1)
-    db.add(
-        models.RideMetric(
-            user_id=user.id,
-            strava_activity_id=97101,
-            activity_source="strava",
-            external_activity_id="97101",
-            activity_date=day,
-            activity_start_datetime=f"{day}T08:00:00",
-            activity_name="Ride",
-            sport_type="Ride",
-            duration_seconds=3600,
-            tss=60.0,
-        )
+def _ride_on(user, day: str) -> models.RideMetric:
+    return models.RideMetric(
+        user_id=user.id,
+        strava_activity_id=97101,
+        activity_source="strava",
+        external_activity_id="97101",
+        activity_date=day,
+        activity_start_datetime=f"{day}T08:00:00",
+        activity_name="Ride",
+        sport_type="Ride",
+        duration_seconds=3600,
+        tss=60.0,
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("given", "stored"),
+    [
+        ("Close to plan", "Close to plan"),
+        # An old word lands on its level (ai-trainer-ops#391 U11).
+        ("Solid", "Close to plan"),
+    ],
+)
+async def test_the_coach_corrects_a_rides_note_and_label(db, user, given, stored):
+    day = _iso(-1)
+    db.add(_ride_on(user, day))
     result = {
         "response": "Noted.",
         "ride_note_update": {"activity_date": day, "note": "Legs were heavy"},
-        "ride_label_update": {"activity_date": day, "label": "Tempo"},
+        "ride_label_update": {"activity_date": day, "label": given},
     }
 
     outcome = await _apply(db, user, result, _captured([]))
 
     ride = (await crud.get_ride_metrics_by_date(db, user.id, day))[0]
     assert ride.user_note == "Legs were heavy"
-    assert ride.label_override == "Tempo"
+    assert ride.label_override == stored
+    assert ride.label_override_auto is False
     assert outcome.ride_label_updates == [
-        {"stravaActivityId": 97101, "labelOverride": "Tempo"}
+        {"stravaActivityId": 97101, "labelOverride": stored}
     ]
     # Taken out of the reply: the response does not carry the instructions.
     assert "ride_note_update" not in result
+    assert "ride_label_update" not in result
+
+
+@pytest.mark.asyncio
+async def test_a_label_that_is_no_rating_level_is_not_stored(db, user):
+    """A word the card cannot place, like a session type, sets no rating."""
+    day = _iso(-1)
+    db.add(_ride_on(user, day))
+    result = {
+        "response": "Noted.",
+        "ride_label_update": {"activity_date": day, "label": "Tempo"},
+    }
+
+    outcome = await _apply(db, user, result, _captured([]))
+
+    ride = (await crud.get_ride_metrics_by_date(db, user.id, day))[0]
+    assert ride.label_override is None
+    assert outcome.ride_label_updates == []
     assert "ride_label_update" not in result
 
 

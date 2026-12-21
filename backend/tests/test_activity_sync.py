@@ -897,7 +897,7 @@ async def test_reclassify_backfill_upgrades_unknown_intervals_ride(monkeypatch):
         )
         # An athlete edit that must survive reclassification.
         row = await crud.get_ride_metric_by_external_id(db, user_id, "i777")
-        row.label_override = "Perfect"
+        row.label_override = "As planned"
         # A cached summary that must be cleared when a ride is reclassified.
         await crud.upsert_rider_assessment(
             db, user_id, estimated_ftp=250, login_summary="stale summary"
@@ -928,7 +928,7 @@ async def test_reclassify_backfill_upgrades_unknown_intervals_ride(monkeypatch):
         row = await crud.get_ride_metric_by_external_id(db, user_id, "i777")
         assert row.ride_purpose == "interval_vo2max"
         assert row.classification_confidence == "high"
-        assert row.label_override == "Perfect"  # edit preserved
+        assert row.label_override == "As planned"  # edit preserved
         assessment = await crud.get_rider_assessment(db, user_id)
         assert not assessment.login_summary  # invalidated
 

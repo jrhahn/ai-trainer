@@ -79,7 +79,12 @@ BADGE_GROUNDING_RULE = (
     "power figure as stated (NP or average power); never judge the numbers "
     "yourself. Lead with what went well. A part marked within tolerance is not a "
     "fault: leave it out or mention it neutrally. Give at most one concrete tip "
-    "for next time, and no warning about recovery over a small deviation."
+    "for next time, and no warning about recovery over a small deviation. The "
+    'card shows one of four words, "As planned", "Close to plan", "Different '
+    'from plan" or "Very different" (in German "Wie geplant", "Nah dran", '
+    '"Anders als geplant", "Ganz anders"), and the score only in expert mode: '
+    "name the rating by its word, not by a percentage. An activity marked not "
+    "rated has no rating: never give it one yourself."
 )
 
 # Shown only when an estimated load actually appears in the history above.
@@ -2189,10 +2194,9 @@ def ask_trainer_plan_updates_rule(
     _ride_label_rule = (
         '- "ride_label_update": {"activity_date": "YYYY-MM-DD", '
         '"label": "<new label>"}, when the athlete asks to fix the label '
-        'shown on a past activity. Valid labels: "Done", "Partial", '
-        '"Short", "Skipped", "Perfect", "Solid", "Close", "Off '
-        'plan", "Needs work", "OK", "Recovery", "Warning", "Too '
-        'much"; pick the one that reflects what happened. '
+        'shown on a past activity. Valid labels: "As planned", "Close to '
+        'plan", "Different from plan", "Very different"; pick the one that '
+        "reflects what happened. "
         # The badge grounding rule is the ride section's, which carries it
         # whenever a badge is on screen (#551); here it was a second copy (#257).
         "Invent no data-quality or missing-stream explanation unless the "
@@ -5446,12 +5450,25 @@ def compliance_badge_phrase(metric) -> str | None:
     override = getattr(metric, "label_override", None)
     if override:
         return f'"{override}" (set explicitly, overrides the computed badge)'
-    return plan_compliance.describe_badge(
+    described = plan_compliance.describe_badge(
         getattr(metric, "match_score", None),
         getattr(metric, "match_label", None),
         getattr(metric, "matched_plan_snapshot", None),
         metric,
     )
+    if described is None and plan_linkage_phrase(
+        getattr(metric, "plan_match_status", None)
+    ):
+        # Linked to a session, but too little to compare: the card shows no
+        # rating, and the coach must not make one up (ai-trainer-ops#391 U11).
+        return NOT_RATED_BADGE
+    return described
+
+
+NOT_RATED_BADGE = (
+    "not rated (the data to compare with the planned session is missing; the "
+    "card shows no rating)"
+)
 
 
 _PLAN_CHANGE_TRIGGER_WORDING = {

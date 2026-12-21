@@ -356,7 +356,7 @@ async def test_analyse_activities_without_plan_leaves_ride_unmatched(
 async def test_apply_ride_plan_matches_sets_mismatch_label_for_gross_duration_deviation(
     client, auth_headers
 ):
-    """A ride that is >2.5× longer than the planned duration gets label_override='Mismatch'."""
+    """A ride >2.5× longer than planned gets the matcher's "Very different"."""
     import crud
     from auth import decode_token
     from tests.conftest import TestSessionLocal
@@ -428,7 +428,8 @@ async def test_apply_ride_plan_matches_sets_mismatch_label_for_gross_duration_de
         by_id = {r.strava_activity_id: r for r in rides}
 
     # Gross mismatch ride should be flagged
-    assert by_id[70001].label_override == "Mismatch"
+    assert by_id[70001].label_override == "Very different"
+    assert by_id[70001].label_override_auto is True
     # Well-matched ride should have no override
     assert by_id[70002].label_override is None
 
@@ -490,11 +491,13 @@ async def test_apply_ride_plan_matches_accepts_a_long_day_split_by_a_stop(
 
     assert [ride.strava_activity_id for ride in reviewed] == [71001]
     assert {ride.plan_match_status for ride in by_id.values()} == {"auto_matched"}
-    assert {ride.label_override for ride in by_id.values()} == {"OK"}
+    assert {ride.label_override for ride in by_id.values()} == {"As planned"}
 
 
 @pytest.mark.asyncio
-async def test_apply_ride_plan_matches_labels_easy_extra_ride(client, auth_headers):
+async def test_apply_ride_plan_matches_leaves_an_easy_extra_ride_unrated(
+    client, auth_headers
+):
     import crud
     from auth import decode_token
     from services.ride_matching import apply_ride_plan_matches
@@ -547,11 +550,14 @@ async def test_apply_ride_plan_matches_labels_easy_extra_ride(client, auth_heade
     assert by_id[72001].matched_plan_snapshot["title"] == (
         "Long Endurance Ride with Climbing Focus"
     )
-    assert by_id[72001].label_override == "Additional"
+    # No planned session, so no rating (ai-trainer-ops#391 U11), even with the
+    # day's snapshot kept for context.
+    assert by_id[72001].label_override is None
+    assert (by_id[72001].match_score, by_id[72001].match_label) == (None, None)
 
 
 @pytest.mark.asyncio
-async def test_apply_ride_plan_matches_labels_hard_extra_ride_as_too_much(
+async def test_apply_ride_plan_matches_leaves_a_hard_extra_ride_unrated(
     client, auth_headers
 ):
     import crud
@@ -603,7 +609,8 @@ async def test_apply_ride_plan_matches_labels_hard_extra_ride_as_too_much(
     assert [ride.strava_activity_id for ride in reviewed] == [73001]
     assert by_id[73001].plan_match_status == "auto_matched"
     assert by_id[73002].plan_match_status == "unmatched"
-    assert by_id[73002].label_override == "Too much"
+    assert by_id[73002].label_override is None
+    assert (by_id[73002].match_score, by_id[73002].match_label) == (None, None)
 
 
 @pytest.mark.asyncio

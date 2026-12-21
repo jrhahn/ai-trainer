@@ -593,12 +593,12 @@ async def test_matching_preserves_subjective_feedback_label():
         strava_activity_id=70001,
         activity_date=plan_date,
         duration_seconds=600,
-        label_override="Solid",  # subjective rider feedback, not an auto label
+        label_override="Close to plan",  # set by hand, not an auto label
     )
 
     await _run_match(user_id, 70001)
 
-    assert await _ride_label(user_id, 70001) == "Solid"
+    assert await _ride_label(user_id, 70001) == "Close to plan"
 
 
 @pytest.mark.asyncio
@@ -631,3 +631,74 @@ async def test_matching_keeps_auto_label_live():
         await db.commit()
     await _run_match(user_id, 70002)
     assert await _ride_label(user_id, 70002) is None
+
+
+@pytest.mark.asyncio
+async def test_a_hand_set_label_in_the_matchers_own_words_stays():
+    """Since U11 the coach and the matcher share four words (ai-trainer-ops#391).
+
+    A coach's "Very different" is the matcher's mismatch word too; the flag,
+    not the word, keeps it through a re-match after the ride was corrected.
+    """
+    plan_date = "2026-06-20"
+    user_id = await _create_user_with_plan(
+        email="sticky-same-word@example.com",
+        plan=[_day(plan_date, "endurance")],
+    )
+    await _add_ride(
+        user_id,
+        strava_activity_id=70003,
+        activity_date=plan_date,
+        duration_seconds=3600,
+        label_override=LABEL_MISMATCH,
+    )
+    await _run_match(user_id, 70003)
+    assert await _ride_label(user_id, 70003) == LABEL_MISMATCH
+
+    async with TestSessionLocal() as db:
+        await crud.upsert_ride_metric(
+            db,
+            user_id,
+            strava_activity_id=70003,
+            activity_date=plan_date,
+            duration_seconds=3500,
+        )
+        await db.commit()
+    await _run_match(user_id, 70003)
+    assert await _ride_label(user_id, 70003) == LABEL_MISMATCH
+
+
+@pytest.mark.asyncio
+async def test_a_coach_label_over_an_auto_one_is_no_longer_auto():
+    """The matcher's label, then the coach's in the same word: the coach's stays."""
+    plan_date = "2026-06-20"
+    user_id = await _create_user_with_plan(
+        email="auto-then-coach@example.com",
+        plan=[_day(plan_date, "endurance")],
+    )
+    await _add_ride(
+        user_id,
+        strava_activity_id=70004,
+        activity_date=plan_date,
+        duration_seconds=600,
+    )
+    await _run_match(user_id, 70004)
+    async with TestSessionLocal() as db:
+        [ride] = await crud.get_ride_metrics_by_activity_ids(db, user_id, [70004])
+        assert (ride.label_override, ride.label_override_auto) == (
+            LABEL_MISMATCH,
+            True,
+        )
+        await crud.update_ride_metric_notes(
+            db, user_id, 70004, label_override=LABEL_MISMATCH
+        )
+        await crud.upsert_ride_metric(
+            db,
+            user_id,
+            strava_activity_id=70004,
+            activity_date=plan_date,
+            duration_seconds=3600,
+        )
+        await db.commit()
+    await _run_match(user_id, 70004)
+    assert await _ride_label(user_id, 70004) == LABEL_MISMATCH

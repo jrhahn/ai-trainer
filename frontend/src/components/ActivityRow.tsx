@@ -63,11 +63,12 @@ export default function ActivityRow({
   const planText = usePlanText()
   const language = useLanguage()
   const trainingPlan = usePlan()
-  const { authToken, updateRideMetricLegs, setPendingCoachMessage } = useAppStore(
+  const { authToken, updateRideMetricLegs, setPendingCoachMessage, isExpertMode } = useAppStore(
     useShallow((s) => ({
       authToken: s.authToken,
       updateRideMetricLegs: s.updateRideMetricLegs,
       setPendingCoachMessage: s.setPendingCoachMessage,
+      isExpertMode: s.isExpertMode,
     }))
   )
 
@@ -85,7 +86,10 @@ export default function ActivityRow({
   }
 
   const plan = planForRide(ride, trainingPlan)
-  const { score, label: scoreLabel } = rideMatchBadge(ride, plan)
+  // The backend's rating: one of four levels, or none for a ride without a
+  // plan or without the data to compare (ai-trainer-ops#391 U11).
+  const badge = rideMatchBadge(ride)
+  const { score, label: scoreLabel } = badge
   const [explaining, setExplaining] = useState(false)
   const explanationId = useId()
   const sport = t(sportTypeText(ride.sportType))
@@ -171,9 +175,10 @@ export default function ActivityRow({
             t('No planned workout found')
           )}
         </span>
-        {plan && (
+        {plan && scoreLabel && (
           <button
             type="button"
+            data-testid="rating-button"
             onClick={() => setExplaining((open) => !open)}
             title={t('Why this rating?')}
             aria-expanded={explaining}
@@ -181,11 +186,14 @@ export default function ActivityRow({
             // Opens why the ride got its rating, told from the scorer's parts;
             // the coach is one tap further (ai-trainer-ops#390). It used to send
             // the question straight to the chat, where the model judged the
-            // numbers itself and got them wrong.
-            className="inline-flex shrink-0 items-center gap-1 font-medium text-gray-700 hover:text-gray-900"
+            // numbers itself and got them wrong. A tap, not the title: a phone
+            // never shows a title (U11).
+            className="inline-flex min-h-10 shrink-0 items-center gap-1 font-medium text-gray-700 hover:text-gray-900"
           >
             <Info size={12} aria-hidden="true" />
             {ratingWord(scoreLabel, t)}
+            {/* The score is for expert mode only (owner, 2026-12-21, U11). */}
+            {isExpertMode && score != null && <span className="font-normal text-gray-500">· {score}%</span>}
           </button>
         )}
         {authToken && (
@@ -225,13 +233,16 @@ export default function ActivityRow({
           </div>
         )}
       </div>
-      {plan && explaining && (
+      {plan && scoreLabel && explaining && (
         <RatingExplanation
           id={explanationId}
           ride={ride}
           label={scoreLabel}
           score={score}
-          onAskCoach={() => setPendingCoachMessage(buildMatchCoachPrompt(ride, plan, score, t, language))}
+          expert={isExpertMode}
+          onAskCoach={() =>
+            setPendingCoachMessage(buildMatchCoachPrompt(ride, plan, badge, t, language, isExpertMode))
+          }
         />
       )}
       {/* The matcher refused to guess which session this was; this is

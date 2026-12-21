@@ -593,7 +593,9 @@ async def update_ride_metric_notes(
     if user_note is not None:
         row.user_note = user_note
     if label_override is not None:
+        # Set by hand, so it stays through every re-match.
         row.label_override = label_override
+        row.label_override_auto = False
     return row
 
 
@@ -1037,6 +1039,7 @@ async def update_ride_match(
     matched_plan_snapshot: dict | None = None,
     matched_at: datetime | None = None,
     label_override: str | None = None,
+    label_override_auto: bool = False,
 ) -> models.RideMetric:
     """Update the plan-match fields on a RideMetric row and flush.
 
@@ -1053,6 +1056,7 @@ async def update_ride_match(
     ride.matched_plan_snapshot = matched_plan_snapshot
     ride.matched_at = matched_at
     ride.label_override = label_override
+    ride.label_override_auto = label_override is not None and label_override_auto
     ride.match_score, ride.match_label = plan_compliance.score_and_label(
         ride, matched_plan_snapshot
     )

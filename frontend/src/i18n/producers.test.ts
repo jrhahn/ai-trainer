@@ -3,8 +3,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { DE } from './de'
 import { syncErrorMessage } from '../hooks/useStravaSync'
-import { matchScoreLabel } from '../utils/rideMatch'
-import type { TrainingDay } from '../store/useAppStore'
+import { RATING_LEVELS } from '../utils/rideRating'
 
 // Strings that reach t() as values rather than literals translate only when
 // de.ts has their exact key, and a missing one falls back to English without a
@@ -21,19 +20,13 @@ describe('every dynamically translated string has a German key', () => {
     }
   })
 
-  it('every compliance badge label', () => {
-    const plans: Partial<TrainingDay>[] = [
-      { workoutType: 'endurance', durationMinutes: 60 },
-      { workoutType: 'rest' },
-      { workoutType: 'strength', durationMinutes: 45 },
-    ]
-    const labels = new Set<string>()
-    for (const plan of plans) {
-      for (let score = 0; score <= 100; score += 1) labels.add(matchScoreLabel(score, plan))
-    }
-    labels.delete('?')
-    expect(labels.size).toBeGreaterThanOrEqual(12)
-    for (const label of labels) expect(DE[label], label).toBeDefined()
+  it('every rating level the backend scorer stores (ai-trainer-ops#391 U11)', () => {
+    // The backend owns the levels; the card shows them through t().
+    const scorer = readFileSync(resolve(__dirname, '../../../backend/domain/plan_compliance.py'), 'utf8')
+    const level = (name: string) => scorer.match(new RegExp(`^${name} = "([^"]+)"$`, 'm'))![1]
+    const backend = ['AS_PLANNED', 'CLOSE_TO_PLAN', 'DIFFERENT_FROM_PLAN', 'VERY_DIFFERENT'].map(level)
+    expect(backend).toEqual([...RATING_LEVELS])
+    for (const label of RATING_LEVELS) expect(DE[label], label).toBeDefined()
   })
 
   it('every sentence the history import ends with (ai-trainer-ops#284)', () => {

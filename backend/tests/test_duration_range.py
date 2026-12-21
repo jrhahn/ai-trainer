@@ -122,7 +122,9 @@ def test_mismatch_label_treats_in_window_actual_as_on_target():
 def test_mismatch_label_flags_extreme_deviation_outside_window():
     day = {"durationMinutes": 60}
     # 10 min against a 60 min plan is a ratio of 0.17 (< 0.3) → mismatch.
-    assert _duration_mismatch_label(10, 60, _plan_duration_range(day)) == "Mismatch"
+    assert (
+        _duration_mismatch_label(10, 60, _plan_duration_range(day)) == "Very different"
+    )
 
 
 # --- Pipeline persistence -------------------------------------------------

@@ -1,19 +1,24 @@
 """Compliance scoring for a completed activity against its planned session.
 
-This is the badge the athlete sees on each dashboard activity card — "Perfect",
-"Solid", "Needs work", "Too much". It used to be computed only in the browser
-(``computeMatchScore``/``matchScoreLabel`` in ``DashboardPage.tsx``), which left
-the coach unable to see the very badge it was being asked to explain: the chat
-prompt carried ``plan match:auto_matched`` — a *linkage* status — and the coach
-read that as a compliance verdict, answering "logged as a successful match"
-about a ride the dashboard had flagged red. Asked why, it then explained the
-only ``Needs work`` in its context, which belonged to a ride five weeks earlier.
+This is the rating the athlete sees on each dashboard activity card: one of
+four calm levels, "As planned", "Close to plan", "Different from plan" and
+"Very different" (ai-trainer-ops#391 U11). It used to be computed only in the
+browser (``computeMatchScore``/``matchScoreLabel`` in ``DashboardPage.tsx``),
+which left the coach unable to see the very badge it was being asked to
+explain: the chat prompt carried ``plan match:auto_matched`` — a *linkage*
+status — and the coach read that as a compliance verdict, answering "logged as
+a successful match" about a ride the dashboard had flagged red. Asked why, it
+then explained the only weak badge in its context, which belonged to a ride
+five weeks earlier.
 
 Scoring here, and persisting the result on the ride, makes one number the source
 of truth for the card, the coach chat, and every other prompt built from
 :func:`services.prompts.ride_metrics_context_section`. This is the per-activity
 counterpart to :func:`services.prompts.training_status_section`, which fixed the
 same confabulation for the weekly status badge (#499).
+
+A ride without a planned session, or without the figures to compare with it,
+gets no score and no label: it shows what was ridden and no rating (U11).
 """
 
 from __future__ import annotations
@@ -31,7 +36,7 @@ from domain.ride_terrain import is_terrain_ride
 # duration ratio to go on when the plan (as LLM-written plans routinely do)
 # states its watts in prose instead of in ``targetPower`` — which scored a
 # 76-minute spin at IF 0.50 against a planned 50-minute recovery ride 0/100 and
-# badged it "Needs work", when the athlete had done exactly what was asked.
+# badged it the weakest rating, when the athlete had done exactly what was asked.
 LOAD_GRADED_WORKOUT_TYPES = frozenset({"rest", "recovery"})
 
 # Intensity ladder for a planned recovery ride. Recovery is defined by how hard
@@ -79,6 +84,70 @@ DEVIATION_TOLERANCE = 0.05
 DEVIATION_RAMP = 0.05
 POWER_DEDUCTION_SLOPE = 300.0
 DURATION_DEDUCTION_SLOPE = 200.0
+
+# The four rating levels (ai-trainer-ops#391 U11), in place of thirteen words
+# across three ladders. Calm and non-judgmental, and the same for every kind of
+# session; the frontend shows them in the interface language and the score
+# only in expert mode.
+AS_PLANNED = "As planned"
+CLOSE_TO_PLAN = "Close to plan"
+DIFFERENT_FROM_PLAN = "Different from plan"
+VERY_DIFFERENT = "Very different"
+MATCH_LEVELS = (AS_PLANNED, CLOSE_TO_PLAN, DIFFERENT_FROM_PLAN, VERY_DIFFERENT)
+
+# The lowest score of each level. On the deviation curve (see
+# :func:`deviation_score`) a ride within the 5 % tolerance on every part scores
+# 100, and up to 10 % off it still scores 93 on power and 95 on duration, so
+# both read "As planned". 15 % off (78 on power, 85 on duration) is "Close to
+# plan", 20-30 % off (63/75 at 20 %, 33/55 at 30 %) is "Different from plan" on
+# at least one part, and half the planned figure is "Very different". The other
+# ladders fit the same cut: a recovery ride at IF up to 0.60 scores 100, up to
+# 0.68 scores 85, up to 0.78 scores 55, harder 25 — one level each.
+AS_PLANNED_MIN_SCORE = 90
+CLOSE_TO_PLAN_MIN_SCORE = 70
+DIFFERENT_FROM_PLAN_MIN_SCORE = 40
+
+# Labels from before U11, still in stored overrides, each on its nearest level.
+# The extra-ride labels mean a ride with no planned session: no rating at all.
+LEGACY_LABEL_LEVELS: dict[str, str | None] = {
+    "perfect": AS_PLANNED,
+    "ok": AS_PLANNED,
+    "done": AS_PLANNED,
+    "solid": CLOSE_TO_PLAN,
+    "close": CLOSE_TO_PLAN,
+    "nearly on plan": CLOSE_TO_PLAN,
+    "recovery": CLOSE_TO_PLAN,
+    "off plan": DIFFERENT_FROM_PLAN,
+    "partial": DIFFERENT_FROM_PLAN,
+    "warning": DIFFERENT_FROM_PLAN,
+    "short": DIFFERENT_FROM_PLAN,
+    "needs work": VERY_DIFFERENT,
+    "too much": VERY_DIFFERENT,
+    "skipped": VERY_DIFFERENT,
+    "mismatch": VERY_DIFFERENT,
+    "additional": None,
+}
+
+
+# ``RideMetric.plan_match_status`` of a ride linked to no planned session.
+UNMATCHED_STATUS = "unmatched"
+
+
+def match_level(label: str | None) -> str | None:
+    """``label`` as one of :data:`MATCH_LEVELS`, or None when it names none.
+
+    Takes a level as it is, in any case, and a label from before U11 at its
+    nearest level. Anything else, an unknown word included, is None: a rating
+    that cannot be placed is not shown.
+    """
+    if not isinstance(label, str):
+        return None
+    key = label.strip().lower()
+    for level in MATCH_LEVELS:
+        if key == level.lower():
+            return level
+    return LEGACY_LABEL_LEVELS.get(key)
+
 
 _PACE = re.compile(r"^\s*(\d{1,2}):([0-5]\d)\s*(?:/\s*km)?\s*$", re.IGNORECASE)
 
@@ -135,6 +204,11 @@ def is_load_graded_plan(day: dict) -> bool:
     if _text(day, "workoutType", "workout_type") in LOAD_GRADED_WORKOUT_TYPES:
         return True
     return _planned_minutes(day) is None and _target_power(day) is None
+
+
+def is_rest_plan(day: dict) -> bool:
+    """A planned rest day: riding on it is measured by the load taken on."""
+    return _text(day, "workoutType", "workout_type") == "rest"
 
 
 def is_recovery_plan(day: dict) -> bool:
@@ -484,17 +558,23 @@ def compute_match_score(ride: RideLike, day: dict | None) -> int | None:
     intensity_factor = _judged_intensity_factor(ride, day)
     planned_minutes = _planned_minutes(day)
 
+    # Without the figures to compare there is no rating, not a made-up 90
+    # (ai-trainer-ops#391 U11): no intensity or load on a recovery ride, no
+    # load or time on a rest day, no time on a strength session, and a plan
+    # that names neither a duration nor watts has nothing to compare with.
     if is_load_graded_plan(day):
         if is_recovery_plan(day):
             score = _score_recovery_ride(intensity_factor, tss)
             if score is None:
-                return 90
+                return None
             ratio = (
                 duration_seconds / 60 / planned_minutes
                 if duration_seconds and planned_minutes
                 else None
             )
             return _cap_for_recovery_overrun(score, ratio)
+        if not is_rest_plan(day):
+            return None
         score = _score_rest_day(tss)
         if score is not None:
             return score
@@ -502,11 +582,11 @@ def compute_match_score(ride: RideLike, day: dict | None) -> int | None:
             return score_duration_match(
                 duration_seconds, effective_planned_minutes(day, duration_seconds)
             )
-        return 90
+        return None
 
     if is_strength_plan(day):
         if not duration_seconds or planned_minutes is None:
-            return 90
+            return None
         effective = effective_planned_minutes(day, duration_seconds)
         return min(100, round((duration_seconds / 60 / effective) * 100))
 
@@ -764,6 +844,8 @@ def score_components(ride: RideLike, day: dict | None) -> list[ScoreComponent]:
                         _duration_component(duration_seconds, day, capped, 0)
                     )
             return components
+        if not is_rest_plan(day):
+            return []
         if tss is not None:
             return [_load_component(float(tss))]
         if duration_seconds and planned_minutes is not None:
@@ -862,49 +944,35 @@ def describe_component(component: ScoreComponent) -> str:
     return f"{text}, {component.score}/100"
 
 
-def match_score_label(score: int | None, day: dict | None) -> str | None:
-    """The badge text for ``score``, using the ladder that fits the plan type.
+def match_score_label(score: int | None) -> str | None:
+    """The rating level for ``score``, or None when there is no score.
 
-    Returns None when there is no score to label. Callers apply any stored
-    ``label_override`` themselves — an explicit coach or matcher label outranks
-    anything computed here.
+    One cut for every kind of session (ai-trainer-ops#391 U11). Callers apply
+    any stored ``label_override`` themselves — an explicit coach or matcher
+    label outranks anything computed here.
     """
-    if score is None or not isinstance(day, dict):
+    if score is None:
         return None
-
-    if is_load_graded_plan(day):
-        if score >= 90:
-            return "OK"
-        if score >= 75:
-            return "Recovery"
-        if score >= 40:
-            return "Warning"
-        return "Too much"
-
-    if is_strength_plan(day):
-        if score >= 85:
-            return "Done"
-        if score >= 55:
-            return "Partial"
-        if score >= 25:
-            return "Short"
-        return "Skipped"
-
-    if score >= 90:
-        return "Perfect"
-    if score >= 75:
-        return "Solid"
-    if score >= 60:
-        return "Close"
-    if score >= 40:
-        return "Off plan"
-    return "Needs work"
+    if score >= AS_PLANNED_MIN_SCORE:
+        return AS_PLANNED
+    if score >= CLOSE_TO_PLAN_MIN_SCORE:
+        return CLOSE_TO_PLAN
+    if score >= DIFFERENT_FROM_PLAN_MIN_SCORE:
+        return DIFFERENT_FROM_PLAN
+    return VERY_DIFFERENT
 
 
 def score_and_label(ride: RideLike, day: dict | None) -> tuple[int | None, str | None]:
-    """The persisted pair: compliance score and the badge text derived from it."""
+    """The persisted pair: compliance score and the badge text derived from it.
+
+    A ride the matcher left unmatched gets neither, even when it keeps the
+    day's snapshot for context: it rode no planned session, so there is
+    nothing to rate it against (ai-trainer-ops#391 U11).
+    """
+    if getattr(ride, "plan_match_status", None) == UNMATCHED_STATUS:
+        return None, None
     score = compute_match_score(ride, day)
-    return score, match_score_label(score, day)
+    return score, match_score_label(score)
 
 
 def grading_basis(day: dict | Any | None, ride: Any = None) -> str:
@@ -920,7 +988,7 @@ def grading_basis(day: dict | Any | None, ride: Any = None) -> str:
     if is_recovery_plan(day):
         return "how easy it was ridden vs a planned recovery ride"
     if is_load_graded_plan(day):
-        return "training load taken on a day with no session planned"
+        return "training load taken on a planned rest day"
     if is_strength_plan(day):
         return "how much of the planned session was completed"
     interval_kind = interval_target_kind(day) if is_interval_workout_plan(day) else None

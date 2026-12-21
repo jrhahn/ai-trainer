@@ -1,7 +1,6 @@
 import type { RideMetricPoint } from '../../store/useAppStore'
 import { useT } from '../../i18n'
-import { usePlan } from '../../queries/plan'
-import { planForRide, rideMatchBadge } from '../../utils/rideMatch'
+import { rideMatchBadge } from '../../utils/rideMatch'
 import { RATING_TONE_BORDER, ratingTone } from '../../utils/rideRating'
 import ActivityRow from '../ActivityRow'
 
@@ -10,11 +9,12 @@ import ActivityRow from '../ActivityRow'
  *  (owner, 2026-12-03, ai-trainer-ops#351). One waiting for an answer is tinted
  *  like the coach's own questions.
  *
- *  Its left edge takes the rating's tone, very quietly: a thin calm green for a
- *  good one, the card's own grey for an average one, a pale amber at most for
- *  a weak one, never red (owner, 2026-12-20, ai-trainer-ops#390: "sehr dezent
- *  … sonst demotiviert es"). The rating's word stays on the card, so the colour
- *  is never the only sign. */
+ *  Its left edge takes the rating's level, very quietly: a thin calm green for
+ *  "As planned", a paler one for "Close to plan", a pale amber for "Different
+ *  from plan" and a little more for "Very different", never red; a ride
+ *  without a rating keeps the card's own grey (owner, 2026-12-20,
+ *  ai-trainer-ops#390: "sehr dezent … sonst demotiviert es"; 2026-12-21, U11).
+ *  The rating's word stays on the card, so the colour is never the only sign. */
 export default function ActivityFeedCard({
   ride,
   isNew,
@@ -29,8 +29,7 @@ export default function ActivityFeedCard({
   onRemove: (ride: RideMetricPoint) => void
 }) {
   const t = useT()
-  const plan = planForRide(ride, usePlan())
-  const tone = ratingTone(rideMatchBadge(ride, plan).label)
+  const tone = ratingTone(rideMatchBadge(ride).label)
   return (
     <div
       data-testid="feed-activity"
