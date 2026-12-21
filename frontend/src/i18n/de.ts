@@ -796,6 +796,15 @@ export const DE: Record<string, string> = {
   'this activity': 'diese Aktivität',
   'Which session was this?': 'Welche Einheit war das?',
   'Was this your planned session?': 'War das deine geplante Einheit?',
+  // A ride that was a session planned on a nearby day (ai-trainer-ops#391 C6).
+  'Looks like your session from {day} – count it as done?': 'Sieht aus wie deine Einheit von {day} – als erledigt zählen?',
+  '{day} becomes a rest day instead.': '{day} wird dafür zum Ruhetag.',
+  '“{title}” moves to {day} instead.': '„{title}“ rückt dafür auf {day}.',
+  'Yes, count it': 'Ja, zählen',
+  'No, it was something else': 'Nein, das war etwas anderes',
+  'Counted. Your plan now has this session on {day}.': 'Gezählt. Dein Plan hat diese Einheit jetzt am {day}.',
+  'Your plan has changed since, so nothing was moved.': 'Dein Plan hat sich inzwischen geändert, deshalb wurde nichts verschoben.',
+  'Session you rode on another day': 'An einem anderen Tag gefahrene Einheit',
   'More than one ride could be these sessions, so this was left for you rather than guessed.':
     'Mehrere Fahrten kommen für diese Einheiten infrage, deshalb entscheidest du, statt dass geraten wird.',
   'More than one ride could be this session, so this was left for you rather than guessed.':

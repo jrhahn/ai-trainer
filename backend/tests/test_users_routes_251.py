@@ -88,6 +88,7 @@ ROUTES = (
     "POST /api/v1/users/me/estimate-ftp estimate_ftp_api_v1_users_me_estimate_ftp_post",
     "POST /api/v1/users/me/inquiries/{inquiry_id}/answer answer_athlete_inquiry_api_v1_users_me_inquiries__inquiry_id__answer_post",
     "POST /api/v1/users/me/inquiries/{inquiry_id}/dismiss dismiss_athlete_inquiry_api_v1_users_me_inquiries__inquiry_id__dismiss_post",
+    "POST /api/v1/users/me/moved-session/{strava_activity_id} answer_moved_session_api_v1_users_me_moved_session__strava_activity_id__post",
     "POST /api/v1/users/me/race-events create_race_event_api_v1_users_me_race_events_post",
     "POST /api/v1/users/me/race/clear clear_profile_race_api_v1_users_me_race_clear_post",
     "POST /api/v1/users/me/recalculate-metrics recalculate_metrics_api_v1_users_me_recalculate_metrics_post",

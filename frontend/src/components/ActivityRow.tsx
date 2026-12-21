@@ -8,6 +8,7 @@ import { usePlan } from '../queries/plan'
 import type { RideMetricPoint } from '../store/useAppStore'
 import { dotted, iconButton, iconDeleteButton } from './ui'
 import AmbiguousMatchResolver from './AmbiguousMatchResolver'
+import MovedSessionOffer from './MovedSessionOffer'
 import RatingExplanation from './RatingExplanation'
 import SessionPurposeQuestion from './SessionPurposeQuestion'
 import { WeatherIcon } from './WeatherBadge'
@@ -251,6 +252,10 @@ export default function ActivityRow({
           where the athlete answers it (#574). Renders nothing for the
           normal, unambiguous ride. */}
       <AmbiguousMatchResolver ride={ride} />
+      {/* A session planned on a nearby day that this ride clearly was: the
+          offer to count it as that one (ai-trainer-ops#391 C6). Renders
+          nothing for a ride without one. */}
+      <MovedSessionOffer ride={ride} />
       {/* And the other question the coach cannot answer on its own:
           what this session was, when the data could not say (#580).
           Also renders nothing for a ride that classified cleanly. */}

@@ -981,6 +981,39 @@ describe('answerRidePurpose', () => {
   })
 })
 
+describe('answerMovedSession', () => {
+  it('posts the answer with the session the card offered (ai-trainer-ops#391 C6)', async () => {
+    mockApiFetch.mockResolvedValue({ stravaActivityId: 9201, ride: { stravaActivityId: 9201 } })
+
+    const { answerMovedSession } = await import('./user')
+    await answerMovedSession(
+      'tok-abc',
+      { stravaActivityId: 9201, externalActivityId: 'i9201' },
+      { fromDate: '2026-12-16', fromSlot: 1 },
+      true
+    )
+
+    expect(mockApiFetch).toHaveBeenCalledWith('/users/me/moved-session/9201', {
+      token: 'tok-abc',
+      method: 'POST',
+      body: { fromDate: '2026-12-16', fromSlot: 1, accept: true, externalActivityId: 'i9201' },
+    })
+  })
+
+  it('sends slot 0 and no external id when the ride and the offer have none', async () => {
+    mockApiFetch.mockResolvedValue({ stravaActivityId: 9202, ride: { stravaActivityId: 9202 } })
+
+    const { answerMovedSession } = await import('./user')
+    await answerMovedSession('tok-abc', { stravaActivityId: 9202 }, { fromDate: '2026-12-16' }, false)
+
+    expect(mockApiFetch).toHaveBeenCalledWith('/users/me/moved-session/9202', {
+      token: 'tok-abc',
+      method: 'POST',
+      body: { fromDate: '2026-12-16', fromSlot: 0, accept: false, externalActivityId: null },
+    })
+  })
+})
+
 describe('memory privacy settings', () => {
   it('fetches the settings', async () => {
     mockApiFetch.mockResolvedValue({ memoryUpdatesEnabled: true })
