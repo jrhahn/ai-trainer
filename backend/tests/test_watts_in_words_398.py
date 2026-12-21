@@ -115,7 +115,7 @@ def test_each_field_is_counted_on_its_own():
 
 def test_a_range_that_holds_an_effort_s_watts_describes_the_effort():
     day = _ride(
-        description="Easy, with three sprints at 380–420 W.",
+        description="Easy, three times 380–420 W for 15 s.",
         intervals=[{"duration": 15, "power": 400, "rest": 300}],
     )
     fixed = with_class_target(day, 300, ride=True)
@@ -126,6 +126,60 @@ def test_a_range_that_holds_an_effort_s_watts_describes_the_effort():
         _ride(intervals=[{"duration": 15, "power": 400, "rest": 300}]), 300, ride=True
     )
     assert "165 bis 225 W" in other["description"]
+
+
+def test_a_range_round_a_low_interval_is_the_ride_s_range():
+    """An interval inside a range at the ride's level does not make that range
+    an effort's (review of PR #1461)."""
+    day = _ride(intervals=[{"duration": 60, "power": 150, "rest": 60}])
+    fixed = with_class_target(day, 300, ride=True)
+    assert "165 bis 225 W" in fixed["description"]
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Locker rollen. Die letzten 10 Minuten 200–250 W.",
+        "Gleichmäßig, am Ende 200 bis 250 Watt.",
+        "Steady, the final 15 minutes at 200–250 W.",
+        "Warm-up at 120–150 W, then by feel.",
+        "Zum Einfahren 120 bis 150 W, dann locker.",
+        "Easy, with three sprints at 380–420 W.",
+        "Am Anstieg 230–260 W halten.",
+        "Two blocks at 230–260 W.",
+        "Warm-up 0.5 h at 120–150 W.",  # "0.5" does not end the sentence
+    ],
+)
+def test_a_range_for_a_part_of_the_ride_keeps_its_figures(words):
+    """A ride without intervals can name an effort in its words alone; its
+    range is not the session's (review of PR #1461)."""
+    fixed = with_class_target(_ride(description=words), 300, ride=True)
+    assert fixed["targetPower"] == CLASS_300
+    assert fixed["description"] == words
+
+
+@pytest.mark.parametrize(
+    ("words", "rewritten"),
+    [
+        (
+            "Die letzten 10 Minuten zügiger. Sonst 135–180 W.",
+            "Die letzten 10 Minuten zügiger. Sonst 165–225 W.",
+        ),
+        ("1.5 h at 135–180 W, steady.", "1.5 h at 165–225 W, steady."),
+    ],
+)
+def test_only_the_range_s_own_sentence_counts(words, rewritten):
+    fixed = with_class_target(_ride(description=words), 300, ride=True)
+    assert fixed["description"] == rewritten
+
+
+@pytest.mark.parametrize(
+    "words",
+    ["Hold 2.5-3.0 W/kg.", "Hold 10–20 W/kg.", "Bei 1.135–180 W rollen."],
+)
+def test_a_ratio_or_a_decimal_is_no_watt_range(words):
+    fixed = with_class_target(_ride(description=words), 300, ride=True)
+    assert fixed["description"] == words
 
 
 def test_an_interval_session_keeps_its_words():
@@ -278,6 +332,11 @@ def test_the_migration_brings_the_words_of_coming_open_rides_in_line(tmp_path):
                 intervals=[{"duration": 240, "power": 340, "rest": 240}],
             ),
             {"date": "2026-12-28", "workoutType": "rest", "durationMinutes": 0},
+            _ride(
+                date="2026-12-29",
+                targetPower=CLASS_300,
+                description="Locker rollen. Die letzten 10 Minuten 200–250 W.",
+            ),
         ]
         # No FTP, but a target the words disagree with.
         plan_b = [_ride(date="2026-12-22", targetPower={"low": 140, "high": 185})]
@@ -326,6 +385,7 @@ def test_the_migration_brings_the_words_of_coming_open_rides_in_line(tmp_path):
     assert a[6]["description"] == fixed
     assert a[7] == plan_a[7]  # intervals keep their words
     assert a[8] == plan_a[8]
+    assert a[9] == plan_a[9]  # an effort in the words alone
     b = json.loads(rows["pb"])
     assert b[0]["description"] == (
         "Locker fahren im Bereich von 140 bis 185 W, gleichmäßig."

@@ -261,11 +261,49 @@ def _rewritten_words(day: dict, rewrite) -> dict:
 
 
 # Any watt range in a day's words: "135–180 W", "135 bis 180 Watt", "135 to 180 W".
+# Not a decimal's tail ("1.135–180 W") and not a ratio ("2–3 W/kg").
 _ANY_WATT_RANGE = re.compile(
-    r"(?<!\d)(?P<low>\d{2,4})(?P<sep>\s*(?:–|-|—|to|bis)\s*)(?P<high>\d{2,4})"
-    r"(?P<unit>\s*(?:W|watts?)\b)",
+    r"(?<![\d.,])(?P<low>\d{2,4})(?P<sep>\s*(?:–|-|—|to|bis)\s*)(?P<high>\d{2,4})"
+    r"(?P<unit>\s*(?:W|watts?)\b)(?!\s*/)",
     re.IGNORECASE,
 )
+
+# Words that make a range a part of the ride, not the ride: "the last 10
+# minutes at 200–250 W", "Sprints mit 400 bis 450 W", "warm-up at 120–150 W".
+# Such a sentence keeps its range (review of PR #1461).
+_PART_OF_THE_RIDE = re.compile(
+    r"\b(?:warm[\s-]?up|cool[\s-]?down|last|final|first|finish|sprints?|surges?"
+    r"|efforts?|climbs?|hills?|intervals?|pick[\s-]?ups?|accelerations?|blocks?"
+    r"|einfahren|ausfahren|aufwärm\w*|ausroll\w*|letzte[nmrs]?|erste[nmrs]?"
+    r"|schluss|ende|antritte?|anstieg\w*|berg\w*|intervall\w*|steigerung\w*"
+    r"|belastung\w*|bl[oö]ck\w*)\b",
+    re.IGNORECASE,
+)
+_SENTENCE_END = re.compile(r"[.;!?\n]")
+
+
+def _sentence_around(text: str, start: int, end: int) -> str:
+    """The sentence of ``text`` that holds ``text[start:end]``. A full stop
+    between digits ("1.5 h") does not end it."""
+    begin = 0
+    for m in _SENTENCE_END.finditer(text, 0, start):
+        if not _decimal_point(text, m.start()):
+            begin = m.end()
+    stop = len(text)
+    for m in _SENTENCE_END.finditer(text, end):
+        if not _decimal_point(text, m.start()):
+            stop = m.start()
+            break
+    return text[begin:stop]
+
+
+def _decimal_point(text: str, at: int) -> bool:
+    return (
+        text[at] == "."
+        and 0 < at < len(text) - 1
+        and text[at - 1].isdigit()
+        and text[at + 1].isdigit()
+    )
 
 
 def _effort_watts(day: dict) -> list[int]:
@@ -288,8 +326,10 @@ def _words_quoting(day: dict, target: dict) -> dict:
     A field that quotes exactly one range quotes the session's target: the
     writer put its watts in the words alone, or in the words and a
     ``targetPower`` that has since been set from the class. Two ranges or more
-    in one field (the ride and its efforts, say) are left as written, and so
-    is one range that holds an effort's watts: it describes the effort.
+    in one field (the ride and its efforts, say) are left as written. So is
+    one range in a sentence that names a part of the ride (a warm-up, the last
+    minutes, sprints, a climb), and one range above ``target`` that holds an
+    interval's watts: each describes an effort, not the session.
     """
     efforts = _effort_watts(day)
 
@@ -301,7 +341,9 @@ def _words_quoting(day: dict, target: dict) -> dict:
         low, high = sorted((int(m["low"]), int(m["high"])))
         if (low, high) == (target["low"], target["high"]):
             return text
-        if any(low <= watts <= high for watts in efforts):
+        if low > target["high"] and any(low <= w <= high for w in efforts):
+            return text
+        if _PART_OF_THE_RIDE.search(_sentence_around(text, m.start(), m.end())):
             return text
         return (
             f"{text[: m.start()]}{target['low']}{m['sep']}{target['high']}"

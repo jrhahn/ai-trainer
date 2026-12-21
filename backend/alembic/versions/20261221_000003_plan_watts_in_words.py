@@ -11,7 +11,9 @@ Every write now sets a field's one watt range to the class target
 brought in line once, here: each coming, open ride is aligned with the new
 rule, and a prose field that quotes exactly one range other than the day's
 ``targetPower`` is set to it (``domain.power_targets.with_words_at_target``).
-A field with two ranges or none, an interval session, a past or completed day
+A field with two ranges or none, a range in a sentence that names a part of
+the ride ("die letzten 10 Minuten 200–250 W", a warm-up, sprints, a climb),
+an interval session, a past or completed day
 and a terrain ride (its watts go on its next write, ai-trainer-ops#391 C3) are
 left as they are. Nothing to restore on a downgrade: the words then agree with
 the target the athlete is shown.
