@@ -24,6 +24,7 @@ from domain import (
     medical_line,
     plan_compliance,
     power_targets,
+    ride_terrain,
     run_model,
     untrusted_text,
 )
@@ -738,6 +739,26 @@ def power_targets_section(user_ftp: int | float | None) -> str:
         'called "Grundlage", "GA1" or "base". Quote exactly these watts for a '
         "session of that kind; intervals and races carry their own watts.\n"
     )
+
+
+# One neutral line for the coach and the plan writers (ai-trainer-ops#391 C3),
+# only where the athlete's days hold a terrain ride or a long weekend ride.
+TERRAIN_AND_LONG_RIDES_LINE = (
+    "Terrain and long rides: on an MTB, gravel or other off-road ride and on a "
+    "long weekend ride, riding above the endurance range is expected and no "
+    "deviation; describe it neutrally. A terrain ride has no watt target: guide "
+    "it by feel or heart rate. Its score judges no watts."
+)
+
+
+def terrain_and_long_rides_section(days: list | None) -> str:
+    """:data:`TERRAIN_AND_LONG_RIDES_LINE` when ``days`` hold an MTB or gravel
+    ride or a weekend ride of two hours or more (``domain.ride_terrain``), else
+    "". The coach spent months calling such a ride, ridden harder or longer
+    than an endurance ride, a failing (ai-trainer-ops#391 C3)."""
+    if not ride_terrain.rides_long_or_offroad(days or []):
+        return ""
+    return f"\n{TERRAIN_AND_LONG_RIDES_LINE}\n"
 
 
 def _activity_pace_seconds_per_km(activity: dict) -> float | None:
@@ -1702,7 +1723,7 @@ def adapt_plan_user(
     return (
         f"{app_date_context(timezone_name=timezone_name)}\n"
         f"{_plan_window_section(today, PLAN_HORIZON_DAYS)}\n"
-        f"Profile: {untrusted_text.marked_json(prompt_profile(profile, app_today(timezone_name=timezone_name)))}{race_profile_section}{assessment_section}{load_section}{metrics_section}{weather_section}{events_section}{athlete_model_section}{taper_section}{profile_plan_rules(profile)}{power_targets_section(profile.get('currentFTP'))}\n"
+        f"Profile: {untrusted_text.marked_json(prompt_profile(profile, app_today(timezone_name=timezone_name)))}{race_profile_section}{assessment_section}{load_section}{metrics_section}{weather_section}{events_section}{athlete_model_section}{taper_section}{profile_plan_rules(profile)}{power_targets_section(profile.get('currentFTP'))}{terrain_and_long_rides_section([*(recent_feedback or []), *(incomplete_days or [])])}\n"
         f"Recent feedback: {untrusted_text.marked_json(recent_feedback)}\n"
         f"Remaining plan days: {untrusted_text.marked_json(annotated_days)}"
         f"{history_section}{coherence_warnings}{commitments_section}{athlete_words}\n"
@@ -3618,6 +3639,10 @@ def ask_trainer_system_sections(
         "profile": f"Athlete profile: {untrusted_text.marked_json(prompt_profile(profile))}\n",
         # Beside the profile FTP it is cut from (ai-trainer-ops#391 C1).
         "power-targets": power_targets_section(profile.get("currentFTP")).lstrip("\n"),
+        # Beside the watts it makes an exception to (ai-trainer-ops#391 C3).
+        "terrain-and-long-rides": terrain_and_long_rides_section(
+            [*(last_7_days or []), *(next_n_days or [])]
+        ).lstrip("\n"),
         "health-goal": health_goal_voice(profile)
         + profile_plan_rules(prompt_profile(profile)).lstrip("\n"),
         "race-profile": race_profile_section,

@@ -35,7 +35,8 @@ from services import clearance_hold, illness_guard
 from services import heart_rate_caution
 from services import interference
 from services import plan_inputs
-from domain import day_preference, power_targets
+from domain import day_preference, power_targets, ride_terrain
+from domain.duration_range import duration_range
 from services import rest_days
 from services import plan_coherence
 from services import plan_commitments
@@ -1429,13 +1430,96 @@ def _with_class_watts(day: dict, ftp: float | None) -> dict:
     """``day`` with the watts its class sets at the profile ``ftp``
     (:func:`domain.power_targets.with_class_target`, ai-trainer-ops#391 C1).
 
-    Only a ride has watts: a run, a walk or a gym day is left as it is.
+    Only a ride has watts: a run, a walk or a gym day is left as it is. A
+    terrain ride (MTB, gravel) has none either: power swings with the ground
+    there, and it is guided by feel or heart rate (ai-trainer-ops#391 C3).
     """
     if not isinstance(day, dict):
         return day
     return power_targets.with_class_target(
-        day, ftp, ride=schemas.day_sport(day) == schemas.DEFAULT_PLAN_SPORT
+        day,
+        ftp,
+        ride=schemas.day_sport(day) == schemas.DEFAULT_PLAN_SPORT,
+        terrain=ride_terrain.is_terrain_day(day),
     )
+
+
+# The writers whose sessions a long-ride day widens (ai-trainer-ops#391 C3):
+# the plan's own writers. Not the athlete's edit of a day (their length is
+# theirs), and not the writers that only hold, restore or mark sessions, whose
+# changed days would otherwise be lengthened on the way.
+LONG_RIDE_WRITERS = frozenset(
+    {
+        "generate",
+        "history_rebuild",
+        "history_review",
+        "nightly_maintenance",
+        "adapt",
+        "auto_adapt",
+        "ride_review",
+        "coach_chat",
+        "next_ride",
+    }
+)
+
+
+async def _with_long_ride_windows(
+    db: AsyncSession,
+    user: models.User,
+    plan: list[dict],
+    *,
+    asked: set,
+    base_by_key: dict,
+    trigger: str,
+    today: str,
+) -> list[dict]:
+    """``plan`` with the endurance rides this write asks for on a long-ride day
+    set to the long-ride window (``domain.ride_terrain``, ai-trainer-ops#391 C3).
+
+    Not a session this write made shorter than it was: a ride cut for time
+    stays cut. Nor a chat session shorter than the window: the coach wrote the
+    length the athlete asked for (review of PR #1451). The athlete's history is
+    read only when a session is left to widen on a weekend.
+    """
+
+    def upper(day: dict) -> int | None:
+        return duration_range(day)[1]
+
+    def wanted_short(day: dict) -> bool:
+        before = base_by_key.get(_key(day))
+        now = upper(day)
+        if now is None:
+            return False
+        if isinstance(before, dict) and (upper(before) or 0) > now:
+            return True
+        return trigger == "coach_chat" and now < ride_terrain.LONG_RIDE_WINDOW[0]
+
+    widen = {
+        _key(day)
+        for day in plan
+        if isinstance(day, dict)
+        and _key(day) in asked
+        and str(day.get("date") or "") >= today
+        and ride_terrain.weekday_name(day.get("date")) in ride_terrain.WEEKEND
+        and not wanted_short(day)
+    }
+    if not widen:
+        return plan
+    rides = await crud.get_ride_metrics_history(db, user.id, limit=120)
+    day_names = ride_terrain.long_ride_days(
+        rides,
+        training_days=user.training_days,
+        today=date.fromisoformat(today),
+    )
+    if not day_names:
+        return plan
+    window = ride_terrain.long_ride_window(rides, today=date.fromisoformat(today))
+    return [
+        ride_terrain.with_long_ride_window(day, day_names, window)
+        if isinstance(day, dict) and _key(day) in widen
+        else day
+        for day in plan
+    ]
 
 
 def _to_canonical_day(day: dict) -> dict:
@@ -1549,6 +1633,18 @@ async def _enforce_and_persist(
         else day
         for day in proposed_plan
     ]
+    # An endurance ride on a long-ride day is a window of two to four hours
+    # (ai-trainer-ops#391 C3), before the gate: a cap the athlete set wins.
+    if source.trigger in LONG_RIDE_WRITERS:
+        proposed_plan = await _with_long_ride_windows(
+            db,
+            user,
+            proposed_plan,
+            asked=asked,
+            base_by_key=base_by_key,
+            trigger=source.trigger,
+            today=today,
+        )
     enforced = sanitize_plan_for_constraints(proposed_plan, constraints)
     # Locked and read fresh (#282): the merge below protects whatever changed
     # since the trigger read the plan, which only works if this is the plan as

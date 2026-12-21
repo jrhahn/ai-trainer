@@ -149,7 +149,58 @@ def _target(value: object) -> dict | None:
     return {"low": int(low), "high": int(high)}
 
 
-def with_class_target(day: dict, ftp: float | None, *, ride: bool) -> dict:
+# A watt range in a day's words, with the word that leads into it: "at
+# 165–225 W", "(165-225 W)", "bei 165 bis 225 Watt". Struck from a terrain
+# ride's words, which would otherwise quote the cap its target no longer has
+# (review of PR #1451).
+_WATT_RANGE_IN_WORDS = re.compile(
+    r"\s*\(\s*\d{2,4}\s*(?:–|-|—|to|bis)\s*\d{2,4}\s*(?:W|watts?)\b[^)]*\)"
+    r"|,?\s*(?:\b(?:at|around|bei|mit|um)\s+|@\s*)?\d{2,4}\s*(?:–|-|—|to|bis)\s*"
+    r"\d{2,4}\s*(?:W|watts?)\b",
+    re.IGNORECASE,
+)
+
+
+def _without_watt_ranges(text: str) -> str:
+    stripped = _WATT_RANGE_IN_WORDS.sub("", text)
+    return stripped if text[:1].isspace() else stripped.lstrip()
+
+
+def without_watts(day: dict) -> dict:
+    """``day`` with no watt target and no interval watts: a terrain ride
+    (ai-trainer-ops#391 C3), where power swings with the ground and a cap is
+    no guide. A watt range its words quote is struck; its heart-rate target
+    and the rest of its words stay; a synonym of a class is written as the
+    class."""
+    if not isinstance(day, dict):
+        return day
+    changed = {k: v for k, v in day.items() if k not in ("targetPower", "target_power")}
+    for key in _TEXT_FIELDS:
+        text = day.get(key)
+        if isinstance(text, str):
+            changed[key] = _without_watt_ranges(text)
+    points = day.get("keyFocusPoints")
+    if isinstance(points, list):
+        changed["keyFocusPoints"] = [
+            _without_watt_ranges(p) if isinstance(p, str) else p for p in points
+        ]
+    session = session_class(day.get("workoutType"))
+    if session is not None and day.get("workoutType") != session:
+        changed["workoutType"] = session
+    intervals = day.get("intervals")
+    if isinstance(intervals, list):
+        changed["intervals"] = [
+            {k: v for k, v in interval.items() if k != "power"}
+            if isinstance(interval, dict)
+            else interval
+            for interval in intervals
+        ]
+    return changed if changed != day else day
+
+
+def with_class_target(
+    day: dict, ftp: float | None, *, ride: bool, terrain: bool = False
+) -> dict:
     """``day`` with the watts its class sets at ``ftp``.
 
     ``ride`` says whether the day is a ride: a run, a walk or a gym session has
@@ -159,9 +210,14 @@ def with_class_target(day: dict, ftp: float | None, *, ride: bool) -> dict:
     target the writer set that differs is replaced, and where the day's words
     quote that range ("135–180 W") they quote the new one. An interval session
     of a harder class keeps its target: the intervals carry its watts.
+
+    A ``terrain`` ride (MTB, gravel: ``domain.ride_terrain``) gets no watts at
+    all, whatever its class (ai-trainer-ops#391 C3): :func:`without_watts`.
     """
     if not isinstance(day, dict) or not ride:
         return day
+    if terrain:
+        return without_watts(day)
     raw = day.get("workoutType")
     session = session_class(raw)
     target = class_target(session, ftp)
