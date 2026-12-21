@@ -52,19 +52,20 @@ _ASKS_LEAVE = re.compile(
     r"|would\s+you\s+like\s+me\s+to|want\s+me\s+to)\b",
     re.IGNORECASE,
 )
-# What it asks leave for: to enter, take over or change something.
-_ENTER_VERB = re.compile(
-    r"\b(?:ein(?:tragen|planen|bauen)|übernehmen|ändern|anpassen|umstellen"
-    r"|verschieben|umbauen|tauschen|speichern|festhalten|eintrage|übernehme"
-    r"|ändere|anpasse|umstelle|verschiebe|add|enter|put|update|change|save"
-    r"|apply|schedule|move|swap|adjust|make)\b",
+# What it asks leave for: to enter "this" into the plan ("Soll ich das so
+# eintragen?", "Shall I add it?"), or to change the plan itself ("Soll ich den
+# Plan anpassen?"). A verb that offers something new ("Want me to make it
+# easier next week?") is no leave for the change already saved (review of
+# #1457).
+_ENTER_THIS = re.compile(
+    r"\b(?:das|es|dies(?:e|en)?|so|this|that|it|these|those)\b.*"
+    r"\b(?:ein(?:tragen|trage|planen|plane)|übernehmen|übernehme|speichern"
+    r"|festhalten|so\s+lassen|add|enter|save|apply|put\s+(?:it|this|that)\s+in)\b",
     re.IGNORECASE,
 )
-# ...about the change just made: "das", "es", "so", "den Plan", "this", "it".
-_THIS_CHANGE = re.compile(
-    r"\b(?:das|es|dies(?:e|en)?|so|den\s+plan|deinen\s+plan|im\s+plan"
-    r"|in\s+(?:den|deinen)\s+plan|this|that|it|these|those|the\s+plan"
-    r"|your\s+plan|the\s+change|these\s+changes)\b",
+_CHANGE_PLAN = re.compile(
+    r"\b(?:den|deinen|im|in\s+(?:den|deinen)|the|your)\s+plan\b"
+    r"|\bplan\s+(?:an|um)\b",
     re.IGNORECASE,
 )
 
@@ -135,7 +136,7 @@ def asks_leave_for(sentence: str, days: list[date], today: date | None) -> bool:
     # A question about another day is another offer.
     if any(re.search(rf"\b{word}\b", asked) for word in _ALL_DAY_WORDS):
         return False
-    return bool(_ENTER_VERB.search(asked)) and bool(_THIS_CHANGE.search(asked))
+    return bool(_ENTER_THIS.search(asked) or _CHANGE_PLAN.search(asked))
 
 
 # A sentence ends at ".", "!" or "?" followed by a space, or at a line break.
@@ -148,12 +149,18 @@ _ENTERED = {
     "German": "Ich habe es so in deinen Plan eingetragen.",
     "English": "I've added it to your plan.",
 }
-# The reply already says the change is made.
+# The reply already says the change is entered, in the coach's own voice or
+# with the plan named: "Ich habe Montag frei gemacht", "I've moved it", "ist
+# eingetragen". A bare "is now" or "changed" says no such thing ("The long ride
+# is now harder"; review of #1457).
 _SAYS_ENTERED = re.compile(
-    r"\b(?:eingetragen|angepasst|geändert|umgestellt|verschoben|getauscht"
-    r"|gestrichen|ersetzt|gemacht|eingeplant|ist\s+jetzt|steht\s+jetzt|added"
-    r"|updated|changed|moved|made|set"
-    r"|swapped|replaced|entered|is\s+now)\b",
+    r"\beingetragen\b|\bin\s+(?:deinem|deinen|your)\s+plan\b"
+    r"|\b(?:ich|wir)\s+(?:habe|haben|hab)\b[^.!?\n]{0,80}?\b(?:angepasst|geändert"
+    r"|umgestellt|verschoben|getauscht|gestrichen|ersetzt|gemacht|eingeplant)\b"
+    r"|\b(?:habe|hab)\s+ich\b[^.!?\n]{0,80}?\b(?:angepasst|geändert|umgestellt"
+    r"|verschoben|getauscht|gestrichen|ersetzt|gemacht|eingeplant)\b"
+    r"|\b(?:i|we)(?:['’]ve|\s+have)\s+(?:\w+\s+){0,3}?(?:added|updated|changed"
+    r"|moved|swapped|replaced|entered|made|set|put|switched|cleared)\b",
     re.IGNORECASE,
 )
 

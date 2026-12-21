@@ -706,22 +706,25 @@ async def apply_plan_proposal(
         for update in proposal.get("updates") or []
         if isinstance(update, dict) and str(update.get("date") or "") >= today
     ]
-    commit = await plan_pipeline.commit_plan_updates(
-        db,
-        user,
-        updates,
-        base_plan=plan,
-        source="coach_proposal",
-        timezone_name=timezone_name,
-        gap_days_within=PLAN_HORIZON_DAYS,
-    )
-    changed = {
-        str(change["date"])
-        for change in commit.applied_changes
-        if change.get("applied")
-    }
-    if not changed:
-        raise ProposalGone(message_id)
+    # In a savepoint of its own: a write that changes no day is undone here,
+    # whatever the caller does with the 409 (review of #1457).
+    async with db.begin_nested():
+        commit = await plan_pipeline.commit_plan_updates(
+            db,
+            user,
+            updates,
+            base_plan=plan,
+            source="coach_proposal",
+            timezone_name=timezone_name,
+            gap_days_within=PLAN_HORIZON_DAYS,
+        )
+        changed = {
+            str(change["date"])
+            for change in commit.applied_changes
+            if change.get("applied")
+        }
+        if not changed:
+            raise ProposalGone(message_id)
     resolved[PROPOSAL] = "accepted"
     # A new dict, so the JSON column sees the change.
     message.offers_json = {**offers, "resolved": resolved}

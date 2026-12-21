@@ -2711,7 +2711,9 @@ def test_an_entered_change_is_read_without_the_leave_question():
     )
 
     assert result.updates == [BOULDERING] and result.proposed == []
-    assert result.reply == "Samstag ist jetzt Bouldertag."
+    assert result.reply == (
+        "Samstag ist jetzt Bouldertag. Ich habe es so in deinen Plan eingetragen."
+    )
     assert result.raw_reply.endswith("Soll ich das so eintragen?")
     # The #317 checks read the model's own words.
     assert not cs.never_asks_to_change(TODAY, SATURDAY)(

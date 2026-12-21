@@ -156,6 +156,28 @@ describe('a plan change the coach only offered', () => {
   })
 })
 
+describe('an offer without a stored reply', () => {
+  it('cannot be tapped: there is nothing to enter it by', () => {
+    show({ ...offered(), id: undefined })
+
+    expect(screen.getByRole('button', { name: 'Add to plan' })).toBeDisabled()
+  })
+
+  it('a tap changes only its own reply in the store', async () => {
+    mockApply.mockResolvedValue({ plan: [], planUpdateCount: 1, daySummaries: [] })
+    const other: ChatMessage = { id: 'm0', role: 'assistant', content: 'Earlier.', timestamp: 't0' }
+    useAppStore.setState({ chatHistory: [other, offered()] })
+    const user = userEvent.setup()
+    show(offered())
+
+    await user.click(screen.getByRole('button', { name: 'Add to plan' }))
+
+    await waitFor(() => expect(useAppStore.getState().chatHistory[1].planUpdateCount).toBe(1))
+    expect(useAppStore.getState().chatHistory[0]).toEqual(other)
+    expect(useAppStore.getState().chatHistory[1].daySummaries).toBeUndefined()
+  })
+})
+
 describe('an offered change from the history', () => {
   const stored = (resolved: Record<string, 'accepted' | 'dismissed'>) => ({
     id: 'm1',

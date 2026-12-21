@@ -112,7 +112,12 @@ def test_only_a_proposal_that_does_not_claim_a_change_is_offered(mode, claim, of
     [
         (
             "Montag ist jetzt Bouldern statt der Ausfahrt. Soll ich das so eintragen?",
-            "Montag ist jetzt Bouldern statt der Ausfahrt.",
+            "Montag ist jetzt Bouldern statt der Ausfahrt. "
+            "Ich habe es so in deinen Plan eingetragen.",
+        ),
+        (
+            "Montag ist eingetragen: Bouldern. Soll ich das so übernehmen?",
+            "Montag ist eingetragen: Bouldern.",
         ),
         (
             "Klar. Soll ich dir am Montag Bouldern eintragen?",
@@ -146,8 +151,12 @@ def test_in_english_the_confirmation_is_english():
         True,
     )
     assert _strip(
-        "Monday is now a rest day. Do you want me to update Monday?", german=False
-    ) == ("Monday is now a rest day.", True)
+        "I've made Monday a rest day. Do you want me to update Monday?", german=False
+    ) == ("I've made Monday a rest day.", True)
+    # "Is now" says nothing was entered (review of #1457): the reply says so.
+    assert _strip(
+        "Monday is now harder. Shall I add this to your plan?", german=False
+    ) == ("Monday is now harder. I've added it to your plan.", True)
 
 
 @pytest.mark.parametrize(
@@ -161,6 +170,10 @@ def test_in_english_the_confirmation_is_english():
         "Montag ist frei. Wie fühlen sich deine Beine an?",
         # Asks leave, but for nothing to enter.
         "Montag ist frei. Soll ich dir erklären, warum?",
+        # Offers something new, with no day named (review of #1457).
+        "Monday is off. Want me to make it easier next week?",
+        "Montag ist frei. Soll ich es dir nächste Woche leichter machen?",
+        "Monday is off. Should I change it if the weather turns?",
         # No question at all.
         "Montag ist frei. Soll ich das so eintragen.",
         "",
@@ -480,10 +493,19 @@ async def test_an_offer_a_constraint_now_blocks_enters_nothing(
         )
         await db.commit()
 
+    async with TestSessionLocal() as db:
+        history_before = len(await crud.list_plan_day_history(db, user.id))
+
     tapped = await client.post(_tap(body["messageId"]), headers=auth_headers)
 
     assert tapped.status_code == 409
     assert (await _stored_day(user.id, 2))["workoutType"] == "endurance"
+    # Nothing of the write stays behind (review of #1457).
+    async with TestSessionLocal() as db:
+        assert len(await crud.list_plan_day_history(db, user.id)) == history_before
+        row = await db.get(models.ChatMessage, body["messageId"])
+        assert row.offers_json["resolved"] == {}
+        assert row.plan_update_count is None
 
 
 @pytest.mark.asyncio
