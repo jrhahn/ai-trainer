@@ -504,11 +504,16 @@ async def observe_athlete_memory_fact(
         rewords = trusted or existing.status != "user_confirmed"
         if rewords:
             holder = await _new_value_holder(db, existing, cleaned_fact, fact_key)
-            if holder is not None:
+            if holder is _KEEP_WORDS:
+                rewords = False
+            elif holder is not None:
                 # Another fact of the category already says the new value: that
                 # one goes on, and this one leaves as its duplicate.
                 _retire_fact(existing, learning_hygiene.RETIRED_DUPLICATE, now)
                 existing = holder
+                # The holder's own standing decides: an automated write does
+                # not re-classify what the athlete confirmed (#387).
+                rewords = trusted or existing.status != "user_confirmed"
         existing.observation_count += 1
         existing.last_confirmed_at = now
         existing.updated_at = now
@@ -583,6 +588,11 @@ async def _matching_fact(
     return best[1], best[2]
 
 
+# ``_new_value_holder``'s answer when the new words belong to a row that must
+# not carry on.
+_KEEP_WORDS = object()
+
+
 async def _new_value_holder(
     db: AsyncSession, fact: models.AthleteMemoryFact, text: str, key: str
 ) -> models.AthleteMemoryFact | None:
@@ -596,7 +606,7 @@ async def _new_value_holder(
         fact.fact
     ) == learning_hygiene.figures_of(text):
         return None
-    return await db.scalar(
+    holder = await db.scalar(
         select(models.AthleteMemoryFact).where(
             models.AthleteMemoryFact.user_id == fact.user_id,
             models.AthleteMemoryFact.category == fact.category,
@@ -604,6 +614,15 @@ async def _new_value_holder(
             models.AthleteMemoryFact.id != fact.id,
         )
     )
+    if holder is None:
+        return None
+    if holder.status == "rejected" or (
+        holder.retired_reason in learning_hygiene.NEVER_REVIVED
+    ):
+        # The athlete rejected that value, or a rule found it no knowledge: it
+        # does not carry on, and the stored fact keeps its words.
+        return _KEEP_WORDS
+    return holder
 
 
 async def athlete_memory_observation_counts(

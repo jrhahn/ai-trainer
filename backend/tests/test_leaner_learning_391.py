@@ -1313,3 +1313,70 @@ async def test_a_new_value_another_row_already_holds_carries_on_in_that_row():
         assert holder.observation_count == 2
         assert old.status == "archived"
         assert old.retired_reason == hygiene.RETIRED_DUPLICATE
+
+
+async def _holder(db, user_id, text, **values) -> models.AthleteMemoryFact:
+    row = models.AthleteMemoryFact(
+        user_id=user_id,
+        fact=text,
+        fact_key=text.casefold(),
+        category="general",
+        first_observed_at=NOW,
+        last_confirmed_at=NOW,
+        updated_at=NOW,
+        **values,
+    )
+    db.add(row)
+    await db.flush()
+    return row
+
+
+@pytest.mark.asyncio
+async def test_a_confirmed_holder_keeps_its_kind_against_an_automated_write():
+    async with TestSessionLocal() as db:
+        user_id = await _user(db)
+        await crud.observe_athlete_memory_fact(
+            db, user_id, fact="Strength takes 40 min", observed_at=NOW
+        )
+        holder = await _holder(
+            db,
+            user_id,
+            "Strength takes 47 min",
+            status="user_confirmed",
+            kind="fact",
+            confidence=0.9,
+        )
+        result = await crud.observe_athlete_memory_fact(
+            db,
+            user_id,
+            fact="Strength takes 47 min",
+            kind="observation",
+            observed_at=NOW + timedelta(days=1),
+        )
+        assert result.id == holder.id
+        assert holder.kind == "fact"
+        assert holder.status == "user_confirmed"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "values",
+    [{"status": "rejected"}, {"status": "archived", "retired_reason": "junk"}],
+)
+async def test_a_rejected_or_junk_holder_does_not_carry_on(values):
+    async with TestSessionLocal() as db:
+        user_id = await _user(db)
+        old = await crud.observe_athlete_memory_fact(
+            db, user_id, fact="Strength takes 40 min", observed_at=NOW
+        )
+        holder = await _holder(db, user_id, "Strength takes 47 min", **values)
+        result = await crud.observe_athlete_memory_fact(
+            db,
+            user_id,
+            fact="Strength takes 47 min",
+            observed_at=NOW + timedelta(days=1),
+        )
+        assert result.id in (old.id, holder.id)
+        assert holder.status == values["status"]
+        assert old.status == "active"
+        assert old.fact == "Strength takes 40 min"
