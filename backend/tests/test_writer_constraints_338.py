@@ -4,12 +4,13 @@ them (review of 2026-11-01, ai-trainer-ops#338 C5)."""
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 
 import crud
 from services import plan_maintenance, plan_pipeline
+from services.dates import app_today
 from tests.conftest import TestSessionLocal
 from tests.test_plan_writers_priors import _day, _user_with
 from tests.test_ride_review_billing_244 import ACTIVITY, _plan_and_user
@@ -50,7 +51,7 @@ def _types(constraints) -> list[str]:
 async def test_the_nightly_check_reads_the_athletes_limits(
     monkeypatch, seen_constraints
 ):
-    today = date.today()
+    today = app_today()
     plan = [_day(today - timedelta(days=1), "intervals")] + [
         _day(today + timedelta(days=offset), "endurance") for offset in range(14)
     ]

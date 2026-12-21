@@ -24,6 +24,8 @@ from tests.conftest import TestSessionLocal
 
 
 def _iso(days: int) -> str:
+    # The app's day, which the night below runs on too: a night on another
+    # zone's day failed these tests between 23:00 and 24:00 UTC.
     return (app_today() + timedelta(days=days)).isoformat()
 
 
@@ -267,9 +269,7 @@ async def _history_dates(user_id: str) -> set[str]:
 async def _night(user_id: str) -> bool:
     async with TestSessionLocal() as db:
         user = await crud.get_user_by_id(db, user_id)
-        changed = await plan_maintenance.maintain_user_training_plan(
-            db, user, timezone_name="UTC"
-        )
+        changed = await plan_maintenance.maintain_user_training_plan(db, user)
         await db.commit()
         return changed
 

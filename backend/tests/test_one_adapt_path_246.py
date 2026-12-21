@@ -34,6 +34,8 @@ BACKEND = pathlib.Path(__file__).resolve().parents[1]
 
 
 def _iso(days: int) -> str:
+    # The app's day, which the night below runs on too: a night on another
+    # zone's day failed these tests between 23:00 and 24:00 UTC.
     return (app_today() + timedelta(days=days)).isoformat()
 
 
@@ -154,12 +156,10 @@ async def test_both_triggers_send_the_model_the_same_context(
 
     async with TestSessionLocal() as db:
         night = await crud.get_user_by_id(db, night_id)
-        assert await plan_maintenance.maintain_user_training_plan(
-            db, night, timezone_name="UTC"
-        )
+        assert await plan_maintenance.maintain_user_training_plan(db, night)
         session = await crud.get_user_by_id(db, session_id)
         await plan_maintenance.adapt_after_feedback(
-            db, session, await _plan(session_id), feedback, timezone_name="UTC"
+            db, session, await _plan(session_id), feedback
         )
         await db.commit()
 
@@ -215,9 +215,7 @@ async def test_the_nights_narration_is_billed_to_its_own_step(
 
     async with TestSessionLocal() as db:
         user = await crud.get_user_by_id(db, user_id)
-        assert await plan_maintenance.maintain_user_training_plan(
-            db, user, timezone_name="UTC"
-        )
+        assert await plan_maintenance.maintain_user_training_plan(db, user)
         await db.commit()
 
     assert sources == ["step:coach-narration"]
@@ -241,9 +239,7 @@ async def test_a_failed_narration_keeps_the_nightly_plan(
 
     async with TestSessionLocal() as db:
         user = await crud.get_user_by_id(db, user_id)
-        assert await plan_maintenance.maintain_user_training_plan(
-            db, user, timezone_name="UTC"
-        )
+        assert await plan_maintenance.maintain_user_training_plan(db, user)
         await db.commit()
 
     assert {d["date"]: d["workoutType"] for d in await _plan(user_id)}[
