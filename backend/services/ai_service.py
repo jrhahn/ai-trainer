@@ -2330,9 +2330,11 @@ def _one_day_ahead(
     The model gives such a day as ``affectedUntil``, and the span from today
     to it is no situation that lasts: the days before it are not affected
     (ai-trainer-ops#397). So the reply changes or offers that day and no other
-    up to it; or it changes none and names that day and no day before it.
-    A reply that changes today, or names it, answers a situation that started
-    already, and the span check holds it as before (ai-trainer-ops#344).
+    up to it, whatever other days it names: a day it names is one it decided
+    on ("Sunday's long ride stays"). Or it changes none and names that day and
+    no day before it. A reply that changes today, or changes nothing and names
+    today, answers a situation that started already, and the span check holds
+    it as before (ai-trainer-ops#344).
     """
     if today is None or until is None or until <= today:
         return False

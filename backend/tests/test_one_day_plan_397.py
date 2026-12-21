@@ -72,10 +72,15 @@ def _bouldering(day: date) -> dict:
         # Entered or offered on that day, whatever else the reply says.
         ("Ich habe dir Samstag Bouldern eingetragen.", [_bouldering(SATURDAY)]),
         ("Soll ich Samstag Bouldern eintragen?", [_bouldering(SATURDAY)]),
+        # Other days named beside the change are days the reply decided on.
+        (
+            "Heute bleibt die lockere Runde, Samstag ist jetzt Bouldern.",
+            [_bouldering(SATURDAY)],
+        ),
         # Nothing changed, a question about that day alone.
         ("Gehst du am Samstag statt der langen Ausfahrt bouldern?", []),
     ],
-    ids=["entered", "offered", "asked"],
+    ids=["entered", "offered", "entered-naming-today", "asked"],
 )
 def test_a_plan_for_one_day_ahead_leaves_no_day_in_its_span(response, updates):
     assert ai_service._left_in_span(response, updates, _plan(), TODAY, SATURDAY) == ()
