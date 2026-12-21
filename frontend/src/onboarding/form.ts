@@ -139,6 +139,13 @@ function normalizeTrainingGoal(goal: unknown): OnboardingForm['trainingGoal'] {
 
 type Connections = { strava: StravaConnection | null; intervals: IntervalsConnection | null }
 
+const ASSESSMENT_METHODS: readonly NonNullable<OnboardingForm['assessmentMethod']>[] = ['intervals', 'strava', 'manual']
+
+/** A saved way the form knows, or nothing picked: the saved progress is parsed, not checked. */
+function normalizeAssessmentMethod(method: unknown): OnboardingForm['assessmentMethod'] {
+  return ASSESSMENT_METHODS.find((known) => known === method) ?? null
+}
+
 function defaultAssessmentMethod(userProfile: UserProfile | null, connections: Connections): OnboardingForm['assessmentMethod'] {
   const hasManualMetrics = Boolean(userProfile?.currentFTP || userProfile?.maxHeartRate)
   if (hasManualMetrics) return 'manual'
@@ -185,7 +192,7 @@ export function initialForm(
     trainingGoal,
     raceDate: trainingGoal === 'race' ? saved.raceDate : '',
     raceDescription: trainingGoal === 'race' ? saved.raceDescription : '',
-    assessmentMethod: saved.assessmentMethod,
+    assessmentMethod: normalizeAssessmentMethod(saved.assessmentMethod),
     fitnessLevel: saved.fitnessLevel,
     // Absent in progress saved before ai-trainer-ops#43.
     sports: saved.sports ?? base.sports,

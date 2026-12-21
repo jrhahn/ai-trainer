@@ -665,6 +665,7 @@ describe('OnboardingPage', () => {
     expect(screen.queryByLabelText('API Key')).not.toBeInTheDocument()
     expect(screen.getByText('Choose a way to continue.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Continue' })).toHaveAccessibleDescription('Choose a way to continue.')
 
     // Neither costs more than a tap: intervals.icu opens its key form…
     await user.click(intervals)
@@ -678,6 +679,7 @@ describe('OnboardingPage', () => {
     expect(without).toHaveAttribute('aria-pressed', 'true')
     expect(intervals.className).toBe(without.className.replace('border-amber-500 bg-amber-50', 'border-gray-200 hover:border-amber-300'))
     expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Continue' })).not.toHaveAttribute('aria-describedby')
   })
 
   it('reads step 4 in German with "Erst mal ohne" (ai-trainer-ops#391 U7)', async () => {

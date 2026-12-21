@@ -7,7 +7,7 @@ import { setPlan } from '../queries/plan'
 import { clearOnboardingProgress } from '../lib/onboardingStorage'
 import LegalLinks from '../components/LegalLinks'
 import { DaysStep, GoalStep, SportsStep } from '../components/onboarding/QuestionSteps'
-import AssessmentStep from '../components/onboarding/AssessmentStep'
+import AssessmentStep, { CHOOSE_HINT_ID } from '../components/onboarding/AssessmentStep'
 import KeyStep from '../components/onboarding/KeyStep'
 import SummaryStep from '../components/onboarding/SummaryStep'
 import { useAiKeyStep } from '../hooks/useAiKeyStep'
@@ -358,6 +358,10 @@ export default function OnboardingPage() {
               <button
                 onClick={handleContinue}
                 disabled={!canNext()}
+                // Says why it waits on step 4 before a way is picked (ai-trainer-ops#391 U7).
+                aria-describedby={
+                  step === STEP_ASSESSMENT && form.assessmentMethod === null ? CHOOSE_HINT_ID : undefined
+                }
                 className="flex-1 bg-amber-500 text-gray-950 rounded-xl py-2.5 text-sm font-semibold hover:bg-amber-600 disabled:opacity-50 transition-colors"
               >
                 {step === STEP_ASSESSMENT && connectedForAnalysis && keyStatusKnown && !keyRequired

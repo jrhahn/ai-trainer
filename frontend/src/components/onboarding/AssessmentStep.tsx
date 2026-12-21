@@ -6,6 +6,9 @@ import { useLanguage, useT } from '../../i18n'
 import { setupGuideUrl } from '../../utils/links'
 import type { OnboardingForm } from '../../onboarding/form'
 
+/** The line under the cards that says why Continue waits; the button points to it. */
+export const CHOOSE_HINT_ID = 'assessment-choose-hint'
+
 /** Step 4: how the coach learns the athlete's fitness, intervals.icu first
  *  (ai-trainer-ops#20, #274: out of `OnboardingPage`).
  *
@@ -128,7 +131,9 @@ export default function AssessmentStep({
             </button>
           </div>
           {form.assessmentMethod === null && (
-            <p className="mt-4 text-xs text-gray-500">{t('Choose a way to continue.')}</p>
+            <p id={CHOOSE_HINT_ID} aria-live="polite" className="mt-4 text-xs text-gray-500">
+              {t('Choose a way to continue.')}
+            </p>
           )}
           {form.assessmentMethod === 'intervals' && (
             <div className="mt-4 space-y-3">
