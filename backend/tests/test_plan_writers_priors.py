@@ -27,6 +27,7 @@ from services import (
 )
 from domain import athlete_states
 from domain.availability import SESSION_CAP
+from services.dates import app_today
 from tests.conftest import TestSessionLocal
 
 BACK_TO_BACK = plan_priors.PriorDeparture(
@@ -177,7 +178,7 @@ def _day(on: date, kind: str) -> dict:
 
 @pytest.mark.asyncio
 async def test_a_day_that_still_breaks_a_hard_prior_carries_a_note_until_it_is_fixed():
-    first = date.today() + timedelta(days=2)
+    first = app_today() + timedelta(days=2)
     second = first + timedelta(days=1)
     user_id = await _user_with([_day(first, "intervals"), _day(second, "endurance")])
 
@@ -213,7 +214,7 @@ async def test_a_day_that_still_breaks_a_hard_prior_carries_a_note_until_it_is_f
 @pytest.mark.asyncio
 async def test_a_note_is_no_change_to_the_day():
     """Notes follow the plan; refreshing one is not a change to narrate or record."""
-    first = date.today() + timedelta(days=2)
+    first = app_today() + timedelta(days=2)
     user_id = await _user_with(
         [_day(first, "intervals"), _day(first + timedelta(days=1), "intervals")]
     )
@@ -274,7 +275,7 @@ async def test_the_rewrite_for_a_prior_does_not_use_up_the_validation_budget():
 
 @pytest.mark.asyncio
 async def test_a_note_that_cannot_be_judged_does_not_cost_the_write(monkeypatch):
-    first = date.today() + timedelta(days=2)
+    first = app_today() + timedelta(days=2)
     user_id = await _user_with([_day(first, "endurance")])
 
     async def broken(*args, **kwargs):
@@ -475,8 +476,8 @@ async def _ill_from_today(
         await crud.record_state(
             db,
             user_id,
-            athlete_states.StatedState(kind, date.today(), ends_on),
-            date.today(),
+            athlete_states.StatedState(kind, app_today(), ends_on),
+            app_today(),
         )
         await db.commit()
 
@@ -486,14 +487,14 @@ async def test_intensity_in_a_stated_state_carries_a_note():
     """Lasting tiredness: intensity in an illness is guarded by code since
     ai-trainer-ops#384 (``illness_guard``), so the note is shown on a state
     that is still a prior only."""
-    first = date.today() + timedelta(days=1)
+    first = app_today() + timedelta(days=1)
     user_id = await _user_with(
         [_day(first, "endurance"), _day(first + timedelta(days=3), "endurance")]
     )
     await _ill_from_today(
         user_id,
         athlete_states.KIND_TIRED,
-        date.today() + timedelta(days=athlete_states.TIRED_EASY_DAYS - 1),
+        app_today() + timedelta(days=athlete_states.TIRED_EASY_DAYS - 1),
     )
 
     async with TestSessionLocal() as db:
@@ -516,7 +517,7 @@ async def test_intensity_in_a_stated_state_carries_a_note():
 @pytest.mark.asyncio
 async def test_the_nightly_job_is_told_when_it_reschedules_into_an_illness(monkeypatch):
     """The issue's sequence: ill since Monday, Tuesday's VO2 missed, 02:00."""
-    today = date.today()
+    today = app_today()
     yesterday = today - timedelta(days=1)
     # Tomorrow is a rest day: without one, a new account with no rides would
     # have the moved session turned into rest by the rule of ops#178, and this
@@ -577,7 +578,7 @@ async def _plan_of(user_id: str) -> list[dict]:
 @pytest.mark.asyncio
 async def test_a_week_over_the_stated_hours_is_noted_on_its_sessions_only():
     """Advice for these writers, but worth a note (ai-trainer-ops#116)."""
-    monday = date.today() + timedelta(days=7 - date.today().weekday())
+    monday = app_today() + timedelta(days=7 - app_today().weekday())
     plan = [
         _day(monday + timedelta(days=offset), "endurance") for offset in (0, 2, 4)
     ] + [_day(monday + timedelta(days=offset), "rest") for offset in (1, 3, 5, 6)]

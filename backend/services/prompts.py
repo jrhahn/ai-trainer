@@ -3957,7 +3957,7 @@ def update_memory_user(
     writer filed a German exchange in English 14 times out of 16, and kept
     English notes English when the athlete wrote German (ai-trainer-ops#258).
     """
-    today = today or date.today()
+    today = today or app_today()
     return (
         f"Today is {today.isoformat()}.\n\n"
         f"Existing notes:\n{current_memory or '(none)'}\n\n"
