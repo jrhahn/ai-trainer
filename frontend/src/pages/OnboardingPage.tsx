@@ -81,8 +81,8 @@ export default function OnboardingPage() {
   const update = (key: keyof OnboardingForm, value: OnboardingForm[keyof OnboardingForm]) =>
     setForm((f) => ({ ...f, [key]: value }))
 
-  // An analysis error belongs to the way it came from: after "I'll enter
-  // sessions myself" the summary still said intervals.icu had refused the key
+  // An analysis error belongs to the way it came from: after "Without for
+  // now" the summary still said intervals.icu had refused the key
   // (ai-trainer-ops#212).
   const selectMethod = (method: OnboardingForm['assessmentMethod']) => {
     setError('')
@@ -100,6 +100,9 @@ export default function OnboardingPage() {
     if (step === 1) return form.sports.length > 0
     if (step === 3) return form.trainingDays.length > 0
     if (step === 2 && form.trainingGoal === 'race') return form.raceDate.trim().length > 0
+    // Two equal ways on and neither preselected (ai-trainer-ops#391 U7): the
+    // athlete picks one, and the step says so under its options.
+    if (step === STEP_ASSESSMENT && form.assessmentMethod === null) return false
     if (step === STEP_ASSESSMENT && form.assessmentMethod === 'strava')
       return Boolean(stravaConnection)
     if (step === STEP_ASSESSMENT && form.assessmentMethod === 'intervals')

@@ -520,21 +520,22 @@ export const DE: Record<string, string> = {
   'Analysing rides and generating your plan…': 'Fahrten werden ausgewertet, dein Plan wird erstellt …',
   'This takes about 30 seconds.': 'Das dauert etwa 30 Sekunden.',
   'How should we assess your fitness?': 'Wie sollen wir deine Fitness einschätzen?',
-  'Connect intervals.icu for automatic analysis of your last 7 rides, or log your sessions yourself.':
-    'Verbinde intervals.icu, damit deine letzten 7 Fahrten automatisch ausgewertet werden, oder trag deine Einheiten selbst ein.',
+  'Choose one. Both lead to your plan.': 'Wähl eins von beiden. Beide führen zu deinem Plan.',
   'Connect intervals.icu': 'intervals.icu verbinden',
-  'Recommended. Analyses your last 7 rides with your intervals.icu API key.':
-    'Empfohlen. Wertet deine letzten 7 Fahrten mit deinem intervals.icu-API-Schlüssel aus.',
+  'Analyses your last 7 rides with your intervals.icu API key.':
+    'Wertet deine letzten 7 Fahrten mit deinem intervals.icu-API-Schlüssel aus.',
   'On Strava? Connect your Garmin, Wahoo or other device to intervals.icu (free) as well: rides that come only through Strava do not reach us.':
     'Bei Strava? Verbinde auch dein Garmin, Wahoo oder anderes Gerät mit intervals.icu (kostenlos): Fahrten, die nur über Strava kommen, erreichen uns nicht.',
   'Connect with Strava': 'Mit Strava verbinden',
   'Analyses your last 7 rides to estimate FTP and training zones.':
     'Wertet deine letzten 7 Fahrten aus, um FTP und Trainingszonen zu schätzen.',
-  "I'll enter sessions myself": 'Ich trage meine Einheiten selbst ein',
+  'Without for now': 'Erst mal ohne',
   'The coach starts from your answers and learns from the sessions you log.':
     'Der Coach startet mit deinen Antworten und lernt aus den Einheiten, die du einträgst.',
-  'Connect intervals.icu to continue with automatic activity analysis.':
-    'Verbinde intervals.icu, um mit automatischer Auswertung weiterzumachen.',
+  'You can connect intervals.icu later in Settings.': 'intervals.icu kannst du später in den Einstellungen verbinden.',
+  'Connect intervals.icu to continue, or choose “Without for now”.':
+    'Verbinde intervals.icu, um weiterzumachen, oder wähl „Erst mal ohne“.',
+  'Choose a way to continue.': 'Wähl einen Weg, um weiterzumachen.',
   'Connect Strava to continue with automatic activity analysis.': 'Verbinde Strava, um mit automatischer Auswertung weiterzumachen.',
   'Add your Gemini key': 'Füge deinen Gemini-Schlüssel hinzu',
   'This deployment does not provide a model, so your coach runs on your own Google Gemini key. It stays on this server, encrypted at rest, and is used only for your own plans and chats.':

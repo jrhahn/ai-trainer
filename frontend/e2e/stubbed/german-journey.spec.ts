@@ -87,8 +87,8 @@ test('a German account goes from sign-up to a chat error without English', async
   // confusing timeout on the final button.
   const next = page.getByRole('button', { name: /^weiter$/i }).first()
   for (let step = 0; step < 10 && (await next.isVisible()); step++) {
-    // Step 4 opens on intervals.icu for a new account (ai-trainer-ops#213).
-    if (step === 3) await page.getByRole('button', { name: 'Ich trage meine Einheiten selbst ein', exact: false }).click()
+    // Step 4 preselects nothing for a new account (ai-trainer-ops#391 U7).
+    if (step === 3) await page.getByRole('button', { name: 'Erst mal ohne', exact: false }).click()
     await next.click()
   }
   let releaseWrite = () => {}

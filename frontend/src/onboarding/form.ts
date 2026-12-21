@@ -82,7 +82,8 @@ export type OnboardingForm = {
   raceDescription: string
   // intervals.icu first (ai-trainer-ops#20): it is where this audience already
   // keeps its data, and it carries none of Strava's API-terms risk.
-  assessmentMethod: 'intervals' | 'strava' | 'manual'
+  // `null` until a new athlete picks one (ai-trainer-ops#391 U7).
+  assessmentMethod: 'intervals' | 'strava' | 'manual' | null
   // The three answers the planner needs most (ai-trainer-ops#43).
   sports: Sport[]
   trainingDays: Weekday[]
@@ -143,10 +144,11 @@ function defaultAssessmentMethod(userProfile: UserProfile | null, connections: C
   if (hasManualMetrics) return 'manual'
   if (connections.intervals) return 'intervals'
   if (connections.strava) return 'strava'
-  // The recommended path, with its key form open, for a new account: a
-  // tester who tapped "Weiter" on a preselected "Ich trage selbst ein" got a
-  // plan built from nothing (ai-trainer-ops#213). One tap still picks manual.
-  return 'intervals'
+  // Nothing preselected for a new account: connecting intervals.icu and
+  // "Erst mal ohne" are two equal choices (ai-trainer-ops#391 U7). Neither is
+  // taken by a tap on "Weiter" alone either: a tester who did that on a
+  // preselected manual card got a plan built from nothing (ai-trainer-ops#213).
+  return null
 }
 
 function defaultForm(userProfile: UserProfile | null, connections: Connections): OnboardingForm {

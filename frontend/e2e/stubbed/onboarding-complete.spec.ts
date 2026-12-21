@@ -131,7 +131,7 @@ async function onboardThoroughly(page: Page, athlete: ReturnType<typeof newAthle
 
   // Step 4 — the assessment source. Entering sessions yourself is the one that
   // needs no provider round trip.
-  await choose('enter sessions myself')
+  await choose('Without for now')
   await continueButton(page).click()
 
   // The summary reads back the answers ai-trainer-ops#43 added (hours went with #116).
