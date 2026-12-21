@@ -311,6 +311,10 @@ def _coach_result(parsed: dict, response: str) -> dict:
         "reported_state": _reported_state_of(parsed),
         # Entered or offered (ai-trainer-ops#391 C8); None when left out.
         "change_mode": change_mode.change_mode_of(parsed.get("changeMode")),
+        # The arrangement the chat records before the plan write (#667). The
+        # chat reads it from here, and until ai-trainer-ops#396 it was left out,
+        # so no reply recorded one.
+        "planCommitment": parsed.get("planCommitment"),
         "sources": parsed.get("sources") or [],
         "ride_note_update": parsed.get("ride_note_update"),
         "ride_label_update": parsed.get("ride_label_update"),
@@ -2314,6 +2318,41 @@ def _unchanged_in_span(
     return tuple(sorted(set(left)))
 
 
+def _one_day_ahead(
+    response: str,
+    updates: list[dict],
+    today: datetime.date | None,
+    until: datetime.date | None,
+) -> bool:
+    """Whether the reply speaks of its ``until`` alone, a day after today: a
+    plan the athlete states for one day ("on Monday I go bouldering").
+
+    The model gives such a day as ``affectedUntil``, and the span from today
+    to it is no situation that lasts: the days before it are not affected
+    (ai-trainer-ops#397). So the reply changes or offers that day and no other
+    up to it; or it changes none and names that day and no day before it.
+    A reply that changes today, or names it, answers a situation that started
+    already, and the span check holds it as before (ai-trainer-ops#344).
+    """
+    if today is None or until is None or until <= today:
+        return False
+    changed = {
+        when
+        for u in updates
+        if isinstance(u, dict)
+        and (when := _iso_date_of(u.get("date"))) is not None
+        and today <= when <= until
+    }
+    if changed:
+        return changed == {until}
+    if not _mentions_day(response, until, today):
+        return False
+    return not any(
+        _mentions_day(response, today + datetime.timedelta(days=n), today)
+        for n in range((until - today).days)
+    )
+
+
 def _left_in_span(
     response: str,
     updates: list[dict],
@@ -2324,7 +2363,10 @@ def _left_in_span(
     """The days from today to ``until`` that hold a session the reply neither
     changes nor names (ai-trainer-ops#344). The coach says how long the reported
     situation affects the plan; every session in that span is its decision,
-    and one it does not mention it has not made."""
+    and one it does not mention it has not made. A plan for one day ahead
+    spans nothing (ai-trainer-ops#397)."""
+    if _one_day_ahead(response, updates, today, until):
+        return ()
     return tuple(
         when
         for when in _unchanged_in_span(updates, plan, today, until)
@@ -2337,6 +2379,7 @@ def _span_fields(
     plan: list[dict] | None,
     today: datetime.date | None,
     until: datetime.date | None,
+    response: str = "",
 ) -> str | None:
     """What the fields say about a change over several days, for the count
     beside ``_announced_span`` (ai-trainer-ops#266); ``None`` when they cannot
@@ -2346,11 +2389,14 @@ def _span_fields(
     session up to it is left as it was, the case the prose check looks for in
     the wording. ``clean``: no such span, or every session in it changed. A
     reply without ``affectedUntil`` counts as clean: the field is optional and
-    empty means nothing lasts.
+    empty means nothing lasts. So does a plan for one day ahead, which the
+    check leaves alone (ai-trainer-ops#397).
     """
     if plan is None or today is None:
         return None
     if until is None or until <= today:
+        return "clean"
+    if _one_day_ahead(response, updates, today, until):
         return "clean"
     return "found" if _unchanged_in_span(updates, plan, today, until) else "clean"
 
@@ -2450,7 +2496,9 @@ def _reply_findings(
         ),
         span_claim=span_claim,
         left_in_span=left_in_span,
-        span_fields=_span_fields(updates, plan, today, result.get("affected_until"))
+        span_fields=_span_fields(
+            updates, plan, today, result.get("affected_until"), result["response"]
+        )
         if one_day_at_most
         else None,
     )
@@ -2537,8 +2585,12 @@ def _standing_request(departures: list[PriorDeparture]) -> str:
     return "\n".join(lines)
 
 
-def _rewrite_request(findings: _Findings) -> str:
-    """What the coach is told before it writes the reply a second time."""
+def _rewrite_request(findings: _Findings, language: str | None = None) -> str:
+    """What the coach is told before it writes the reply a second time.
+
+    ``language``: the reply's language. The request is in English, and a
+    rewrite it asked for about a German reply came back in English while the
+    request did not name the language (ai-trainer-ops#397)."""
     parts = ["Automatic check, not the athlete:"]
     if findings.numbers:
         parts.append(
@@ -2620,6 +2672,8 @@ def _rewrite_request(findings: _Findings) -> str:
             "it depends on and what you still need to know from the athlete."
         )
     parts.append("Write your whole reply again, in the same JSON form.")
+    if language and not findings.language:
+        parts.append(f"Write it in {language}, the language of this conversation.")
     return " ".join(parts)
 
 
@@ -3030,10 +3084,11 @@ async def ask_trainer(
     retry_messages = [
         *messages,
         {"role": "assistant", "content": raw},
-        {"role": "user", "content": _rewrite_request(findings)},
+        {"role": "user", "content": _rewrite_request(findings, reply_language)},
     ]
+    first_only_language = findings.only_language()
     try:
-        if findings.only_language():
+        if first_only_language:
             rewritten = await _reply_translated(provider, result, findings.language)
         else:
             rewritten, _raw = await _ask_trainer_reply(
@@ -3044,19 +3099,31 @@ async def ask_trainer(
         # it. A 5xx or a timeout on the rewrite threw it away (ai-trainer-ops#120).
         rewritten = result
     else:
-        # Judged against the first context: the request names the very numbers it
-        # objects to, and a context holding them would explain them away.
-        findings = _reply_findings(
-            rewritten,
-            audited_context,
-            prior_check,
-            current_ftp,
-            question,
-            reply_language,
-            plan,
-            today_date,
-            summaries_held=provider == "gemini",
-        )
+
+        def judged(reply: dict) -> _Findings:
+            # Judged against the first context: the request names the very
+            # numbers it objects to, and a context holding them would explain
+            # them away.
+            return _reply_findings(
+                reply,
+                audited_context,
+                prior_check,
+                current_ftp,
+                question,
+                reply_language,
+                plan,
+                today_date,
+                summaries_held=provider == "gemini",
+            )
+
+        findings = judged(rewritten)
+        # A rewrite asked about something else that came back in the other
+        # language is translated, not sent as it is (ai-trainer-ops#397). One
+        # that was a translation already is not translated twice.
+        if findings.language and not first_only_language:
+            rewritten, findings = await _rewrite_in_language(
+                provider, rewritten, findings, judged
+            )
     rewritten["rewritten"] = True
     rewritten["rewrite_reasons"] = rewrite_reasons
     rewritten["draft_affected_until"] = draft_affected_until
@@ -3121,6 +3188,20 @@ def _without_added_quotes(translated: str, original: str) -> str:
     if _quote_pair(original.strip()) or not _quote_pair(translated):
         return translated
     return translated[1:-1].strip()
+
+
+async def _rewrite_in_language(
+    provider: str, rewritten: dict, findings: _Findings, judge
+) -> tuple[dict, _Findings]:
+    """``rewritten`` translated into the language ``findings`` names, and its
+    findings judged again by ``judge``; as it was when the translation fails.
+    The first draft was in the right language, so the conversation's language
+    is never what the rewrite should change (ai-trainer-ops#397)."""
+    try:
+        translated = await _reply_translated(provider, rewritten, findings.language)
+    except (AIRateLimitError, AIResponseFormatError, AIProviderError):
+        return rewritten, findings
+    return translated, judge(translated)
 
 
 async def _reply_translated(provider: str, reply: dict, language: str) -> dict:

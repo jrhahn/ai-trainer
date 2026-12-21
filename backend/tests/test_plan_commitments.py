@@ -10,12 +10,13 @@ not protect the day that day was written *for*.
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 
 import pytest
 
 import crud
-from services import plan_commitments, plan_pipeline
+from services import ai_service, plan_commitments, plan_pipeline
 from services.dates import app_today
 from services.prompts import plan_commitments_section
 from tests.conftest import TestSessionLocal
@@ -376,6 +377,41 @@ async def test_the_coach_reply_records_the_arrangement(
     assert [c.text for c in active] == [
         "Krafttraining am Freitag, damit Samstag die Intervalle stehen."
     ]
+
+
+@pytest.mark.asyncio
+async def test_the_model_s_arrangement_is_recorded_through_the_real_reply(
+    client, auth_headers, monkeypatch
+):
+    """The path production takes: the model's JSON, read by ``ask_trainer``
+    into the result the chat records from (ai-trainer-ops#396). The test above
+    hands the chat a result that already carries the field, so it passed while
+    the reader dropped it and no reply recorded an arrangement."""
+    start, end = _dates(2, offset=0)
+    text = "Today strength, so that tomorrow's intervals land well."
+
+    async def model(provider, system_prompt, messages, **kwargs):
+        return json.dumps(
+            {
+                "response": "Agreed: strength today, intervals tomorrow.",
+                "claims": {"planChanged": False, "ftpChanged": False},
+                "planCommitment": {"startDate": start, "endDate": end, "text": text},
+            }
+        )
+
+    monkeypatch.setattr(ai_service, "_chat_history", model)
+
+    response = await client.post(
+        "/api/v1/ai/ask-trainer",
+        headers=auth_headers,
+        json={"question": "Strength today, intervals tomorrow, ok?"},
+    )
+
+    assert response.status_code == 200
+    async with TestSessionLocal() as db:
+        user = await crud.get_user_by_email(db, "rider@example.com")
+        active = await crud.list_active_plan_commitments(db, user.id, today=start)
+    assert [(c.start_date, c.end_date, c.text) for c in active] == [(start, end, text)]
 
 
 @pytest.mark.asyncio
