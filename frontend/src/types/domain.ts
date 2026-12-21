@@ -214,6 +214,16 @@ export interface ChatMessage {
   // The coach's sentence per day the reply changed, beside its text and stored
   // with it (ai-trainer-ops#266).
   daySummaries?: Array<{ date: string; summary: string }>
+  // A plan change the coach only offered: nothing of it is saved until the
+  // athlete taps "Add to plan" under the reply. Stored with the reply like the
+  // offers above (ai-trainer-ops#391 C8).
+  planProposal?: PlanProposal | null
+}
+
+/** A plan change offered under a coach reply, not saved (ai-trainer-ops#391 C8). */
+export interface PlanProposal {
+  updates?: Array<{ date: string; title?: string | null }>
+  daySummaries?: Array<{ date: string; summary: string }>
 }
 
 export interface StravaConnection {

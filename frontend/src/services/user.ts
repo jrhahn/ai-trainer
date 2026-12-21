@@ -353,6 +353,7 @@ export function chatMessageFromServer(stored: ChatMessageSchema): ChatMessage {
   if (offers?.raceProposal && !resolved.raceProposal) message.raceProposal = offers.raceProposal
   if (offers?.profileProposal && !resolved.profileProposal)
     message.profileProposal = offers.profileProposal as ChatMessage['profileProposal']
+  if (offers?.planProposal && !resolved.planProposal) message.planProposal = offers.planProposal
   return message
 }
 

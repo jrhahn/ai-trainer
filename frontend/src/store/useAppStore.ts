@@ -187,6 +187,8 @@ interface AppState {
   setOnboarded: (v: boolean) => void
   resetAll: () => void
   addChatMessage: (msg: ChatMessage) => void
+  /** Change the stored message ``id`` in place: an offer under it was answered. */
+  updateChatMessage: (id: string, patch: Partial<ChatMessage>) => void
   setCoachMemory: (memory: string) => void
   setRaceEvents: (events: RaceEvent[]) => void
   addRaceEvent: (event: RaceEvent) => void
@@ -307,6 +309,10 @@ export const useAppStore = create<AppState>()(
     },
     addChatMessage: (msg) =>
       set((state) => ({ chatHistory: [...state.chatHistory, msg] })),
+    updateChatMessage: (id, patch) =>
+      set((state) => ({
+        chatHistory: state.chatHistory.map((msg) => (msg.id === id ? { ...msg, ...patch } : msg)),
+      })),
     setCoachMemory: (memory) => set({ coachMemory: memory }),
     setRaceEvents: (events) => set({ raceEvents: events }),
     addRaceEvent: (event) =>

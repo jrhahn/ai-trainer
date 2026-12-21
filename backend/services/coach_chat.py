@@ -28,6 +28,7 @@ from domain.availability import (
     WEEKDAYS,
     weekday_label_for,
 )
+from domain import change_mode
 from domain import (
     age_health,
     conditions,
@@ -38,11 +39,12 @@ from domain import (
     red_flags,
 )
 from services import chat_capture
+from services import metrics
 from services import plan_commitments
 from services import plan_pipeline
 from services import reply_notes
 from services import rest_days
-from services.dates import app_today_iso
+from services.dates import app_today, app_today_iso
 from services.prompts import PLAN_HORIZON_DAYS
 from services.plan_constraints import (
     blocked_dates,
@@ -84,9 +86,14 @@ class ReplyOutcome:
     # no change, and "1 day modified" under it was the app agreeing with a reply
     # that claimed a correction it never made (2026-11-29).
     plan_updates: list[dict] = field(default_factory=list)
+    # The change the reply only offers, with its button (ai-trainer-ops#391 C8):
+    # nothing of it is saved until the athlete taps it.
+    plan_proposal: dict | None = None
 
 
-def offers_for_storage(captured: chat_capture.Captured) -> dict | None:
+def offers_for_storage(
+    captured: chat_capture.Captured, plan_proposal: dict | None = None
+) -> dict | None:
     """The offers under the reply as the response gives them, to store with it.
 
     camelCase like the response, plus ``resolved``, empty until the athlete
@@ -103,6 +110,8 @@ def offers_for_storage(captured: chat_capture.Captured) -> dict | None:
             offers[key] = schema.model_validate(value).model_dump(
                 mode="json", by_alias=True
             )
+    if plan_proposal:
+        offers["planProposal"] = plan_proposal
     if not offers:
         return None
     offers["resolved"] = {}
@@ -402,6 +411,17 @@ async def apply_reply(
             )
         )
 
+    # Entered or only offered (ai-trainer-ops#391 C8). An offered change is
+    # kept with the reply, after the same filters an entered one passes, and
+    # saved only when the athlete taps it (``apply_plan_proposal``).
+    mode = result.get("change_mode")
+    plan_proposal: dict | None = None
+    if plan_updates and change_mode.proposes(
+        mode, (result.get("claims") or {}).get("plan_changed")
+    ):
+        plan_proposal = _plan_proposal(plan_updates, result.get("day_summaries"))
+        plan_updates = []
+
     # --- Phase 7: Persist inferred user ride feedback ---
     ride_note_update = result.pop("ride_note_update", None)
     if ride_note_update and isinstance(ride_note_update, dict):
@@ -469,7 +489,7 @@ async def apply_reply(
         flagged_constraint_dates=flagged_constraint_dates or None,
         notes=notes or None,
     )
-    assistant_message.offers_json = offers_for_storage(captured)
+    assistant_message.offers_json = offers_for_storage(captured, plan_proposal)
     assistant_message.rationale_json = {
         name: text for name in _RATIONALE_FIELDS if (text := result.get(name))
     } or None
@@ -485,9 +505,11 @@ async def apply_reply(
     # coach that reschedules Thursday and commits to it in one turn must not have
     # its own Thursday edit blocked, and commit_plan_updates does not respect
     # pins, so it goes through (#667).
-    await _record_plan_commitment(
-        db, current_user, result.get("planCommitment"), timezone_name
-    )
+    # An offered change commits to nothing yet.
+    if plan_proposal is None:
+        await _record_plan_commitment(
+            db, current_user, result.get("planCommitment"), timezone_name
+        )
 
     # Apply plan updates if any — through the shared constraint-respecting pipeline.
     changed_dates: set[str] = set()
@@ -519,6 +541,22 @@ async def apply_reply(
         if item.get("date") in changed_dates
     ]
     assistant_message.day_summaries_json = day_summaries or None
+    # An entered change is not asked about: a question asking leave for it is
+    # taken out of the reply, which then says it is entered (ai-trainer-ops#391
+    # C8). The athlete read "Soll ich das so eintragen?" as nothing done.
+    if changed_dates:
+        response, stripped = change_mode.without_leave_question(
+            result["response"],
+            sorted(_date.fromisoformat(day) for day in changed_dates),
+            today=app_today(None, timezone_name),
+            german=notes_in_german,
+        )
+        metrics.record_prose_check(
+            check="leave_question", prose=stripped, fields=mode or "absent"
+        )
+        if stripped:
+            result["response"] = response
+            assistant_message.content = response
     # The coach changed nothing, or changed nothing that went through, yet the
     # stored plan breaks the athlete's limit: the same gate shortens it (#185).
     # Keyed on the stored plan alone, so a rejected coach edit of an over-limit
@@ -604,7 +642,119 @@ async def apply_reply(
         day_summaries=day_summaries,
         message_id=assistant_message.id,
         plan_updates=effective_updates,
+        plan_proposal=plan_proposal,
     )
+
+
+class ProposalNotFound(Exception):
+    """The message is not the athlete's, or offers no plan change."""
+
+
+class ProposalGone(Exception):
+    """The offered change no longer applies: dismissed, or nothing of it
+    would change the plan as it stands now."""
+
+
+@dataclass
+class ProposalApplied:
+    """What the tap on an offered change entered (ai-trainer-ops#391 C8)."""
+
+    plan: list[dict]
+    offers: dict
+    plan_update_count: int
+    day_summaries: list[dict]
+
+
+PROPOSAL = "planProposal"
+
+
+async def apply_plan_proposal(
+    db: AsyncSession,
+    user: models.User,
+    message_id: str,
+    *,
+    timezone_name: str | None,
+) -> ProposalApplied:
+    """Enter the change the coach offered under reply ``message_id``.
+
+    The athlete tapped "Add to plan". The offer is checked again against the
+    plan as it is now: a day that is over is left out, and the write goes
+    through the same pipeline as a chat change, so the athlete's constraints
+    and the health holds apply. When none of its days would change, nothing
+    is entered (:class:`ProposalGone`). A second tap enters nothing twice.
+    """
+    message = await crud.get_chat_message_for_update(db, user.id, message_id)
+    offers = message.offers_json if message is not None else None
+    proposal = offers.get(PROPOSAL) if isinstance(offers, dict) else None
+    if message is None or not isinstance(proposal, dict):
+        raise ProposalNotFound(message_id)
+    resolved = dict(offers.get("resolved") or {})
+    row = await crud.get_training_plan(db, user.id)
+    plan = row.plan if row is not None else []
+    if resolved.get(PROPOSAL) == "accepted":
+        return ProposalApplied(
+            plan=plan,
+            offers=offers,
+            plan_update_count=message.plan_update_count or 0,
+            day_summaries=list(message.day_summaries_json or []),
+        )
+    if PROPOSAL in resolved:
+        raise ProposalGone(message_id)
+    today = app_today_iso(None, timezone_name)
+    updates = [
+        update
+        for update in proposal.get("updates") or []
+        if isinstance(update, dict) and str(update.get("date") or "") >= today
+    ]
+    commit = await plan_pipeline.commit_plan_updates(
+        db,
+        user,
+        updates,
+        base_plan=plan,
+        source="coach_proposal",
+        timezone_name=timezone_name,
+        gap_days_within=PLAN_HORIZON_DAYS,
+    )
+    changed = {
+        str(change["date"])
+        for change in commit.applied_changes
+        if change.get("applied")
+    }
+    if not changed:
+        raise ProposalGone(message_id)
+    resolved[PROPOSAL] = "accepted"
+    # A new dict, so the JSON column sees the change.
+    message.offers_json = {**offers, "resolved": resolved}
+    count = len({str(u.get("date")) for u in updates} & changed)
+    day_summaries = [
+        item
+        for item in proposal.get("daySummaries") or []
+        if isinstance(item, dict) and item.get("date") in changed
+    ]
+    # The reply now reads as one that changed the plan, after a reload too.
+    message.plan_update_count = count or None
+    message.day_summaries_json = day_summaries or None
+    await db.flush()
+    return ProposalApplied(
+        plan=commit.plan,
+        offers=message.offers_json,
+        plan_update_count=count,
+        day_summaries=day_summaries,
+    )
+
+
+def _plan_proposal(updates: list[dict], summaries: object) -> dict:
+    """An offered change as it is stored with the reply and shown under it:
+    the updates the tap applies and the coach's sentence per day."""
+    dates = {str(u.get("date")) for u in updates}
+    return {
+        "updates": [dict(u) for u in updates],
+        "daySummaries": [
+            item
+            for item in summaries or []
+            if isinstance(item, dict) and item.get("date") in dates
+        ],
+    }
 
 
 # The app's own notes under a coach reply, in the athlete's language: an

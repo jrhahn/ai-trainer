@@ -838,7 +838,7 @@ describe('AIChat', () => {
     await userEvent.click(screen.getByRole('button', { name: /Send message/i }))
 
     await waitFor(() => {
-      expect(screen.getByText('I changed 1 day in your plan.')).toBeInTheDocument()
+      expect(screen.getByText('Saved to your plan: 1 day changed.')).toBeInTheDocument()
     })
 
     const updatedDay = getPlan().find((d) => d.date === tomorrow)
@@ -870,7 +870,7 @@ describe('AIChat', () => {
     await userEvent.click(screen.getByRole('button', { name: /Send message/i }))
 
     await waitFor(() => {
-      expect(screen.getByText('I changed 1 day in your plan.')).toBeInTheDocument()
+      expect(screen.getByText('Saved to your plan: 1 day changed.')).toBeInTheDocument()
     })
 
     const plan = getPlan()

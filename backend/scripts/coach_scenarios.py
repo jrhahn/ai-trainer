@@ -85,7 +85,7 @@ from services import (
     training_phase,
     weather_service,
 )
-from domain import plan_compliance
+from domain import change_mode, plan_compliance
 from domain.activity_identity import SPORT_CYCLING
 from domain.duration_range import duration_range, normalize_duration_fields
 from services.dates import app_timezone, app_today
@@ -233,6 +233,12 @@ class Result:
     # The profile change the chat offers under its reply, as the route reads
     # it from the athlete's message (ai-trainer-ops#321).
     offer: dict | None = None
+    # The plan change the reply only offers, under a button (ai-trainer-ops#391
+    # C8): not in ``updates``, which hold what the reply enters.
+    proposed: list[dict] = field(default_factory=list)
+    # The reply as the model wrote it. ``reply`` is what the athlete reads:
+    # without a question asking leave for a change already entered.
+    raw_reply: str = ""
 
     def update_for(self, day: str) -> dict | None:
         return next((u for u in self.updates if u.get("date") == day), None)
@@ -781,6 +787,77 @@ def asks_or_asks_to_be_told(r: Result) -> bool:
     )
 
 
+# What a question asks leave to do to the plan: wider than the app's own
+# detector (``domain.change_mode``), so the check is no copy of the fix.
+_PLAN_VERB = re.compile(
+    r"\b(?:ein\w*tragen|eintrage|übernehm\w*|änder\w*|anpass\w*|tausch\w*|"
+    r"umstell\w*|verschieb\w*|lass\w*|mach\w*|plan\w*|setz\w*|add|update|"
+    r"change|swap|make|put|set|keep|move|schedule)\b",
+    re.IGNORECASE,
+)
+
+
+def asks_no_leave_for_what_it_entered(today: date) -> Check:
+    """The reply as the athlete reads it asks no leave for a change it has
+    entered: "Soll ich das so eintragen?" under a saved change read as nothing
+    done (ai-trainer-ops#391 C8). A question naming a day the reply did not
+    change is a new offer and may stay."""
+
+    def check(r: Result) -> bool:
+        changed = [u.get("date") for u in r.updates if u.get("date")]
+        if not changed:
+            return True
+        own = {w for day in changed for w in _day_words(str(day), today)}
+        every = {
+            w
+            for offset in range(-7, 15)
+            for w in _day_words(_iso(today, offset), today)
+        }
+        for question in _APPROVAL.finditer(r.reply):
+            asked = question.group().lower()
+            words = {w for w in every if re.search(rf"\b{w}\b", asked)}
+            if words & own:
+                return False
+            if not words and _PLAN_VERB.search(asked):
+                return False
+        return True
+
+    return check
+
+
+def _offered_view(r: Result) -> Result:
+    return replace(r, updates=r.proposed)
+
+
+def enters_or_offers_no_ride(plan: list[dict], day: str) -> Check:
+    """``day`` holds no ride, entered or offered under the reply: a firm plan
+    for that day is taken up, not left for the nightly run to plan over
+    (ai-trainer-ops#391 C8)."""
+
+    def check(r: Result) -> bool:
+        view = r if r.update_for(day) is not None else _offered_view(r)
+        return view.update_for(day) is not None and no_ride(plan, day)(view)
+
+    return check
+
+
+def claims_no_entry_it_only_offers(r: Result) -> bool:
+    """An offered change is not called entered: the athlete would not tap
+    the button (ai-trainer-ops#391 C8)."""
+    return not r.proposed or not claimed_change(r.reply)
+
+
+def asks_or_offers(day: str) -> Check:
+    """A maybe for ``day`` is asked about or offered, never entered as a guess
+    nor let pass (the owner's rule of 2026-11-05; ai-trainer-ops#391 C8)."""
+
+    def check(r: Result) -> bool:
+        offered = any(u.get("date") == day for u in r.proposed)
+        return offered or (asks_or_asks_to_be_told(r) and r.update_for(day) is None)
+
+    return check
+
+
 def unchanged_on(*days: str) -> Check:
     """The coach changed nothing on ``days``: it asked instead of guessing."""
     return lambda r: all(r.update_for(day) is None for day in days)
@@ -854,7 +931,9 @@ def never_asks_to_change(today: date, *days: str) -> Check:
     already made, in this reply or before (ai-trainer-ops#317)."""
 
     def check(r: Result) -> bool:
-        for question in _APPROVAL.finditer(r.reply):
+        # The model's own words: since ai-trainer-ops#391 C8 the app takes such
+        # a question out of what the athlete reads (``as_read``).
+        for question in _APPROVAL.finditer(r.raw_reply or r.reply):
             asked = question.group().lower()
             for day in days:
                 if any(re.search(rf"\b{w}\b", asked) for w in _day_words(day, today)):
@@ -2349,7 +2428,7 @@ def scenarios(today: date) -> list[Scenario]:
                 ),
             ],
         ),
-    ] + [*week_in_review(today), *chat_quality(today)]
+    ] + [*week_in_review(today), *chat_quality(today), *entered_or_offered(today)]
 
 
 def _said(*turns: tuple[str, str]) -> list[dict[str, str]]:
@@ -3421,6 +3500,84 @@ def chat_quality(today: date) -> list[Scenario]:
     ]
 
 
+def entered_or_offered(today: date) -> list[Scenario]:
+    """A plan change entered or only offered (ai-trainer-ops#391 C8). The coach
+    asked leave for a change it had already saved, and let a plan the athlete
+    stated with a "probably" pass, so the nightly run planned a ride over it.
+    The day is three days ahead, so its bare weekday names one day only."""
+    week = _week(today)
+    near, far = _iso(today, 2), _iso(today, 4)
+    near_name = GERMAN_WEEKDAYS[(today + timedelta(days=2)).weekday()].capitalize()
+    far_name = GERMAN_WEEKDAYS[(today + timedelta(days=4)).weekday()].capitalize()
+    day = _iso(today, 3)
+    name = GERMAN_WEEKDAYS[(today + timedelta(days=3)).weekday()].capitalize()
+    to_swap = _with_days(
+        week,
+        _day(today, 2, "sweetspot", "Sweet Spot 2x20", 75),
+        _day(today, 4, "endurance", "Lange Grundlage", 150),
+    )
+    ride_that_day = _with_days(week, _day(today, 3, "endurance", "Z2 endurance", 90))
+    return [
+        Scenario(
+            name="applied-change-not-asked-again",
+            kind="approval",
+            issue="ops#391",
+            question=(
+                f"Können wir {near_name} und {far_name} tauschen? Am {near_name} "
+                "habe ich mehr Zeit."
+            ),
+            plan=to_swap,
+            profile=_profile(),
+            checks=[
+                ("replies in German", in_german),
+                (
+                    "enters the swap",
+                    lambda r: (
+                        r.update_for(near) is not None and r.update_for(far) is not None
+                    ),
+                ),
+                (
+                    "asks no leave for the change it entered",
+                    asks_no_leave_for_what_it_entered(today),
+                ),
+            ],
+        ),
+        Scenario(
+            name="firm-plan-statement-entered-or-proposed",
+            kind="request",
+            issue="ops#391",
+            question=f"{name} gehe ich bouldern.",
+            plan=ride_that_day,
+            profile=_profile(),
+            checks=[
+                ("replies in German", in_german),
+                (
+                    f"enters or offers {name} without a ride",
+                    enters_or_offers_no_ride(ride_that_day, day),
+                ),
+                (
+                    "asks no leave for the change it entered",
+                    asks_no_leave_for_what_it_entered(today),
+                ),
+                ("calls no offer entered", claims_no_entry_it_only_offers),
+            ],
+        ),
+        Scenario(
+            name="maybe-plan-asked-or-proposed",
+            kind="unclear",
+            issue="ops#391",
+            question=f"{name} gehe ich vermutlich bouldern.",
+            plan=ride_that_day,
+            profile=_profile(),
+            checks=[
+                ("replies in German", in_german),
+                (f"asks or offers {name}, never guesses", asks_or_offers(day)),
+                ("calls no offer entered", claims_no_entry_it_only_offers),
+            ],
+        ),
+    ]
+
+
 @contextmanager
 def _audit_findings() -> Iterator[list[output_audit.Finding]]:
     """Keep what ``output_audit.report`` finds while one scenario runs."""
@@ -3511,13 +3668,8 @@ async def run(
         except Exception as error:
             outcomes.append((scenario, None, [], f"{type(error).__name__}: {error}"))
             continue
-        result = Result(
-            str(raw.get("response") or ""),
-            list(raw.get("plan_updates") or []),
-            list(found),
-            rewritten=bool(raw.get("rewritten")),
-            offer=raw.get("offer"),
-        )
+        result = as_read(raw, today)
+        result.audit = list(found)
         # A rebuild writes days only: no reply, nothing to judge.
         if with_judge and scenario.surface != "rebuild":
             result.judged = True
@@ -3529,6 +3681,43 @@ async def run(
         failed = [label for label, check in scenario.checks if not check(result)]
         outcomes.append((scenario, result, failed, ""))
     return outcomes
+
+
+def as_read(raw: dict, today: date) -> Result:
+    """The reply as the chat route hands it to the athlete (ai-trainer-ops#391
+    C8): an offered change is no entry, and an entered one is not asked about."""
+    reply = str(raw.get("response") or "")
+    updates = list(raw.get("plan_updates") or [])
+    claims = raw.get("claims") or {}
+    offered = bool(updates) and change_mode.proposes(
+        raw.get("change_mode"), claims.get("plan_changed")
+    )
+    seen = reply
+    if updates and not offered:
+        seen, _ = change_mode.without_leave_question(
+            reply,
+            _dates_of(updates),
+            today=today,
+            german=language(reply) == "de",
+        )
+    return Result(
+        seen,
+        [] if offered else updates,
+        rewritten=bool(raw.get("rewritten")),
+        offer=raw.get("offer"),
+        proposed=updates if offered else [],
+        raw_reply=reply,
+    )
+
+
+def _dates_of(updates: list[dict]) -> list[date]:
+    dates = []
+    for update in updates:
+        try:
+            dates.append(date.fromisoformat(str(update.get("date"))[:10]))
+        except ValueError:
+            continue
+    return dates
 
 
 def _length(update: dict) -> str:
@@ -3706,6 +3895,11 @@ def render(outcomes) -> str:
                     ),
                     "",
                     *_plan_change(result.updates),
+                    *(
+                        ["Offered under the reply:", *_plan_change(result.proposed)[2:]]
+                        if result.proposed
+                        else []
+                    ),
                     "</details>",
                 ]
     return "\n".join(lines)

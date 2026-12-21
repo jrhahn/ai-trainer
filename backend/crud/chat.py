@@ -149,6 +149,21 @@ def _at_or_after(when: datetime | None, since: datetime | None) -> bool:
     return when >= since
 
 
+async def get_chat_message_for_update(
+    db: AsyncSession, user_id: str, message_id: str
+) -> models.ChatMessage | None:
+    """The athlete's message ``message_id``, locked to the end of the
+    transaction, so two taps on one offer apply it once (ai-trainer-ops#391 C8)."""
+    return await db.scalar(
+        select(models.ChatMessage)
+        .where(
+            models.ChatMessage.id == message_id,
+            models.ChatMessage.user_id == user_id,
+        )
+        .with_for_update()
+    )
+
+
 async def resolve_chat_offer(
     db: AsyncSession, user_id: str, message_id: str, kind: str, outcome: str
 ) -> dict | None:

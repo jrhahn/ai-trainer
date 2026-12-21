@@ -88,8 +88,15 @@ export const DE: Record<string, string> = {
   'Answer: {question}': 'Antwort: {question}',
   Send: 'Senden',
   'Skip for now': 'Später',
-  'I changed 1 day in your plan.': 'Ich habe 1 Tag in deinem Plan geändert.',
-  'I changed {count} days in your plan.': 'Ich habe {count} Tage in deinem Plan geändert.',
+  'Saved to your plan: 1 day changed.': 'Im Plan eingetragen: 1 Tag geändert.',
+  'Saved to your plan: {count} days changed.': 'Im Plan eingetragen: {count} Tage geändert.',
+  // A plan change the coach only offered (ai-trainer-ops#391 C8).
+  'Suggested, not in your plan yet': 'Vorschlag, noch nicht eingetragen',
+  'Add to plan': 'Eintragen',
+  'This change no longer fits your plan. Nothing was changed.':
+    'Diese Änderung passt nicht mehr zu deinem Plan. Es wurde nichts geändert.',
+  'Could not add it to your plan. Please try again.':
+    'Das konnte nicht eingetragen werden. Bitte versuch es noch einmal.',
   Sources: 'Quellen',
   // The app's own note under a coach reply (ai-trainer-ops#262).
   'From the app': 'Von der App',
@@ -804,6 +811,7 @@ export const DE: Record<string, string> = {
   'Counted. Your plan now has this session on {day}.': 'Gezählt. Dein Plan hat diese Einheit jetzt am {day}.',
   'Your plan has changed since, so nothing was moved.': 'Dein Plan hat sich inzwischen geändert, deshalb wurde nichts verschoben.',
   'Session you rode on another day': 'An einem anderen Tag gefahrene Einheit',
+  'Added from our chat': 'Aus unserem Chat eingetragen',
   'More than one ride could be these sessions, so this was left for you rather than guessed.':
     'Mehrere Fahrten kommen für diese Einheiten infrage, deshalb entscheidest du, statt dass geraten wird.',
   'More than one ride could be this session, so this was left for you rather than guessed.':

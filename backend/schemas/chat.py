@@ -6,6 +6,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 from schemas.base import CamelModel
+from schemas.plan_day import PlanDayUpdateSchema
 from schemas.profile import OnboardingSport, TrainingWeekday
 
 
@@ -79,7 +80,16 @@ class RaceOfferSchema(CamelModel):
     replaces: Optional[RaceMovedFromSchema] = None
 
 
-OfferKind = Literal["raceOffer", "raceProposal", "profileProposal"]
+class PlanProposalSchema(CamelModel):
+    """A plan change the coach only offered (ai-trainer-ops#391 C8): nothing of
+    it is saved until the athlete taps "Add to plan" under the reply."""
+
+    updates: list[PlanDayUpdateSchema] = []
+    # The coach's sentence per day the change would touch.
+    day_summaries: list[DaySummarySchema] = []
+
+
+OfferKind = Literal["raceOffer", "raceProposal", "profileProposal", "planProposal"]
 OfferOutcome = Literal["accepted", "dismissed"]
 
 
@@ -94,6 +104,7 @@ class ChatOffersSchema(CamelModel):
     race_offer: Optional[RaceOfferSchema] = None
     race_proposal: Optional[RaceProposalSchema] = None
     profile_proposal: Optional[ProfileProposalSchema] = None
+    plan_proposal: Optional[PlanProposalSchema] = None
     resolved: dict[OfferKind, OfferOutcome] = {}
 
 
@@ -116,6 +127,16 @@ class ChatMessageSchema(CamelModel):
     day_summaries: list[DaySummarySchema] = []
     # The offers under the reply, with the athlete's answers; None when none.
     offers: Optional[ChatOffersSchema] = None
+
+
+class PlanProposalApplied(CamelModel):
+    """What the tap on an offered plan change entered (ai-trainer-ops#391 C8):
+    the plan as stored now, the reply's offers, and the days it changed."""
+
+    plan: list[dict]
+    offers: ChatOffersSchema
+    plan_update_count: int
+    day_summaries: list[DaySummarySchema] = []
 
 
 class ChatMessageRequest(CamelModel):

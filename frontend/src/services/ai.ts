@@ -2,6 +2,7 @@ import type {
   AiProvider,
   ChatMessage,
   DayPreference,
+  PlanProposal,
   PlanRebuild,
   RiderAssessment,
   RideMetricPoint,
@@ -124,6 +125,8 @@ export interface AskTrainerResult {
   raceProposal?: RaceProposal | null
   raceOffer?: RaceOffer | null
   profileProposal?: ProfileProposal | null
+  /** A plan change only offered, entered by a tap (ai-trainer-ops#391 C8). */
+  planProposal?: PlanProposal | null
   planUpdates?: PlanDayUpdate[]
   updatedPlan?: TrainingDay[]
   sources?: Array<{ title: string; doi?: string; url?: string; sourceType?: string }>
@@ -143,6 +146,7 @@ interface BackendAskTrainerResult {
   raceProposal?: RaceProposal | null
   raceOffer?: RaceOffer | null
   profileProposal?: ProfileProposal | null
+  planProposal?: PlanProposal | null
   planUpdates?: PlanDayUpdate[]
   updatedPlan?: TrainingDay[]
   sources?: Array<{ title: string; doi?: string; url?: string; sourceType?: string }>
@@ -242,6 +246,7 @@ export async function askTrainer(
     raceProposal: result.raceProposal ?? null,
     raceOffer: result.raceOffer ?? null,
     profileProposal: result.profileProposal ?? null,
+    planProposal: result.planProposal ?? null,
   }
 }
 
