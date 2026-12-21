@@ -135,7 +135,7 @@ export default function HomeLocationSettings() {
             </label>
             {/* For the few who want a spot more exact than a town. */}
             <details className="text-sm">
-              <summary className="cursor-pointer text-gray-500">{t('Coordinates (optional)')}</summary>
+              <summary className="cursor-pointer py-2.5 text-gray-500">{t('Coordinates (optional)')}</summary>
               <div className="mt-2 grid gap-3 sm:grid-cols-2">
                 <label className="text-sm font-medium text-gray-700">
                   {t('Latitude')}

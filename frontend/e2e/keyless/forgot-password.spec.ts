@@ -14,6 +14,9 @@ test('without mail, the forgot-password page says whom to ask', async ({ page })
   await page.getByRole('link', { name: 'Forgot your password?' }).click()
 
   await expect(page).toHaveURL(/\/forgot-password$/)
+  // The sign-in form has a labelled "Email" field too (ai-trainer-ops#391 U9):
+  // wait for the reset page, or the address goes into the form being left.
+  await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible()
   await page.getByLabel('Email').fill('someone@aitrainer-e2e.com')
   await page.getByRole('button', { name: 'Send the link' }).click()
 

@@ -706,7 +706,10 @@ describe('AIChat', () => {
     })
     render(<AIChat />)
 
-    fireEvent.click(screen.getByTitle('Clear chat history'))
+    // Named on the screen, not a bare bin beside the ride cards' bins
+    // (ai-trainer-ops#391 U9).
+    expect(screen.getByRole('button', { name: 'Clear chat history' })).toHaveTextContent('Clear chat history')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear chat history' }))
 
     await waitFor(() => {
       expect(useAppStore.getState().chatHistory).toEqual([])
@@ -722,7 +725,7 @@ describe('AIChat', () => {
     setupStore({ chatHistory: history })
     render(<AIChat />)
 
-    fireEvent.click(screen.getByTitle('Clear chat history'))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear chat history' }))
 
     expect(useAppStore.getState().chatHistory).toEqual(history)
     expect(mockClearChatHistoryRemote).not.toHaveBeenCalled()

@@ -41,7 +41,7 @@ test('a refused intervals.icu key is not shown as connected', async ({ page }) =
   for (let step = 0; step < 3; step++) await next.click()
 
   // Step 4: the option's name is its whole card, so it is found by its own line.
-  const intervals = page.getByRole('button', { name: 'Recommended. Analyses your last 7 rides', exact: false })
+  const intervals = page.getByRole('button', { name: 'Analyses your last 7 rides with your intervals', exact: false })
   await intervals.click()
   await expect(intervals).toHaveAttribute('aria-pressed', 'true')
   const key = page.getByLabel('API Key', { exact: true })
@@ -57,7 +57,7 @@ test('a refused intervals.icu key is not shown as connected', async ({ page }) =
   await expect(key).toHaveValue('typed-wrong')
 
   // Another way on, and nothing of the refusal follows it to the summary.
-  const manual = page.getByRole('button', { name: 'enter sessions myself', exact: false })
+  const manual = page.getByRole('button', { name: 'Without for now', exact: false })
   await manual.click()
   await expect(manual).toHaveAttribute('aria-pressed', 'true')
   await next.click()

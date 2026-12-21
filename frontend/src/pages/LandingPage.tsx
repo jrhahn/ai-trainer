@@ -5,6 +5,9 @@ import { GITHUB_URL, methodUrl, setupGuideUrl } from '../utils/links'
 import { useLanguage, useT } from '../i18n'
 import { facts, moments } from '../utils/publicCopy'
 
+/** A footer link a thumb can hit: 40 px high on a phone (ai-trainer-ops#391 U9). */
+const footerLink = 'inline-flex min-h-10 items-center text-slate-300 hover:text-white'
+
 export default function LandingPage() {
   const t = useT()
   const language = useLanguage()
@@ -27,13 +30,13 @@ export default function LandingPage() {
             <Link
               to="/login"
               data-testid="header-sign-in"
-              className="hidden whitespace-nowrap text-sm font-medium text-slate-300 hover:text-white sm:inline"
+              className="hidden min-h-10 items-center whitespace-nowrap text-sm font-medium text-slate-300 hover:text-white sm:inline-flex"
             >
               {t('Sign in')}
             </Link>
             <Link
               to="/register"
-              className="whitespace-nowrap rounded-full border border-white/20 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-white/10"
+              className="inline-flex min-h-10 items-center whitespace-nowrap rounded-full border border-white/20 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-white/10"
             >
               {t('Create account')}
             </Link>
@@ -55,12 +58,12 @@ export default function LandingPage() {
             <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-3">
               <Link
                 to="/register"
-                className="inline-flex items-center gap-2 rounded-full bg-amber-500 px-6 py-3 text-base font-semibold text-[#0f1116] transition-colors hover:bg-amber-400"
+                className="inline-flex min-h-10 items-center gap-2 rounded-full bg-amber-500 px-6 py-3 text-base font-semibold text-[#0f1116] transition-colors hover:bg-amber-400"
               >
                 {t('Create a free account')}
                 <ArrowRight size={18} aria-hidden="true" />
               </Link>
-              <Link to="/login" className="text-base font-medium text-slate-300 hover:text-white">
+              <Link to="/login" className="inline-flex min-h-10 items-center text-base font-medium text-slate-300 hover:text-white">
                 {t('Sign in')}
               </Link>
             </div>
@@ -122,23 +125,23 @@ export default function LandingPage() {
               <p key={fact}>{t(fact)}</p>
             ))}
           </div>
-          <div className="flex flex-wrap gap-x-5 gap-y-2">
-            <Link to="/curve" className="text-slate-300 hover:text-white">
+          <div className="flex flex-wrap gap-x-5">
+            <Link to="/curve" className={footerLink}>
               {t('Free power-curve tool')}
             </Link>
-            <Link to="/privacy" className="text-slate-300 hover:text-white">
+            <Link to="/privacy" className={footerLink}>
               {t('Privacy policy')}
             </Link>
-            <Link to="/impressum" className="text-slate-300 hover:text-white">
+            <Link to="/impressum" className={footerLink}>
               {t('Legal notice')}
             </Link>
-            <a href={setupGuideUrl(language)} target="_blank" rel="noreferrer" className="text-slate-300 hover:text-white">
+            <a href={setupGuideUrl(language)} target="_blank" rel="noreferrer" className={footerLink}>
               {t('Setup guide')}
             </a>
-            <Link to={methodUrl(language)} className="text-slate-300 hover:text-white">
+            <Link to={methodUrl(language)} className={footerLink}>
               {t('How the coach works')}
             </Link>
-            <a href={GITHUB_URL} target="_blank" rel="noreferrer" className="text-slate-300 hover:text-white">
+            <a href={GITHUB_URL} target="_blank" rel="noreferrer" className={footerLink}>
               {t('Source available, FSL-1.1-ALv2')}
             </a>
           </div>

@@ -37,6 +37,9 @@ const LEG_FEELINGS = [
   { value: 'heavy', Icon: BatteryLow, label: 'Heavy' },
 ] as const
 
+const legButton =
+  'inline-flex min-h-11 min-w-11 shrink-0 flex-col items-center justify-center gap-1 rounded-lg px-1.5'
+
 // One activity row: the ride, what was planned, the match, the legs, and the
 // two questions only the athlete can answer (#574, #580). One text size and
 // grey throughout; the chosen legs rating is the only accent (owner's review,
@@ -156,7 +159,7 @@ export default function ActivityRow({
         className={
           stacked
             ? 'mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 sm:mt-0 sm:flex-nowrap sm:ml-26'
-            : 'flex items-center gap-2 sm:ml-26'
+            : 'flex flex-wrap items-center gap-x-2 gap-y-1 sm:ml-26 sm:flex-nowrap'
         }
       >
         {!stacked && <span className="shrink-0 text-gray-500">{t('planned:')}</span>}
@@ -201,7 +204,9 @@ export default function ActivityRow({
         )}
         {authToken && (
           <div
-            className="flex shrink-0 items-center"
+            // A line of its own on a phone: with a word under each battery the
+            // group no longer fits beside the planned session (ai-trainer-ops#391 U9).
+            className="flex shrink-0 basis-full items-center sm:basis-auto"
             role="group"
             aria-label={t('How did your legs feel?')}
           >
@@ -222,14 +227,16 @@ export default function ActivityRow({
                   title={t('Legs: {feel}', { feel: t(feel.label) })}
                   aria-label={t('Legs felt {feel}', { feel: t(feel.label) })}
                   aria-pressed={active}
-                  className={
-                    active
-                      ? 'inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700'
-                      : iconButton
-                  }
+                  // The word under the battery: a battery alone did not say what
+                  // it meant (review of 2026-12-20, ai-trainer-ops#391 U9). 44 px
+                  // wide and high, so a thumb hits it.
+                  className={`${legButton} ${active ? 'bg-amber-50 text-amber-700' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'}`}
                 >
                   {/* `aria-hidden`: the button is already labelled "Legs felt Fresh". */}
                   <feel.Icon size={14} aria-hidden="true" />
+                  <span aria-hidden="true" className="text-xs leading-none">
+                    {t(feel.label)}
+                  </span>
                 </button>
               )
             })}

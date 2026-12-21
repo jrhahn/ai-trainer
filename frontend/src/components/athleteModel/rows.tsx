@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, Pencil, Trash2 } from 'lucide-react'
 import { useAppStore } from '../../store/useAppStore'
-import { button, textButton } from '../ui'
+import { button, iconButton, iconDeleteButton, textButton } from '../ui'
 import {
   answerAthleteOpenQuestion,
   completeValidationExperiment,
@@ -203,7 +203,7 @@ export function TraitRow({
                 disabled={isBusy}
                 title={t('Confirm this trait')}
                 aria-label={t('Confirm trait')}
-                className="p-1.5 text-gray-400 hover:text-gray-900 disabled:opacity-50"
+                className={`${iconButton} disabled:opacity-50`}
               >
                 <CheckCircle2 size={15} />
               </button>
@@ -216,7 +216,7 @@ export function TraitRow({
               disabled={isBusy}
               title={t('Edit this trait')}
               aria-label={t('Edit trait')}
-              className="p-1.5 text-gray-400 hover:text-gray-900 disabled:opacity-50"
+              className={`${iconButton} disabled:opacity-50`}
             >
               <Pencil size={15} />
             </button>
@@ -225,7 +225,7 @@ export function TraitRow({
               disabled={isBusy}
               title={t('Delete this trait')}
               aria-label={t('Delete trait')}
-              className="p-1.5 text-gray-400 hover:text-red-600 disabled:opacity-50"
+              className={`${iconDeleteButton} disabled:opacity-50`}
             >
               <Trash2 size={15} />
             </button>

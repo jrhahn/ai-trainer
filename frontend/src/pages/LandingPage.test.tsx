@@ -27,6 +27,15 @@ describe('LandingPage', () => {
     expect(screen.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/privacy')
   })
 
+  it('makes every link outside a sentence a 40 px target on a phone (ai-trainer-ops#391 U9)', () => {
+    setup()
+    const links = screen.getAllByRole('link')
+    expect(links.length).toBeGreaterThan(5)
+    for (const link of links) {
+      expect(link, link.textContent ?? '').toHaveClass('min-h-10')
+    }
+  })
+
   it('leads with training that moves with the week, never with "AI coaching" (ai-trainer-ops#19)', () => {
     // The owner's headline of 2026-10-27. "AI coaching" is what everyone
     // claims, and the one thing about the product that sounds interchangeable.
@@ -106,7 +115,7 @@ describe('LandingPage', () => {
     expect(screen.getByRole('link', { name: /^create account$/i })).toHaveAttribute('href', '/register')
     // The header's own sign-in only from `sm` up, so the name fits on a phone;
     // the hero's stays for every width (ai-trainer-ops#338 A6).
-    expect(screen.getByTestId('header-sign-in')).toHaveClass('hidden', 'sm:inline')
+    expect(screen.getByTestId('header-sign-in')).toHaveClass('hidden', 'sm:inline-flex')
     expect(screen.getAllByRole('link', { name: /^sign in$/i }).some((link) => !link.classList.contains('hidden'))).toBe(true)
   })
 

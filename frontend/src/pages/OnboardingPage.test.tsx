@@ -155,7 +155,7 @@ describe('OnboardingPage', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
-    await user.click(screen.getByText("I'll enter sessions myself"))
+    await user.click(screen.getByText('Without for now'))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
 
@@ -190,7 +190,7 @@ describe('OnboardingPage', () => {
     render(<OnboardingPage />)
     const user = userEvent.setup()
     for (let i = 0; i < 4; i++) {
-      if (i === 3) await user.click(screen.getByText("I'll enter sessions myself"))
+      if (i === 3) await user.click(screen.getByText('Without for now'))
       await user.click(screen.getByRole('button', { name: 'Continue' }))
     }
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
@@ -213,7 +213,7 @@ describe('OnboardingPage', () => {
     render(<OnboardingPage />)
     const user = userEvent.setup()
     for (let i = 0; i < 4; i++) {
-      if (i === 3) await user.click(screen.getByText("I'll enter sessions myself"))
+      if (i === 3) await user.click(screen.getByText('Without for now'))
       await user.click(screen.getByRole('button', { name: 'Continue' }))
     }
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
@@ -232,7 +232,7 @@ describe('OnboardingPage', () => {
     const user = userEvent.setup()
 
     for (let step = 0; step < 4; step += 1) {
-      if (step === 3) await user.click(screen.getByText("I'll enter sessions myself"))
+      if (step === 3) await user.click(screen.getByText('Without for now'))
       await user.click(screen.getByRole('button', { name: 'Continue' }))
     }
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
@@ -250,7 +250,7 @@ describe('OnboardingPage', () => {
     const user = userEvent.setup()
 
     for (let step = 0; step < 4; step += 1) {
-      if (step === 3) await user.click(screen.getByText("I'll enter sessions myself"))
+      if (step === 3) await user.click(screen.getByText('Without for now'))
       await user.click(screen.getByRole('button', { name: 'Continue' }))
     }
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
@@ -272,7 +272,7 @@ describe('OnboardingPage', () => {
     await user.type(screen.getByPlaceholderText('e.g. 185'), '189')
 
     await user.click(screen.getByRole('button', { name: 'Continue' }))
-    await user.click(screen.getByText("I'll enter sessions myself"))
+    await user.click(screen.getByText('Without for now'))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
 
@@ -299,7 +299,7 @@ describe('OnboardingPage', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
-    await user.click(screen.getByText("I'll enter sessions myself"))
+    await user.click(screen.getByText('Without for now'))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
 
@@ -327,7 +327,7 @@ describe('OnboardingPage', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
-    await user.click(screen.getByText("I'll enter sessions myself"))
+    await user.click(screen.getByText('Without for now'))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
 
@@ -365,7 +365,7 @@ describe('OnboardingPage', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
-    await user.click(screen.getByText("I'll enter sessions myself"))
+    await user.click(screen.getByText('Without for now'))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
 
@@ -389,6 +389,28 @@ describe('OnboardingPage', () => {
 
     expect(screen.getByText(/Current FTP \(watts\)/i)).toBeInTheDocument()
     expect(screen.getByText(/Max Heart Rate \(bpm\)/i)).toBeInTheDocument()
+    // Named by their labels (ai-trainer-ops#391 U9).
+    expect(screen.getByLabelText(/Current FTP \(watts\)/)).toHaveAttribute('type', 'number')
+    expect(screen.getByLabelText(/Max Heart Rate \(bpm\)/)).toHaveAttribute('type', 'number')
+    // The day buttons are 40 px high on a phone (ai-trainer-ops#391 U9).
+    for (const day of within(screen.getByRole('group', { name: 'Days you can train' })).getAllByRole('button')) {
+      expect(day).toHaveClass('min-h-10')
+    }
+  })
+
+  it('names the race fields and makes the sport chips 40 px targets (ai-trainer-ops#391 U9)', async () => {
+    setupStore({ stravaConnection: null })
+    render(<OnboardingPage />)
+    const user = userEvent.setup()
+
+    for (const sport of within(screen.getByRole('group', { name: /sports/i })).getAllByRole('button')) {
+      expect(sport).toHaveClass('min-h-10')
+    }
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await user.click(screen.getByRole('button', { name: /Race Prep/i }))
+
+    expect(screen.getByLabelText('Race Date')).toHaveAttribute('type', 'date')
+    expect(screen.getByLabelText('Race Description')).toHaveAttribute('type', 'text')
   })
 
   it('only offers race prep and general fitness goals', async () => {
@@ -435,7 +457,7 @@ describe('OnboardingPage', () => {
     await user.click(screen.getByRole('button', { name: /General Fitness/i }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
-    await user.click(screen.getByText("I'll enter sessions myself"))
+    await user.click(screen.getByText('Without for now'))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
 
@@ -517,7 +539,7 @@ describe('OnboardingPage', () => {
 
     expect(screen.queryByText(/Connect with Strava/i)).not.toBeInTheDocument()
     expect(screen.getByText(/rides that come only through Strava do not reach us/i)).toBeInTheDocument()
-    expect(screen.getByText(/enter sessions myself/i)).toBeInTheDocument()
+    expect(screen.getByText(/Without for now/i)).toBeInTheDocument()
   })
 
   it('still offers Strava to an athlete coming back from its OAuth redirect', () => {
@@ -591,7 +613,7 @@ describe('OnboardingPage', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
-    await user.click(screen.getByText("I'll enter sessions myself"))
+    await user.click(screen.getByText('Without for now'))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
 
@@ -640,26 +662,63 @@ describe('OnboardingPage', () => {
     const user = userEvent.setup()
     await goToAssessment(user)
 
-    await user.click(screen.getByRole('button', { name: /Recommended\. Analyses your last 7 rides/ }))
+    await user.click(screen.getByRole('button', { name: /Analyses your last 7 rides with your intervals/ }))
 
-    expect(screen.getByText(/Connect intervals.icu to continue/i)).toBeInTheDocument()
+    expect(screen.getByText(/Connect intervals.icu to continue, or choose/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
   })
 
-  it('opens step 4 on intervals.icu for a new account, with the key form (ai-trainer-ops#213)', async () => {
+  it('offers step 4 as two equal choices for a new account, neither preselected (ai-trainer-ops#391 U7)', async () => {
     setupStore({ stravaConnection: null, intervalsConnection: null })
     render(<OnboardingPage />)
     const user = userEvent.setup()
     await goToAssessment(user)
 
-    const intervals = screen.getByRole('button', { name: /Recommended\. Analyses your last 7 rides/ })
+    const intervals = screen.getByRole('button', { name: /Analyses your last 7 rides with your intervals/ })
+    const without = screen.getByRole('button', { name: /Without for now/ })
+    expect(intervals).toHaveAttribute('aria-pressed', 'false')
+    expect(without).toHaveAttribute('aria-pressed', 'false')
+    // The same card, so the same weight: nothing marks one as the better way.
+    expect(without.className).toBe(intervals.className)
+    expect(screen.queryByText(/Recommended/i)).not.toBeInTheDocument()
+    // The way back to intervals.icu is named on the card that skips it.
+    expect(without).toHaveTextContent('You can connect intervals.icu later in Settings.')
+    // Continue waits for a choice, and says so (no key form yet).
+    expect(screen.queryByLabelText('API Key')).not.toBeInTheDocument()
+    expect(screen.getByText('Choose a way to continue.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Continue' })).toHaveAccessibleDescription('Choose a way to continue.')
+
+    // Neither costs more than a tap: intervals.icu opens its key form…
+    await user.click(intervals)
     expect(intervals).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByLabelText('API Key')).toBeInTheDocument()
+    expect(screen.queryByText('Choose a way to continue.')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
 
-    // The manual card is still one tap away.
-    await user.click(screen.getByText("I'll enter sessions myself"))
+    // …and "Without for now" lets the athlete straight on.
+    await user.click(without)
+    expect(without).toHaveAttribute('aria-pressed', 'true')
+    expect(intervals.className).toBe(without.className.replace('border-amber-500 bg-amber-50', 'border-gray-200 hover:border-amber-300'))
     expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Continue' })).not.toHaveAttribute('aria-describedby')
+  })
+
+  it('reads step 4 in German with "Erst mal ohne" (ai-trainer-ops#391 U7)', async () => {
+    useAppStore.setState({ uiLanguage: 'de' })
+    setupStore({ stravaConnection: null, intervalsConnection: null })
+    render(<OnboardingPage />)
+    const user = userEvent.setup()
+    for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Weiter' }))
+
+    expect(screen.getByText('Wähl eins von beiden. Beide führen zu deinem Plan.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Erst mal ohne/ })).toHaveTextContent(
+      'intervals.icu kannst du später in den Einstellungen verbinden.',
+    )
+    expect(screen.queryByText(/Empfohlen/)).not.toBeInTheDocument()
+    expect(screen.getByText('Wähl einen Weg, um weiterzumachen.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Wertet deine letzten 7 Fahrten/ }))
+    expect(screen.getByText('Verbinde intervals.icu, um weiterzumachen, oder wähl „Erst mal ohne“.')).toBeInTheDocument()
   })
 
   it.each([
@@ -670,7 +729,7 @@ describe('OnboardingPage', () => {
     render(<OnboardingPage />)
     await goToAssessment(userEvent.setup())
 
-    expect(screen.getByRole('button', { name: /enter sessions myself/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /Without for now/ })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('links the guide with screenshots under the key form (ai-trainer-ops#219)', async () => {
@@ -679,13 +738,15 @@ describe('OnboardingPage', () => {
     const user = userEvent.setup()
     await goToAssessment(user)
 
-    // Step 4 opens on intervals.icu for a new account (ai-trainer-ops#213), with the link.
+    // Step 4 preselects nothing for a new account (ai-trainer-ops#391 U7).
+    expect(screen.queryByRole('link', { name: 'Step-by-step guide with screenshots' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Analyses your last 7 rides with your intervals/ }))
     expect(screen.getByRole('link', { name: 'Step-by-step guide with screenshots' })).toHaveAttribute(
       'href',
       '/guide',
     )
 
-    await user.click(screen.getByText("I'll enter sessions myself"))
+    await user.click(screen.getByText('Without for now'))
 
     expect(screen.queryByRole('link', { name: 'Step-by-step guide with screenshots' })).not.toBeInTheDocument()
   })
@@ -749,7 +810,7 @@ describe('OnboardingPage', () => {
     await user.click(screen.getByRole('button', { name: 'Analyse & Generate Plan' }))
     expect(await screen.findByText(/rejected the API key/i)).toBeInTheDocument()
 
-    await user.click(screen.getByText("I'll enter sessions myself"))
+    await user.click(screen.getByText('Without for now'))
     expect(screen.queryByText(/rejected the API key/i)).not.toBeInTheDocument()
   })
 
@@ -803,7 +864,7 @@ describe('OnboardingPage', () => {
     render(<OnboardingPage />)
     const user = userEvent.setup()
     await goToAssessment(user)
-    await user.click(screen.getByRole('button', { name: /Recommended\. Analyses your last 7 rides/ }))
+    await user.click(screen.getByRole('button', { name: /Analyses your last 7 rides with your intervals/ }))
     // IntervalsConnect saves the key in-page and writes the connection to the
     // store; no redirect, so no saved progress to restore.
     useAppStore.setState({ intervalsConnection: { athleteId: '0', athleteName: 'Alex' } })
@@ -861,7 +922,7 @@ describe('OnboardingPage', () => {
     setProfile({ ...baseProfile, name: 'Anna Test' })
     const user = userEvent.setup()
     await goToAssessment(user)
-    await user.click(screen.getByText("I'll enter sessions myself"))
+    await user.click(screen.getByText('Without for now'))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
 
@@ -877,7 +938,7 @@ describe('OnboardingPage', () => {
     render(<OnboardingPage />)
     const user = userEvent.setup()
     await goToAssessment(user)
-    await user.click(screen.getByText("I'll enter sessions myself"))
+    await user.click(screen.getByText('Without for now'))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
     expect(screen.queryByText('alex@example.com')).not.toBeInTheDocument()
@@ -899,7 +960,7 @@ describe('OnboardingPage', () => {
     expect(screen.getByRole('heading', { name: 'Willkommen, Anna Test!' })).toBeInTheDocument()
     expect(screen.getByText('Frage 1 von 4')).toBeInTheDocument()
     for (let step = 1; step < 5; step++) {
-      if (step === 4) await user.click(screen.getByText('Ich trage meine Einheiten selbst ein'))
+      if (step === 4) await user.click(screen.getByText('Erst mal ohne'))
       await user.click(screen.getByRole('button', { name: 'Weiter' }))
     }
 
@@ -973,7 +1034,7 @@ describe('OnboardingPage', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: 'Mon' }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
-    await user.click(screen.getByText("I'll enter sessions myself"))
+    await user.click(screen.getByText('Without for now'))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
 
@@ -996,7 +1057,7 @@ describe('OnboardingPage', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
-    await user.click(screen.getByText("I'll enter sessions myself"))
+    await user.click(screen.getByText('Without for now'))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
 
@@ -1016,7 +1077,7 @@ describe('OnboardingPage', () => {
     expect(screen.getByRole('button', { name: /Stay Healthy/ })).toHaveAttribute('aria-pressed', 'true')
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
-    await user.click(screen.getByText("I'll enter sessions myself"))
+    await user.click(screen.getByText('Without for now'))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     expect(screen.getByText('Stay Healthy')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
@@ -1031,7 +1092,7 @@ describe('OnboardingPage', () => {
     render(<OnboardingPage />)
     const user = userEvent.setup()
     await goToAssessment(user)
-    await user.click(screen.getByText("I'll enter sessions myself"))
+    await user.click(screen.getByText('Without for now'))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     // The profile lands after the last render, just before the click.
     setProfile({ ...baseProfile, name: 'Anna Test' })
@@ -1102,7 +1163,7 @@ describe('OnboardingPage', () => {
     render(<OnboardingPage />)
     const user = userEvent.setup()
     await goToAssessment(user)
-    await user.click(screen.getByText("I'll enter sessions myself"))
+    await user.click(screen.getByText('Without for now'))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
 
@@ -1130,8 +1191,8 @@ function noQuestionNumber() {
 /** Walk the four question steps, which is where the order diverges. */
 async function walkTheQuestions(user: ReturnType<typeof userEvent.setup>) {
   for (let i = 0; i < 4; i++) {
-    // Step 4 opens on intervals.icu for a new account (ai-trainer-ops#213).
-    if (i === 3) await user.click(screen.getByText("I'll enter sessions myself"))
+    // Step 4 preselects nothing for a new account (ai-trainer-ops#391 U7).
+    if (i === 3) await user.click(screen.getByText('Without for now'))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
   }
 }
@@ -1538,7 +1599,7 @@ describe('the probe and the 402, in both orders', () => {
 
     // Walk to the summary while the probe is still in flight, and fail there.
     for (let i = 0; i < 4; i++) {
-      if (i === 3) await user.click(screen.getByText("I'll enter sessions myself"))
+      if (i === 3) await user.click(screen.getByText('Without for now'))
       await user.click(screen.getByRole('button', { name: 'Continue' }))
     }
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
@@ -1575,7 +1636,7 @@ describe('the probe and the 402, in both orders', () => {
     await screen.findByText(/Question 1 of/)
 
     for (let i = 0; i < 4; i++) {
-      if (i === 3) await user.click(screen.getByText("I'll enter sessions myself"))
+      if (i === 3) await user.click(screen.getByText('Without for now'))
       await user.click(screen.getByRole('button', { name: 'Continue' }))
     }
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
@@ -1597,7 +1658,7 @@ describe('the probe and the 402, in both orders', () => {
     await screen.findByText(/Question 1 of/)
 
     for (let i = 0; i < 4; i++) {
-      if (i === 3) await user.click(screen.getByText("I'll enter sessions myself"))
+      if (i === 3) await user.click(screen.getByText('Without for now'))
       await user.click(screen.getByRole('button', { name: 'Continue' }))
     }
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
@@ -1615,7 +1676,7 @@ describe('the probe and the 402, in both orders', () => {
     await keyProbeAnswered()
 
     for (let i = 0; i < 4; i++) {
-      if (i === 3) await user.click(screen.getByText("I'll enter sessions myself"))
+      if (i === 3) await user.click(screen.getByText('Without for now'))
       await user.click(screen.getByRole('button', { name: 'Continue' }))
     }
 
@@ -1644,7 +1705,7 @@ describe('the probe and the 402, in both orders', () => {
     const user = userEvent.setup()
 
     for (let i = 0; i < 4; i++) {
-      if (i === 3) await user.click(screen.getByText("I'll enter sessions myself"))
+      if (i === 3) await user.click(screen.getByText('Without for now'))
       await user.click(screen.getByRole('button', { name: 'Continue' }))
     }
     await user.click(screen.getByRole('button', { name: /Generate My 14-Day Training Plan/i }))
@@ -1687,7 +1748,7 @@ describe('the probe and the 402, in both orders', () => {
     const user = userEvent.setup()
     await keyProbeAnswered()
     for (let i = 0; i < 4; i++) {
-      if (i === 3) await user.click(screen.getByText("I'll enter sessions myself"))
+      if (i === 3) await user.click(screen.getByText('Without for now'))
       await user.click(screen.getByRole('button', { name: 'Continue' }))
     }
 

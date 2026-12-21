@@ -40,7 +40,7 @@ export function SportsStep({ athleteName, form, update }: { athleteName?: string
               type="button"
               aria-pressed={on}
               onClick={() => update('sports', toggled(form.sports, value))}
-              className={`rounded-full border-2 px-4 py-1.5 text-sm font-medium transition-all ${
+              className={`min-h-10 rounded-full border-2 px-4 py-1.5 text-sm font-medium transition-all ${
               on ? 'border-amber-500 bg-amber-50 text-amber-800' : 'border-gray-200 text-gray-600 hover:border-amber-300'
             }`}
             >
@@ -123,8 +123,9 @@ export function GoalStep({
       {form.trainingGoal === 'race' && (
         <div className="mt-4 space-y-3">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">{t('Race Date')}</label>
+            <label htmlFor="onboarding-race-date" className="block text-sm font-medium text-gray-700 mb-1">{t('Race Date')}</label>
             <input
+              id="onboarding-race-date"
               type="date"
               value={form.raceDate}
               onChange={(e) => update('raceDate', e.target.value)}
@@ -132,8 +133,9 @@ export function GoalStep({
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">{t('Race Description')}</label>
+            <label htmlFor="onboarding-race-description" className="block text-sm font-medium text-gray-700 mb-1">{t('Race Description')}</label>
             <input
+              id="onboarding-race-description"
               type="text"
               value={form.raceDescription}
               onChange={(e) => update('raceDescription', e.target.value)}
@@ -172,7 +174,7 @@ export function DaysStep({ form, update }: { form: OnboardingForm; update: Updat
                   type="button"
                   aria-pressed={on}
                   onClick={() => update('trainingDays', inWeekOrder(toggled(form.trainingDays, value)))}
-                  className={`w-11 rounded-lg border-2 py-1.5 text-sm font-medium transition-all ${
+                  className={`min-h-10 w-11 rounded-lg border-2 py-1.5 text-sm font-medium transition-all ${
                     on ? 'border-amber-500 bg-amber-50 text-amber-800' : 'border-gray-200 text-gray-500 hover:border-amber-300'
                   }`}
                 >
@@ -185,8 +187,9 @@ export function DaysStep({ form, update }: { form: OnboardingForm; update: Updat
             <p className="mt-1 text-xs text-red-600">{t('Pick at least one day.')}</p>
           )}
         </div>
-        <details className="rounded-lg border border-gray-200 px-4 py-3">
-          <summary className="cursor-pointer text-sm font-medium text-gray-700">
+        <details className="rounded-lg border border-gray-200 px-4 py-0.5 open:pb-3">
+          {/* 40 px high, so a thumb hits it (ai-trainer-ops#391 U9). */}
+          <summary className="cursor-pointer py-2.5 text-sm font-medium text-gray-700">
             {t('Optional: level, FTP, max heart rate')}
           </summary>
           <p className="mt-2 mb-4 text-xs text-gray-500">
@@ -221,10 +224,11 @@ export function DaysStep({ form, update }: { form: OnboardingForm; update: Updat
         </div>
         <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="onboarding-ftp" className="block text-sm font-medium text-gray-700 mb-1">
               {t('Current FTP (watts)')} <span className="text-gray-400 font-normal">optional</span>
             </label>
             <input
+              id="onboarding-ftp"
               type="number"
               value={form.currentFTP}
               onChange={(e) => update('currentFTP', e.target.value)}
@@ -233,10 +237,11 @@ export function DaysStep({ form, update }: { form: OnboardingForm; update: Updat
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="onboarding-max-hr" className="block text-sm font-medium text-gray-700 mb-1">
               {t('Max Heart Rate (bpm)')} <span className="text-gray-400 font-normal">optional</span>
             </label>
             <input
+              id="onboarding-max-hr"
               type="number"
               value={form.maxHeartRate}
               onChange={(e) => update('maxHeartRate', e.target.value)}
