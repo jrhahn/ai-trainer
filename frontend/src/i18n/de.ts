@@ -33,6 +33,7 @@ export const DE: Record<string, string> = {
   'Different from plan': 'Anders als geplant',
   'Very different': 'Ganz anders',
   'no rating': 'keine Bewertung',
+  '· {score}%': '· {score} %',
   // Session words, not ratings: a session type and a done session.
   Recovery: 'Erholung',
   Done: 'Erledigt',

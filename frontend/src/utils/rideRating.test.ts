@@ -284,6 +284,10 @@ describe('ratingWord (ai-trainer-ops#391 U11)', () => {
     ])
   })
 
+  it('writes the expert score with a German space', () => {
+    expect(german('· {score}%', { score: 85 })).toBe('· 85 %')
+  })
+
   it('names the rating in the heading of its explanation', () => {
     expect(explainRating([], 'Close to plan', 72, null, english, 'en').heading).toBe('Why "Close to plan"')
     expect(explainRating([], 'Close to plan', 72, null, german, 'de', true).heading).toBe('Warum „Nah dran“ (72 %)')

@@ -193,7 +193,9 @@ export default function ActivityRow({
             <Info size={12} aria-hidden="true" />
             {ratingWord(scoreLabel, t)}
             {/* The score is for expert mode only (owner, 2026-12-21, U11). */}
-            {isExpertMode && score != null && <span className="font-normal text-gray-500">· {score}%</span>}
+            {isExpertMode && score != null && (
+              <span className="font-normal text-gray-500">{t('· {score}%', { score })}</span>
+            )}
           </button>
         )}
         {authToken && (
