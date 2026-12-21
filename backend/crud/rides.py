@@ -1055,6 +1055,10 @@ async def update_ride_match(
     ride.matched_plan_slot = matched_plan_slot
     ride.matched_plan_snapshot = matched_plan_snapshot
     ride.matched_at = matched_at
+    if status == plan_compliance.UNMATCHED_STATUS:
+        # No planned session, so no rating, not even one set by hand
+        # (ai-trainer-ops#391 U11): it would read "As planned" with no plan.
+        label_override = None
     ride.label_override = label_override
     ride.label_override_auto = label_override is not None and label_override_auto
     ride.match_score, ride.match_label = plan_compliance.score_and_label(

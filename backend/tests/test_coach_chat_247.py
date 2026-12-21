@@ -289,6 +289,9 @@ def _ride_on(user, day: str) -> models.RideMetric:
         sport_type="Ride",
         duration_seconds=3600,
         tss=60.0,
+        plan_match_status="auto_matched",
+        matched_plan_date=day,
+        matched_plan_snapshot={"workoutType": "endurance", "durationMinutes": 60},
     )
 
 
@@ -340,6 +343,27 @@ async def test_a_label_that_is_no_rating_level_is_not_stored(db, user):
     assert ride.label_override is None
     assert outcome.ride_label_updates == []
     assert "ride_label_update" not in result
+
+
+@pytest.mark.asyncio
+async def test_a_ride_without_a_planned_session_takes_no_coach_rating(db, user):
+    """No plan, no rating: the coach cannot give one either (U11)."""
+    day = _iso(-1)
+    free = _ride_on(user, day)
+    free.plan_match_status = "unmatched"
+    free.matched_plan_date = None
+    free.matched_plan_snapshot = None
+    db.add(free)
+    result = {
+        "response": "Noted.",
+        "ride_label_update": {"activity_date": day, "label": "As planned"},
+    }
+
+    outcome = await _apply(db, user, result, _captured([]))
+
+    ride = (await crud.get_ride_metrics_by_date(db, user.id, day))[0]
+    assert ride.label_override is None
+    assert outcome.ride_label_updates == []
 
 
 @pytest.mark.asyncio

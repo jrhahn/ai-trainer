@@ -5440,6 +5440,13 @@ def plan_linkage_phrase(status: str | None) -> str | None:
     return _MATCH_LINKAGE_WORDING.get(status, status)
 
 
+# A ride linked to a session without the figures to compare (U11).
+NOT_RATED_BADGE = (
+    "not rated (the data to compare with the planned session is missing; the "
+    "card shows no rating)"
+)
+
+
 def compliance_badge_phrase(metric) -> str | None:
     """The compliance badge the athlete sees on this activity card, if any.
 
@@ -5463,12 +5470,6 @@ def compliance_badge_phrase(metric) -> str | None:
         # rating, and the coach must not make one up (ai-trainer-ops#391 U11).
         return NOT_RATED_BADGE
     return described
-
-
-NOT_RATED_BADGE = (
-    "not rated (the data to compare with the planned session is missing; the "
-    "card shows no rating)"
-)
 
 
 _PLAN_CHANGE_TRIGGER_WORDING = {

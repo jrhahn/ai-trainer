@@ -21,8 +21,11 @@ The stored ratings are brought in line here:
   ride is not rated. An override no level can be found for is cleared too, so
   the computed rating shows.
 
-Nothing to restore on a downgrade but the column: the old words are gone, and
-the next match write would rate every ride on whichever scorer is deployed.
+Nothing to restore on a downgrade but the column: the old words are gone. After
+a rollback the stored labels stay on the four levels until the next match write
+rates each ride again on the older scorer, and an older frontend shows the four
+words as they are; a coach label the matcher had marked automatic loses the
+mark and is kept as the coach's.
 
 Revision ID: 20261221_000001
 Revises: 20261220_000005

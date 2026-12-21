@@ -164,6 +164,12 @@ describe('buildMatchCoachPrompt', () => {
     expect(prompt).not.toMatch(/Treat this|do not invent|app state/)
   })
 
+  it('names the session by its type, or plainly, when the plan has no title', () => {
+    const ride = makeRide({ durationSeconds: 60 * 60 })
+    expect(buildMatchCoachPrompt(ride, { workoutType: 'tempo' }, rated(80))).toContain('"tempo"')
+    expect(buildMatchCoachPrompt(ride, {}, rated(80))).toContain('"the planned session"')
+  })
+
   it('handles a missing ride name gracefully', () => {
     const ride = makeRide({ activityName: undefined })
     expect(buildMatchCoachPrompt(ride, basePlan, rated(50))).toContain('my ride')
@@ -181,6 +187,10 @@ describe('rideMatchBadge', () => {
     // local guess against whatever was planned that day.
     const ride = makeRide({ durationSeconds: 60 * 60, normalizedPowerW: 300, tss: 80 })
     expect(rideMatchBadge(ride)).toEqual({ score: null, label: null })
+  })
+
+  it('shows a stored level without a score as a level alone', () => {
+    expect(rideMatchBadge(makeRide({ matchLabel: 'As planned' }))).toEqual({ score: null, label: 'As planned' })
   })
 
   it('lets an explicit label override the backend level, without its score', () => {

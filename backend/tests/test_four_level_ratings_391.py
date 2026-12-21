@@ -480,3 +480,59 @@ def test_a_rated_ride_reaches_the_coach_by_its_level():
         match_score=85, match_label=CLOSE_TO_PLAN, intensity_factor=0.65, tss=25
     )
     assert compliance_badge_phrase(rated).startswith('"Close to plan" (score 85/100')
+
+
+def test_a_rest_day_without_load_is_rated_on_its_time():
+    rest = {"workoutType": "rest", "durationMinutes": 30}
+    assert score_and_label(_ride(duration_seconds=30 * 60), rest) == (100, AS_PLANNED)
+
+
+@pytest.mark.parametrize(
+    ("day", "basis"),
+    [
+        ({"workoutType": "rest"}, "training load taken on a planned rest day"),
+        (
+            {"workoutType": "strength", "durationMinutes": 45},
+            "how much of the planned session was completed",
+        ),
+    ],
+)
+def test_the_grading_basis_names_the_rest_day_and_the_strength_session(day, basis):
+    assert plan_compliance.grading_basis(day) == basis
+
+
+@pytest.mark.asyncio
+async def test_a_ride_that_loses_its_plan_loses_a_hand_set_rating():
+    """No plan, no rating, not even the coach's (U11)."""
+    import crud
+    import models
+    from tests.conftest import TestSessionLocal
+    from tests.factories import create_user_row
+
+    user_id = await create_user_row("u11-unmatched@example.com", is_onboarded=True)
+    async with TestSessionLocal() as db:
+        ride = models.RideMetric(
+            user_id=user_id,
+            strava_activity_id=99101,
+            activity_date="2026-12-20",
+            sport_type="Ride",
+            duration_seconds=100 * 60,
+            normalized_power_w=180,
+        )
+        db.add(ride)
+        await db.flush()
+        await crud.update_ride_match(
+            db,
+            ride,
+            status="manual_matched",
+            matched_plan_date="2026-12-20",
+            matched_plan_snapshot=PLAN,
+            label_override=CLOSE_TO_PLAN,
+        )
+        assert (ride.label_override, ride.match_label) == (CLOSE_TO_PLAN, AS_PLANNED)
+
+        await crud.update_ride_match(
+            db, ride, status="unmatched", label_override=CLOSE_TO_PLAN
+        )
+        assert (ride.label_override, ride.label_override_auto) == (None, False)
+        assert (ride.match_score, ride.match_label) == (None, None)

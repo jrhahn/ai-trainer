@@ -432,7 +432,13 @@ async def apply_reply(
             target_metrics = await crud.get_ride_metrics_by_date(
                 db, current_user.id, label_date
             )
-            if len(target_metrics) == 1:
+            # A rating needs a planned session: a ride without one is not
+            # rated, by the coach either (U11).
+            if (
+                len(target_metrics) == 1
+                and target_metrics[0].plan_match_status
+                != plan_compliance.UNMATCHED_STATUS
+            ):
                 await crud.update_ride_metric_notes(
                     db,
                     current_user.id,
