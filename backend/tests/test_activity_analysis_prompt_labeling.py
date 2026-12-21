@@ -133,7 +133,7 @@ def test_power_zone_boundaries_from_ftp():
     assert (z2["zone"], z2["name"], z2["low_w"], z2["high_w"]) == (
         "Z2",
         "Endurance",
-        176,  # round(0.55 * 320)
+        175,  # 0.55 * 320 = 176, to the nearest 5 W (ai-trainer-ops#391 C1)
         240,  # round(0.75 * 320) — the Z2 ceiling
     )
 
@@ -146,7 +146,7 @@ def test_prompt_exposes_zone_boundaries_and_ceiling():
     msg = _msg(user_ftp=320)
     assert "Your power zones at FTP 320 W" in msg
     assert "Zone 2 / endurance ceiling = 240 W" in msg
-    assert "Z2 Endurance 176–240 W" in msg
+    assert "Z2 Endurance 175–240 W" in msg
 
 
 def test_prompt_grounds_zone_claims_in_boundaries():

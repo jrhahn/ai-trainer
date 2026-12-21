@@ -385,7 +385,10 @@ def test_athlete_model_reaches_next_ride_prompt():
     )
 
     assert "Long-term athlete model" in msg
-    assert "268" in msg
+    assert "58.4" in msg
+    # The profile FTP is the athlete's only FTP: the model's own figure is not
+    # shown beside it (ai-trainer-ops#391 C1).
+    assert "268" not in msg
     assert "fades after 40 min at threshold" in msg
     # confidence/updated_at are metadata and must be suppressed.
     assert "0.7" not in msg

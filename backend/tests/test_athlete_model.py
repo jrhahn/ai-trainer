@@ -251,7 +251,8 @@ def test_athlete_model_section_omits_empty_and_metadata():
             "updatedAt": "2026-07-10T00:00:00Z",
         }
     )
-    assert "260" in section
+    # The profile FTP is the athlete's only FTP (ai-trainer-ops#391 C1).
+    assert "260" not in section
     assert "holds 30 min" in section
     assert "threshold" in section
     assert "0.7" not in section  # confidence is metadata, not surfaced
