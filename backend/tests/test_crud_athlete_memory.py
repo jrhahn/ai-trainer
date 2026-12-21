@@ -274,6 +274,9 @@ async def test_athlete_memory_archives_obsolete_observation(
         db,
         user.id,
         fact="Prefers gravel over road",
+        # A stated fact: an inferred observation now ends sooner, after its
+        # 120-day time to live (ai-trainer-ops#391, test_leaner_learning_391).
+        kind="fact",
         category="preference",
         confidence=0.6,
         observed_at=observed_at,

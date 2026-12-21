@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import crud
 import models
 from services import ai_service
-from domain import uncertainty_lifecycle, uncertainty_value
+from domain import learning_hygiene, uncertainty_lifecycle, uncertainty_value
 from services.llm import resolve_user_provider
 from services.prompts import ride_metrics_context_section
 from services.token_accounting import track_llm_usage
@@ -86,7 +86,15 @@ async def generate_user_hypotheses(
     facts = await crud.list_athlete_memory_facts(db, user.id, now=now)
     existing_facts = [fact.fact for fact in facts]
     hypotheses = await crud.list_athlete_hypotheses(db, user.id, include_resolved=True)
-    existing_hypotheses = [hypothesis.statement for hypothesis in hypotheses]
+    # The live ones and the athlete's verdicts; not the expired, which were a
+    # hundred lines of every prompt and are matched by meaning on the way in
+    # anyway (ai-trainer-ops#391).
+    existing_hypotheses = [
+        hypothesis.statement
+        for hypothesis in hypotheses
+        if hypothesis.status != uncertainty_lifecycle.STATUS_EXPIRED
+    ]
+    evidence_at = learning_hygiene.newest([m.created_at for m in metrics])
 
     async with track_llm_usage(db, user, source="step:hypothesis-generation"):
         candidates = await ai_service.generate_athlete_hypotheses(
@@ -123,6 +131,8 @@ async def generate_user_hypotheses(
             confidence=candidate["confidence"],
             observed_at=now,
             max_open=policy.ceiling,
+            evidence_at=evidence_at,
+            same_as=candidate.get("same_as"),
         )
         # ``None`` means the channel filled up mid-run. The gate has already
         # recorded why, so there is nothing to report here beyond not counting it.

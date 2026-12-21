@@ -1069,6 +1069,16 @@ class AthleteMemoryFact(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
+    # When the fact stops being used (ai-trainer-ops#391): its time to live by
+    # kind after the last new evidence, or the end of the date it is bound to.
+    # ``None`` for a row no rule has dated yet. See ``domain.learning_hygiene``.
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Why an ``archived`` row left the set, when a rule rather than silence
+    # archived it: ``expired``, ``superseded``, ``duplicate``, ``junk`` or
+    # ``health``. Archiving instead of deleting keeps every step reversible.
+    retired_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     user: Mapped["User"] = relationship(back_populates="athlete_memory_facts")
 
@@ -1189,6 +1199,14 @@ class AthleteHypothesis(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
+    # The end of a hypothesis bound to a date (ai-trainer-ops#391); the channel
+    # windows of ``domain.uncertainty_lifecycle`` end the others.
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Why an ``expired`` row left the set when a rule ended it early:
+    # ``superseded``, ``duplicate``, ``junk``, ``health`` or ``dated``.
+    retired_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     user: Mapped["User"] = relationship(back_populates="athlete_hypotheses")
 

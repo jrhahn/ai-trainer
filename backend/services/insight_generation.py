@@ -2,11 +2,12 @@
 
 Once a week this job reviews each onboarded athlete's accumulated training
 history and asks the coach model to infer durable patterns — e.g. "performs
-best after one recovery day" or "tolerates heat well". Inferred insights are
-stored through the normal :func:`crud.observe_athlete_memory_fact` pipeline, so
-they strengthen when re-observed on later runs, decay when they stop recurring,
-and surface in the existing athlete-memory UI alongside conversation-extracted
-facts.
+best after one recovery day" or "tolerates heat well". A value the history
+measures is stored as a fact through :func:`crud.observe_athlete_memory_fact`;
+a pattern the model inferred is its speculation and is stored as a hypothesis
+through :func:`crud.propose_athlete_hypothesis`, for the evidence or the
+athlete to settle (ai-trainer-ops#391). Both strengthen when re-observed on a
+later run with new rides, and end when they stop recurring.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import crud
 import models
+from domain import learning_hygiene, uncertainty_lifecycle
 from services import ai_service
 from services.llm import resolve_user_provider
 from schemas import AthleteModelSchema
@@ -35,6 +37,9 @@ INSIGHT_GENERATION_HOUR = 3
 # enough signal to infer a durable pattern.
 INSIGHT_HISTORY_LIMIT = 60
 INSIGHT_MIN_ACTIVITIES = 8
+# An inferred pattern stored as a hypothesis carries no more confidence than the
+# hypothesis generator may give one (its prompt caps it at 0.6).
+INSIGHT_HYPOTHESIS_MAX_CONFIDENCE = 0.6
 
 
 async def generate_user_insights(
@@ -65,6 +70,16 @@ async def generate_user_insights(
 
     existing = await crud.list_athlete_memory_facts(db, user.id, now=now)
     existing_facts = [fact.fact for fact in existing]
+    # What the coach already tracks as a hypothesis is "on file" too: the
+    # model names the line it restates instead of writing it again.
+    existing_facts += [
+        hypothesis.statement
+        for hypothesis in await crud.list_athlete_hypotheses(db, user.id)
+        if uncertainty_lifecycle.governs_hypothesis_category(hypothesis.category)
+    ]
+    # The newest ride this pass reads: a pass over nothing newer than what a
+    # stored item was confirmed by is no new evidence (ai-trainer-ops#391).
+    evidence_at = learning_hygiene.newest([m.created_at for m in metrics])
 
     provider = resolve_user_provider(user)
     async with track_llm_usage(db, user, source="step:insight-generation"):
@@ -76,23 +91,59 @@ async def generate_user_insights(
 
     observed = 0
     for candidate in candidates:
-        await crud.observe_athlete_memory_fact(
-            db,
-            user.id,
-            fact=candidate["fact"],
-            kind=candidate.get("kind", "observation"),
-            category=candidate["category"],
-            source_snippet=candidate["source_snippet"],
-            confidence=candidate["confidence"],
-            observed_at=now,
-        )
-        observed += 1
+        if await _store_insight(db, user, candidate, now=now, evidence_at=evidence_at):
+            observed += 1
 
     # Refresh the long-term structured athlete model (#384). Best-effort: a
     # failure here must never discard the insights observed above.
     await _refresh_athlete_model(db, user, metrics_section, provider)
 
     return observed
+
+
+async def _store_insight(
+    db: AsyncSession,
+    user: models.User,
+    candidate: dict,
+    *,
+    now: datetime | None,
+    evidence_at: datetime | None,
+) -> bool:
+    """Store one inferred insight where it belongs (ai-trainer-ops#391).
+
+    A value the history measures is a fact. A pattern the model inferred is its
+    speculation: a hypothesis, for the evidence or the athlete to settle. Junk
+    and anything about the athlete's health are not stored at all.
+    """
+    text = candidate["fact"]
+    if learning_hygiene.rejection(text) is not None:
+        return False
+    if learning_hygiene.is_measured_fact(text, candidate.get("kind")):
+        await crud.observe_athlete_memory_fact(
+            db,
+            user.id,
+            fact=text,
+            kind="fact",
+            category=candidate["category"],
+            source_snippet=candidate["source_snippet"],
+            confidence=candidate["confidence"],
+            observed_at=now,
+            evidence_at=evidence_at,
+        )
+        return True
+    row = await crud.propose_athlete_hypothesis(
+        db,
+        user.id,
+        statement=text,
+        category=candidate["category"],
+        rationale=candidate["source_snippet"],
+        confidence=min(candidate["confidence"], INSIGHT_HYPOTHESIS_MAX_CONFIDENCE),
+        observed_at=now,
+        max_open=uncertainty_lifecycle.HYPOTHESIS_POLICY.ceiling,
+        evidence_at=evidence_at,
+        same_as=candidate.get("same_as"),
+    )
+    return row is not None
 
 
 async def derivation_motivation(db: AsyncSession, user: models.User) -> dict | None:

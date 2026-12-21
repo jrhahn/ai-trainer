@@ -919,6 +919,13 @@ async def curiosity_for_message(
     # what makes novelty work next time — a trait mentioned three sessions
     # running stops being the interesting thing to ask about.
     for signal in askable:
+        # A remark about illness, sleep or fuelling is the backdrop of one
+        # session, not a trait: "I'm ill, fever" became "comes back from
+        # illness quickly". Health stays with the athlete-state machinery and
+        # the not-a-doctor rule (ai-trainer-ops#391). The question may still
+        # be asked; nothing is stored about the athlete.
+        if signal.kind == KIND_HEALTH:
+            continue
         await crud.observe_athlete_memory_fact(
             db,
             user_id,

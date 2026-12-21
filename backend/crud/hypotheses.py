@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import models
-from domain import uncertainty_lifecycle
+from domain import learning_hygiene, uncertainty_lifecycle
 from crud.keys import normalise_key
 from crud.memory import (
     ATHLETE_MEMORY_CONFIDENCE_STEP,
@@ -131,6 +131,9 @@ async def get_prompt_athlete_hypotheses(
         # a single fresh observation is one the evidence stopped supporting.
         if hypothesis.confidence < min_confidence:
             continue
+        # Expired items are never fed to a prompt (ai-trainer-ops#391).
+        if learning_hygiene.has_expired(hypothesis.expires_at, reference):
+            continue
         if _as_aware_utc(hypothesis.updated_at) < cutoff:
             continue
         prompt_hypotheses.append(hypothesis)
@@ -152,6 +155,8 @@ async def propose_athlete_hypothesis(
     observed_at: datetime | None = None,
     max_open: int | None = None,
     sport: str | None = None,
+    evidence_at: datetime | None = None,
+    same_as: str | None = None,
 ) -> models.AthleteHypothesis | None:
     """Create a hypothesis or strengthen an existing one with fresh evidence.
 
@@ -172,6 +177,17 @@ async def propose_athlete_hypothesis(
     hypothesis is never declined: making evidence accrue on what is already there
     is the behaviour the ceiling exists to encourage. Deterministic writers pass
     no ceiling — they re-derive and retire their own set.
+
+    For the free-form hypotheses the lifecycle governs, matching is by meaning
+    (ai-trainer-ops#391): the line the model names in ``same_as``, then the
+    same topic slot or mostly the same words
+    (:func:`domain.learning_hygiene.relation`). A restatement strengthens the
+    stored hypothesis; one on the same slot that leans the other way
+    supersedes an open one (expired, reason ``superseded``) and is declined
+    against one the athlete confirmed. Junk and statements about the
+    athlete's health are declined. ``evidence_at``, the newest ride a pass
+    read, keeps a pass over the same history from refreshing a hypothesis it
+    already counted. A hypothesis bound to a date ends with it.
     """
     cleaned = statement.strip()
     if not cleaned:
@@ -180,6 +196,10 @@ async def propose_athlete_hypothesis(
     normalized_category = _normalise_athlete_memory_category(category)
     statement_key = normalise_key(cleaned)
 
+    governed = uncertainty_lifecycle.governs_hypothesis_category(normalized_category)
+    if governed and learning_hygiene.rejection(cleaned) is not None:
+        return None
+
     existing = await db.scalar(
         select(models.AthleteHypothesis).where(
             models.AthleteHypothesis.user_id == user_id,
@@ -187,6 +207,23 @@ async def propose_athlete_hypothesis(
             models.AthleteHypothesis.statement_key == statement_key,
         )
     )
+    same_words = existing
+    if governed and (
+        existing is None or existing.retired_reason in _RULE_RETIRED_REASONS
+    ):
+        existing, verdict = await _matching_hypothesis(db, user_id, cleaned, same_as)
+        if existing is not None and verdict == learning_hygiene.CONTRADICTS:
+            if existing.status == "confirmed":
+                # The athlete's verdict stands until they change it.
+                return None
+            if existing.status in _ATHLETE_HYPOTHESIS_OPEN_STATUSES:
+                existing.status = uncertainty_lifecycle.STATUS_EXPIRED
+                existing.retired_reason = _RETIRED_SUPERSEDED
+                existing.updated_at = now
+            existing = None
+        if existing is None:
+            # A row with these very words is revived rather than duplicated.
+            existing = same_words
     if existing is None:
         if (
             max_open is not None
@@ -218,9 +255,15 @@ async def propose_athlete_hypothesis(
             sport=sport,
             first_proposed_at=now,
             updated_at=now,
+            expires_at=learning_hygiene.date_bound_end(cleaned, now),
         )
         db.add(existing)
     else:
+        if evidence_at is not None and _as_aware_utc(evidence_at) <= _as_aware_utc(
+            existing.updated_at
+        ):
+            # The same history read again: nothing new to count.
+            return existing
         existing.evidence_count += 1
         existing.updated_at = now
         if sport:
@@ -240,10 +283,57 @@ async def propose_athlete_hypothesis(
             # after expiring is precisely the kind the ceiling exists to make
             # room for.
             existing.status = "proposed"
+            existing.retired_reason = None
         base_confidence = max(existing.confidence, _clamp_confidence(confidence))
         existing.confidence = min(1.0, base_confidence + ATHLETE_MEMORY_CONFIDENCE_STEP)
     await db.flush()
     return existing
+
+
+_RETIRED_SUPERSEDED = "superseded"
+
+
+# Rows a rule retired are not matched again: a superseded or junk hypothesis
+# must not be the "same" one a new statement strengthens.
+_RULE_RETIRED_REASONS = ("superseded", "duplicate", "junk", "health")
+
+
+async def _matching_hypothesis(
+    db: AsyncSession, user_id: str, statement: str, same_as: str | None
+) -> tuple[models.AthleteHypothesis | None, str | None]:
+    """The governed hypothesis a new statement restates or contradicts."""
+    rows = [
+        row
+        for row in await db.scalars(
+            select(models.AthleteHypothesis).where(
+                models.AthleteHypothesis.user_id == user_id,
+                models.AthleteHypothesis.category.notin_(
+                    tuple(uncertainty_lifecycle.DETERMINISTIC_HYPOTHESIS_CATEGORIES)
+                ),
+            )
+        )
+        if row.retired_reason not in _RULE_RETIRED_REASONS
+    ]
+    if same_as:
+        # The model said which line it restates: trusted when that line exists.
+        wanted = normalise_key(same_as)
+        named = next((row for row in rows if row.statement_key == wanted), None)
+        if named is not None:
+            return named, learning_hygiene.SAME
+    best: tuple[tuple, models.AthleteHypothesis | None, str | None] = ((), None, None)
+    for row in rows:
+        verdict = learning_hygiene.relation(row.statement, statement)
+        if verdict is None:
+            continue
+        rank = (
+            verdict == learning_hygiene.SAME,
+            row.status != uncertainty_lifecycle.STATUS_EXPIRED,
+            learning_hygiene.word_overlap(row.statement, statement),
+            _as_aware_utc(row.updated_at),
+        )
+        if not best[0] or rank > best[0]:
+            best = (rank, row, verdict)
+    return best[1], best[2]
 
 
 async def decay_unsupported_model_hypotheses(

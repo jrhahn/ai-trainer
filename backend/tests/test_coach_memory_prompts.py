@@ -91,13 +91,14 @@ def test_update_memory_system_includes_psychological_training_tendencies():
 
     text = update_memory_system().lower()
     assert "psychological training tendencies" in text
-    assert "overtraining" in text and "undertraining" in text
+    # Tendencies are preferences, not biases (ai-trainer-ops#391).
+    assert "overtraining" not in text and "undertraining" not in text
     assert "anxiety after multiple rest days" in text or "nervousness" in text
     assert "fomo" in text
     assert "overanalysis" in text
     assert "reassurance" in text
     assert "permission to rest" in text
-    assert "too much when feeling fresh" in text
+    assert "too much when feeling fresh" not in text
     assert "mtb" in text
 
 
