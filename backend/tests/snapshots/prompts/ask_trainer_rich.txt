@@ -110,6 +110,7 @@ Athlete data for this conversation
 Today's date: 2026-05-04
 
 Athlete profile: {"name": "«Alice»", "currentFTP": 250, "weight": 62, "weeklyHours": 8, "trainingGoal": "«race»"}
+Power targets: the profile FTP of 250 W is the athlete's FTP. Every zone, session target and ride score is set from it; an FTP figure anywhere else (athlete model, notes, memory, an estimate) is not, and you never quote it as their FTP. The app sets the targetPower of every ride from its workoutType, whatever a plan writer gives: recovery 100–140 W (40–55 %); endurance 140–190 W (55–75 %); tempo 190–225 W (75–90 %); sweet_spot 220–235 W (88–94 %); threshold 225–265 W (90–105 %); vo2max 265–300 W (105–120 %). Endurance is zone 2, also called "Grundlage", "GA1" or "base". Quote exactly these watts for a session of that kind; intervals and races carry their own watts.
 Last 7 days of training (historical context, not upcoming): [{"date": "2026-05-02", "workoutType": "endurance", "title": "«Long ride»", "durationMinutes": 180}]
 Upcoming plan (today and future only, next 2 days): [{"date": "2026-05-05", "workoutType": "intervals", "title": "«Sweet spot 3x12»", "description": "«3x12 min at 88-92 % FTP, 5 min easy between.»", "durationMinutes": 75, "targetPower": {"low": 220, "high": 235}}, {"date": "2026-05-07", "workoutType": "rest", "title": "«Rest day»", "durationMinutes": 0}]
 On a completed day, durationMinutes is what was planned and actualDurationMinutes what the athlete did: talk about what they did.

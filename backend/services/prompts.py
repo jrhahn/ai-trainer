@@ -23,6 +23,7 @@ from domain import (
     efficiency_factor,
     medical_line,
     plan_compliance,
+    power_targets,
     run_model,
     untrusted_text,
 )
@@ -700,6 +701,31 @@ def power_zones_block(user_ftp: int | None) -> str:
     )
 
 
+def power_targets_section(user_ftp: int | float | None) -> str:
+    """The watts the app sets each session class to, from the profile FTP
+    (ai-trainer-ops#391 C1), or "" without one.
+
+    The coach said 175–215 W for an endurance ride and the nightly writer
+    135–180 W, while the app's zone 2 at that FTP is 165–225 W. Stated here,
+    beside the athlete's data rather than in the cached prefix, because the
+    numbers are this athlete's. It also names the profile FTP as the only one:
+    the athlete model, the notes or an old estimate may give another figure.
+    """
+    if not user_ftp or user_ftp <= 0:
+        return ""
+    ftp = round(user_ftp)
+    return (
+        f"\n\nPower targets: the profile FTP of {ftp} W is the athlete's FTP. "
+        "Every zone, session target and ride score is set from it; an FTP figure "
+        "anywhere else (athlete model, notes, memory, an estimate) is not, and "
+        "you never quote it as their FTP. The app sets the targetPower of every "
+        "ride from its workoutType, whatever a plan writer gives: "
+        f"{power_targets.class_targets_line(ftp)}. Endurance is zone 2, also "
+        'called "Grundlage", "GA1" or "base". Quote exactly these watts for a '
+        "session of that kind; intervals and races carry their own watts.\n"
+    )
+
+
 def _activity_pace_seconds_per_km(activity: dict) -> float | None:
     """A run's average pace from the provider's own figures, never recomputed.
 
@@ -1258,11 +1284,13 @@ def generate_plan_system() -> str:
         f"{UNITS_BY_SPORT_RULE}"
         'Each day must have: "date" (ISO date string starting from today), '
         '"sport" ("cycling", "running", "strength" or "walking"), '
-        '"workoutType" (one of: "rest","endurance","intervals","tempo","race",'
-        '"recovery","strength"), "title" (string), '
+        '"workoutType" (one of: "rest","recovery","endurance","tempo","sweet_spot",'
+        '"threshold","vo2max","intervals","race","strength"; it is the session\'s '
+        'intensity, and the app sets a ride\'s "targetPower" from it and the FTP), '
+        '"title" (string), '
         '"description" (a 2-4 sentence summary of the session using the athlete\'s actual FTP and '
         "threshold HR values to state exact power/HR targets — never write percentages alone, always "
-        "translate them to absolute numbers, e.g. 'Ride for 90 min at 195–220 W (Zone 2, 75–85% of "
+        "translate them to absolute numbers, e.g. 'Ride for 90 min at 145–195 W (Zone 2, 55–75% of "
         "your 260 W FTP). Keep HR under 148 bpm. The goal is fat oxidation and aerobic base building "
         "— you should be able to hold a conversation throughout.'), "
         '"durationMinutes" (integer), '
@@ -1433,7 +1461,7 @@ def generate_plan_user(
     return (
         f"{app_date_context(timezone_name=timezone_name)}\n"
         f"{_plan_window_section(today, PLAN_HORIZON_DAYS)}\n"
-        f"Profile: {untrusted_text.marked_json(prompt_profile(profile, plan_today))}{race_profile_section}{assessment_section}{metrics_section}{weather_section}{events_section}{athlete_model_section}{profile_plan_rules(profile)}\n"
+        f"Profile: {untrusted_text.marked_json(prompt_profile(profile, plan_today))}{race_profile_section}{assessment_section}{metrics_section}{weather_section}{events_section}{athlete_model_section}{profile_plan_rules(profile)}{power_targets_section(profile.get('currentFTP'))}\n"
         f"Generate a {PLAN_HORIZON_DAYS}-day training plan starting from today that reflects "
         "the athlete's actual fitness level from recent rides and any upcoming race context."
     )
@@ -1660,7 +1688,7 @@ def adapt_plan_user(
     return (
         f"{app_date_context(timezone_name=timezone_name)}\n"
         f"{_plan_window_section(today, PLAN_HORIZON_DAYS)}\n"
-        f"Profile: {untrusted_text.marked_json(prompt_profile(profile, app_today(timezone_name=timezone_name)))}{race_profile_section}{assessment_section}{load_section}{metrics_section}{weather_section}{events_section}{athlete_model_section}{taper_section}{profile_plan_rules(profile)}\n"
+        f"Profile: {untrusted_text.marked_json(prompt_profile(profile, app_today(timezone_name=timezone_name)))}{race_profile_section}{assessment_section}{load_section}{metrics_section}{weather_section}{events_section}{athlete_model_section}{taper_section}{profile_plan_rules(profile)}{power_targets_section(profile.get('currentFTP'))}\n"
         f"Recent feedback: {untrusted_text.marked_json(recent_feedback)}\n"
         f"Remaining plan days: {untrusted_text.marked_json(annotated_days)}"
         f"{history_section}{coherence_warnings}{commitments_section}{athlete_words}\n"
@@ -2398,6 +2426,9 @@ def athlete_model_section(athlete_model: dict | None) -> str:
     # signal. Suppress both snake_case and camelCase spellings since callers may
     # pass either (the router serialises with ``by_alias=True``).
     metadata_keys = {"confidence", "updated_at", "updatedAt"}
+    # The profile FTP is the athlete's only FTP (ai-trainer-ops#391 C1): a
+    # derived figure beside it had the coach quote two.
+    metadata_keys |= {"ftp_watts", "ftpWatts"}
     compact: dict[str, object] = {}
     for key, value in athlete_model.items():
         if key in metadata_keys:
@@ -3571,6 +3602,8 @@ def ask_trainer_system_sections(
             f"{date_context}\n"
         ),
         "profile": f"Athlete profile: {untrusted_text.marked_json(prompt_profile(profile))}\n",
+        # Beside the profile FTP it is cut from (ai-trainer-ops#391 C1).
+        "power-targets": power_targets_section(profile.get("currentFTP")).lstrip("\n"),
         "health-goal": health_goal_voice(profile)
         + profile_plan_rules(prompt_profile(profile)).lstrip("\n"),
         "race-profile": race_profile_section,
