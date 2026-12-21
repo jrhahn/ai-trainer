@@ -153,6 +153,14 @@ def test_in_english_the_confirmation_is_english():
     assert _strip(
         "I've made Monday a rest day. Do you want me to update Monday?", german=False
     ) == ("I've made Monday a rest day.", True)
+    assert _strip("Monday is off. Shall I add it?", german=False) == (
+        "Monday is off. I've added it to your plan.",
+        True,
+    )
+    assert _strip(
+        "I saved the long ride from your plan for Sunday. Shall I add this?",
+        german=False,
+    )[0].endswith("I've added it to your plan.")
     # Naming the plan says nothing was entered either (review of #1457).
     assert _strip(
         "Your plan still has the long ride on Saturday. Shall I add this?",
@@ -183,6 +191,8 @@ def test_in_english_the_confirmation_is_english():
         "Montag ist frei. Soll ich es dir nächste Woche leichter machen?",
         "Monday is off. Should I change it if the weather turns?",
         "Monday is off. Want me to make it easier and add a rest day?",
+        "Monday is off. Shall I add it to next week too?",
+        "Monday is off. Should I save it for later if you're tired?",
         # No question at all.
         "Montag ist frei. Soll ich das so eintragen.",
         "",

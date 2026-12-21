@@ -67,7 +67,9 @@ _ENTRY_VERB = (
 # offer ("make it easier and add a rest day"; review of #1457).
 _ENTER_THIS = re.compile(
     rf"{_PRONOUN}(?:\W+(?!(?:und|and|oder|or)\b)\w+){{0,2}}\W+{_ENTRY_VERB}"
-    rf"|\b{_ENTRY_VERB}\W+(?:it|this|that|these|those)\b",
+    # "Shall I add it?", "… add this to your plan?"; not "add it to next week".
+    rf"|\b{_ENTRY_VERB}\W+(?:it|this|that|these|those)"
+    r"(?:\s+(?:so|like\s+that|(?:to|in|into)\s+(?:your|the)\s+plan))?\s*[?.!]*\s*$",
     re.IGNORECASE,
 )
 _CHANGE_PLAN = re.compile(
@@ -161,7 +163,8 @@ _ENTERED = {
 # eingetragen". A bare "is now" or "changed" says no such thing ("The long ride
 # is now harder"; review of #1457).
 _SAYS_ENTERED = re.compile(
-    r"\beingetragen\b|\b(?:added|entered|saved)\b[^.!?\n]{0,30}?\b(?:to|in|into)\s+your\s+plan\b"
+    r"\beingetragen\b|\b(?:added|entered|saved)\s+(?:it\s+|this\s+|that\s+)?"
+    r"(?:to|in|into)\s+your\s+plan\b"
     r"|\b(?:ich|wir)\s+(?:habe|haben|hab)\b[^.!?\n]{0,80}?\b(?:angepasst|geändert"
     r"|umgestellt|verschoben|getauscht|gestrichen|ersetzt|gemacht|eingeplant)\b"
     r"|\b(?:habe|hab)\s+ich\b[^.!?\n]{0,80}?\b(?:angepasst|geändert|umgestellt"
