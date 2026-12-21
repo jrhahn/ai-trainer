@@ -169,6 +169,19 @@ def test_in_english_the_confirmation_is_english():
         "I added a rest day on Monday.",
         True,
     )
+    # Neither does a future, a conditional or "set" as a noun (review of #1457).
+    for said in (
+        "I will set a reminder.",
+        "I could have made it easier.",
+        "I would have added a day if you asked.",
+        "I think the set is fine.",
+        "I set a reminder for Friday.",
+        "I made a note of it.",
+    ):
+        assert _strip(f"{said} Shall I add it?", german=False) == (
+            f"{said} I've added it to your plan.",
+            True,
+        )
     # Naming the plan says nothing was entered either (review of #1457).
     assert _strip(
         "Your plan still has the long ride on Saturday. Shall I add this?",

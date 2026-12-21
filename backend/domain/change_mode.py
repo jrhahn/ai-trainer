@@ -170,8 +170,13 @@ _SAYS_ENTERED = re.compile(
     r"|umgestellt|verschoben|getauscht|gestrichen|ersetzt|gemacht|eingeplant)\b"
     r"|\b(?:habe|hab)\s+ich\b[^.!?\n]{0,80}?\b(?:angepasst|geändert|umgestellt"
     r"|verschoben|getauscht|gestrichen|ersetzt|gemacht|eingeplant)\b"
-    r"|\b(?:i|we)(?:['’]ve|\s+have)?\s+(?:\w+\s+){0,3}?(?:added|updated|changed"
-    r"|moved|swapped|replaced|entered|made|set|put|switched|cleared)\b",
+    # "I've (now) moved …": a few words may stand between; "I added …" only
+    # with the verb right after the pronoun, and not "set" or "made", which
+    # say other things ("I will set a reminder"; review of #1457).
+    r"|\b(?:i|we)(?:['’]ve|\s+have)\s+(?:\w+\s+){0,3}?(?:added|updated|changed"
+    r"|moved|swapped|replaced|entered|made|set|put|switched|cleared)\b"
+    r"|\b(?:i|we)\s+(?:added|updated|changed|moved|swapped|replaced|entered"
+    r"|switched|cleared)\b",
     re.IGNORECASE,
 )
 
