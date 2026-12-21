@@ -92,6 +92,29 @@ describe('MovedSessionOffer', () => {
     expect(screen.getByText(/endurance\. Wednesday becomes/i)).toBeInTheDocument()
   })
 
+  it('says only what happens to the day when the session has neither title nor kind', () => {
+    const ride = makeRide()
+    render(
+      <MovedSessionOffer
+        ride={{ ...ride, movedSessionOffer: { ...ride.movedSessionOffer!, title: null, workoutType: null } }}
+      />
+    )
+    expect(screen.getByText('Wednesday becomes a rest day instead.')).toBeInTheDocument()
+  })
+
+  it('sends one answer however often it is tapped while saving', async () => {
+    let finish: (value: unknown) => void = () => {}
+    mockAnswer.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    render(<MovedSessionOffer ride={makeRide()} />)
+    const yes = screen.getByRole('button', { name: 'Yes, count it' })
+    await userEvent.click(yes)
+    expect(screen.getByText('Saving…')).toBeInTheDocument()
+    expect(yes).toBeDisabled()
+    finish({ stravaActivityId: 8001, ride: makeRide({ movedSessionOffer: null }) })
+    await screen.findByTestId('moved-session-done')
+    expect(mockAnswer).toHaveBeenCalledTimes(1)
+  })
+
   it('accepting moves the session, then reads the rides and the plan again', async () => {
     render(<MovedSessionOffer ride={makeRide()} />)
     await userEvent.click(screen.getByRole('button', { name: 'Yes, count it' }))

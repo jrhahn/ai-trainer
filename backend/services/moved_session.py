@@ -151,34 +151,52 @@ def offer_schema(
     )
 
 
-def offers_for_rides(
+async def offers_for_rides(
+    db: AsyncSession,
     user: models.User,
     rides: list[models.RideMetric],
     plan: list[dict] | None,
 ) -> dict[int, schemas.MovedSessionOffer]:
-    """The offer for each ride that has one, by the ride's row id."""
+    """The offer for each ride that has one, by the ride's row id.
+
+    Each offer is judged on the rides of its own day and the days around it,
+    read the way :func:`accept` reads them, so the card never shows an offer
+    that the tap would then refuse (review of PR #1455): ``rides`` is only the
+    dashboard's window, and a ride that took the nearby session may lie
+    outside it.
+    """
     if not plan or not rides:
         return {}
     today = app_today(None, user.timezone_name)
+    by_date: dict[str, list[models.RideMetric]] = {}
     offers: dict[int, schemas.MovedSessionOffer] = {}
     for ride in rides:
         if not moved_session.within_offer_age(ride.activity_date, today):
             continue
-        shown = offer_schema(offer_for(ride, plan, rides, today), ride, plan)
+        around = await _rides_around(db, user.id, ride.activity_date, by_date)
+        shown = offer_schema(offer_for(ride, plan, around, today), ride, plan)
         if shown is not None:
             offers[ride.id] = shown
     return offers
 
 
 async def _rides_around(
-    db: AsyncSession, user_id: str, activity_date: str
+    db: AsyncSession,
+    user_id: str,
+    activity_date: str,
+    by_date: dict[str, list[models.RideMetric]] | None = None,
 ) -> list[models.RideMetric]:
+    """Every ride on ``activity_date`` and the days a moved session may come
+    from; ``by_date`` keeps the days already read."""
+    cache = by_date if by_date is not None else {}
     dates = [activity_date] + [
         when for _offset, when in moved_session.nearby_dates(activity_date)
     ]
     rides: list[models.RideMetric] = []
     for when in dates:
-        rides.extend(await crud.get_ride_metrics_by_date(db, user_id, when))
+        if when not in cache:
+            cache[when] = await crud.get_ride_metrics_by_date(db, user_id, when)
+        rides.extend(cache[when])
     return rides
 
 

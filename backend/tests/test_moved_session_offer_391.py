@@ -10,6 +10,8 @@ from __future__ import annotations
 from datetime import date, timedelta
 from types import SimpleNamespace
 
+import pytest
+
 from services import moved_session
 from services.ride_matching import MATCH_AUTO, MATCH_MANUAL, MATCH_UNMATCHED
 
@@ -76,14 +78,11 @@ def test_a_ride_the_athlete_answered_for_offers_nothing():
     assert _offer(logged, plan) is None
 
 
-def test_no_plan_offers_nothing():
+@pytest.mark.asyncio
+async def test_no_plan_offers_nothing():
     assert _offer(_ride(), None) is None
-    assert (
-        moved_session.offers_for_rides(
-            SimpleNamespace(timezone_name=None), [_ride()], None
-        )
-        == {}
-    )
+    user = SimpleNamespace(id="u", timezone_name=None)
+    assert await moved_session.offers_for_rides(None, user, [_ride()], None) == {}
 
 
 def test_a_two_session_day_is_left_alone():

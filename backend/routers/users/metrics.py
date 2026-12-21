@@ -163,8 +163,11 @@ async def get_ride_metrics_history(
     # A ride that was a session planned on a nearby day offers to count as it
     # (ai-trainer-ops#391 C6), worked out from the plan and the rides as they
     # are now.
-    offers = moved_session.offers_for_rides(
-        current_user, rides, existing_plan.plan if existing_plan is not None else None
+    offers = await moved_session.offers_for_rides(
+        db,
+        current_user,
+        rides,
+        existing_plan.plan if existing_plan is not None else None,
     )
     # get_ride_metrics_history returns newest-first; reverse for chronological charting
     rides = list(reversed(rides))

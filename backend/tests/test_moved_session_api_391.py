@@ -224,6 +224,35 @@ async def test_a_session_already_ridden_on_its_own_day_is_not_offered(
 
 
 @pytest.mark.asyncio
+async def test_a_ride_outside_the_dashboards_window_still_counts(
+    client, auth_headers, monkeypatch
+):
+    # The card's window may not hold the ride that took the nearby session;
+    # the offer is judged on the rides around its day, as the tap judges it
+    # (review of PR #1455).
+    two_days_ago, yesterday = _iso(-2), _iso(-1)
+    await _seed(
+        auth_headers,
+        [_rest(two_days_ago), _endurance(yesterday)],
+        [
+            {"id": 7013, "activity_date": two_days_ago, "duration_seconds": 7200},
+            {"id": 7014, "activity_date": yesterday, "duration_seconds": 7200},
+        ],
+    )
+    await _rides(client, auth_headers)  # matches 7014 to yesterday's session
+    real_history = crud.get_ride_metrics_history
+
+    async def window_without_7014(db, user_id, limit=60):
+        rows = await real_history(db, user_id, limit=limit)
+        return [r for r in rows if r.strava_activity_id != 7014]
+
+    monkeypatch.setattr(crud, "get_ride_metrics_history", window_without_7014)
+    rides = await _rides(client, auth_headers)
+    assert 7014 not in rides
+    assert rides[7013]["movedSessionOffer"] is None
+
+
+@pytest.mark.asyncio
 async def test_a_session_ridden_a_day_late_is_offered_too(client, auth_headers):
     # Yesterday's session, not ridden yesterday, ridden today on a rest day.
     yesterday, today = _iso(-1), _iso(0)
