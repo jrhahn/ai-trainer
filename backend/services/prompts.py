@@ -5498,6 +5498,7 @@ _PLAN_CHANGE_TRIGGER_WORDING = {
     ),
     "activity_import": "an activity sync",
     "manual_match": "the athlete linking a ride to a session",
+    "moved_session": "the athlete counting a ride as a session planned on another day",
     "workout_log": "the athlete logging the session",
     "heart_rate_caution": "the athlete's heart-rate medication, which removed heart-rate targets",
     "next_ride": "a next-ride recommendation the athlete asked for",

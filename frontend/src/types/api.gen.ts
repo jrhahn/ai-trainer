@@ -871,6 +871,28 @@ export type MotivationWeightEventSchema = {
   weightsBefore?: Record<string, number>
 }
 
+export type MovedSessionOffer = {
+  fromDate: string
+  fromSlot?: number
+  level: string
+  score: number
+  swappedTitle?: string | null
+  title?: string | null
+  workoutType?: string | null
+}
+
+export type MovedSessionRequest = {
+  accept: boolean
+  externalActivityId?: string | null
+  fromDate: string
+  fromSlot?: number
+}
+
+export type MovedSessionResponse = {
+  ride: RideMetricSchema
+  stravaActivityId: number
+}
+
 export type OfferResolveRequest = {
   outcome: "accepted" | "dismissed"
 }
@@ -1227,6 +1249,7 @@ export type RideMetricSchema = {
   matchedAt?: string | null
   matchedPlanDate?: string | null
   matchedPlanSnapshot?: unknown | null
+  movedSessionOffer?: MovedSessionOffer | null
   normalizedPowerW?: number | null
   planMatchStatus?: string
   purposeQuestionOpen: boolean

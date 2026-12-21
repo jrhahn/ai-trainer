@@ -2196,6 +2196,11 @@ class RideMetric(Base):
     label_override_auto: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false"), nullable=False
     )
+    # The athlete said no to the offer under this ride to count it as a session
+    # planned on a nearby day (ai-trainer-ops#391 C6); it is not offered again.
+    moved_session_dismissed: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False
+    )
     # The compliance badge shown on the activity card, scored against the
     # matched plan day by ``domain.plan_compliance``. Persisted rather than
     # derived in the browser so the coach can see the badge it is asked to

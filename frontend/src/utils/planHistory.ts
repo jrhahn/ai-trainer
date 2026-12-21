@@ -25,6 +25,8 @@ const SOURCE_LABELS: Record<string, string> = {
   history_rebuild: 'Rebuilt from your imported rides',
   activity_import: 'After a synced activity',
   manual_match: 'Match you confirmed',
+  // A ride counted as a session planned on a nearby day (ai-trainer-ops#391 C6).
+  moved_session: 'Session you rode on another day',
   workout_log: 'Activity you logged',
   heart_rate_caution: 'Heart-rate targets removed',
   // Well again: the sessions the illness turned into rest (ai-trainer-ops#232).

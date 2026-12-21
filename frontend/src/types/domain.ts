@@ -360,6 +360,26 @@ export interface RideMetricPoint {
   matchedPlanDate?: string | null
   matchedPlanSnapshot?: Partial<TrainingDay> | null
   matchedAt?: string | null
+  /**
+   * A session planned on a nearby day that this ride clearly was
+   * (ai-trainer-ops#391 C6). The card offers to count the ride as it; only the
+   * athlete's tap moves the session. Worked out when the rides are read.
+   */
+  movedSessionOffer?: MovedSessionOffer | null
+}
+
+/** See `MovedSessionOffer` in `backend/schemas/rides.py`. */
+export interface MovedSessionOffer {
+  fromDate: string
+  fromSlot?: number
+  title?: string | null
+  workoutType?: string | null
+  /** The rating the ride would get against it, one of the four levels. */
+  level: string
+  score: number
+  /** The session planned on the ride's own day that would go to `fromDate`
+   *  in exchange; null when the ride's day was a rest day. */
+  swappedTitle?: string | null
 }
 
 /**
