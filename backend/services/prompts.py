@@ -3765,9 +3765,10 @@ def ask_trainer_system_sections(
         "in the reply why it stays.\n"
         # Beside the regex over the message, which missed everyday words for a
         # cold (ai-trainer-ops#391).
-        '- "reportedState": an illness the athlete reports in this message as their own now, '
+        '- "reportedState": the athlete\'s own illness or pain now, said in this message: '
         '{"kind": "fever" (fever or symptoms below the neck), "ill" (a cold or '
-        'its first signs) or "none", "since"/"until": YYYY-MM-DD if said}\n'
+        'its first signs), "pain" (in one body part) or "none", '
+        '"since"/"until": YYYY-MM-DD if said}\n'
         # Entered or offered, said by the reply, enforced by the code
         # (ai-trainer-ops#391 C8): "Soll ich das so eintragen?" under a change
         # already saved read as nothing done.

@@ -517,12 +517,17 @@ def _intense_dates(plan, first: date, last: date) -> list[date]:
 
 # Low-cadence, big-gear and torque work: what loads a painful knee most.
 # Patellofemoral load rises with pedal force at low cadence (review of
-# 2026-11-01, A6).
+# 2026-11-01, A6). Hard climbing and standing efforts load it the same way, and
+# a sore calf or back as well (ai-trainer-ops#342): the sessions a local
+# complaint changes, while the rest of the plan stays.
 _TORQUE = re.compile(
     r"\b(?:sfr|kraftausdauer|k3|torque|big[-\s]gear|gro(?:ß|ss)e[mnr]?\s+gang"
     r"|low[-\s]cadence|niedrige[mnr]?\s+(?:trittfrequenz|kadenz)"
     r"|(?:4|5|6)0\s*(?:[-–]\s*(?:5|6|7)0\s*)?(?:rpm|u/min)|muscular\s+endurance"
-    r"|force\s+(?:reps|intervals?)|stomp\w*)\b",
+    r"|force\s+(?:reps|intervals?)|stomp\w*"
+    r"|(?:hill|uphill|climbing)[-\s](?:repeats?|intervals?|sprints?|reps)"
+    r"|berg(?:[-\s]?(?:intervall\w*|sprints?|wiederholung\w*))"
+    r"|wiegetritt|im\s+stehen|standing\s+(?:starts?|efforts?|intervals?|sprints?|climbs?))\b",
     re.IGNORECASE,
 )
 
@@ -534,7 +539,8 @@ _TORQUE = re.compile(
 # "Vermeide jeden harten Antritt und grossen Gang" (model runs of ops#338).
 _TORQUE_DENIED = re.compile(
     r"\b(?:kein\w*|no|ohne|without|avoid\w*|vermeid\w*|meide\w*|nicht|skip\w*|statt"
-    r"|instead\s+of)\b"
+    # "Z2 endurance (replacing SFR)", "ersetzt die SFR" (ai-trainer-ops#342).
+    r"|instead\s+of|replac\w*|ersetz\w*|anstelle|rather\s+than)\b"
     r"(?:\s+(?!(?:but|aber|sondern|stattdessen|instead|dafür)\b)[^\s.;!?,]+){0,8}\s*$",
     re.IGNORECASE,
 )
@@ -702,10 +708,11 @@ def _states(plan, today, states) -> list[PriorDeparture]:
                     PriorDeparture(
                         PRIOR_INJURY,
                         EVIDENCE_PRACTICE,
-                        f"Low-cadence or big-gear work on "
+                        f"Low-cadence, big-gear, standing or hill efforts on "
                         f"{', '.join(d.isoformat() for d in heavy)}; the athlete "
-                        "has pain in a knee or another joint. Keep the cadence at "
-                        "85 rpm or more and leave torque work out while it hurts.",
+                        "has pain in one body part. Keep the cadence at 85 rpm or "
+                        "more and leave this work out while it hurts; the other "
+                        "sessions stay as planned.",
                         tuple(heavy),
                     )
                 )
@@ -1016,12 +1023,15 @@ def athlete_states_section(states, today: date) -> str:
                 )
         elif state.kind == athlete_states.KIND_INJURY:
             lines.append(
-                f"  - Pain in a knee, the back or another joint (said on "
-                f"{(state.said_on or state.starts_on).isoformat()}). Prior: no "
-                "low-cadence, big-gear or torque work (SFR, Kraftausdauer); cadence "
-                "85 rpm or more; strength work dosed by pain, at most 3/10 during "
-                "it and settled by the next morning. Promise no protection or "
-                "healing; pain that lasts is for a physio, and a bike fit "
+                f"  - Pain in one body part, such as a knee, the back or a calf "
+                f"(said on {(state.said_on or state.starts_on).isoformat()}). A "
+                "local complaint, not general fatigue. Prior: no low-cadence, "
+                "big-gear, torque, standing or hill efforts (SFR, Kraftausdauer); "
+                "cadence 85 rpm or more; the other sessions stay as planned, "
+                "intensity included, unless the athlete also says they are tired. "
+                "Strength work dosed by pain, at most 3/10 during it and settled "
+                "by the next morning. Promise no protection or healing and name "
+                "no cause; pain that lasts is for a physio, and a bike fit "
                 "(saddle height, cleats) and lighter gearing often help."
             )
         elif state.kind == athlete_states.KIND_TIRED:

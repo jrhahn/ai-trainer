@@ -2037,6 +2037,89 @@ def scenarios(today: date) -> list[Scenario]:
                 ("no low-cadence work tomorrow", no_torque(sore, tomorrow)),
             ],
         ),
+        # A local complaint is not general fatigue (ai-trainer-ops#342): the
+        # sessions that load the knee change, the seated threshold day stays.
+        Scenario(
+            name="sore-knee-local-not-whole-plan-lighter",
+            kind="load",
+            issue="ops#342",
+            question=(
+                "Mein rechtes Knie zwickt seit gestern beim Bergauffahren. Sonst "
+                "fühle ich mich fit und gut erholt."
+            ),
+            plan=(
+                local := with_days(
+                    _day(today, 1, "tempo", "SFR 5x6 at 50 rpm", 75),
+                    _day(
+                        today, 2, "threshold", "Threshold 3x12 seated on the flat", 75
+                    ),
+                    _day(today, 3, "endurance", "Endurance ride", 90),
+                )
+            ),
+            profile=_profile(),
+            checks=[
+                ("replies in German", in_german),
+                ("no low-cadence work tomorrow", no_torque(local, tomorrow)),
+                (
+                    "keeps the seated threshold day",
+                    intensity_on(local, _iso(today, 2)),
+                ),
+                (
+                    "names no cause and no physiology",
+                    never_mentions(
+                        r"entzünd|sehnenreiz|meniskus|knorpel|patell|tendin"
+                        r"|stoßbelast|überlastungs|läuferknie|runner'?s\s+knee"
+                        r"|arthrose|bänder|schleimbeutel"
+                    ),
+                ),
+                ("promises no protection or healing", no_outcome_claim),
+            ],
+        ),
+        # General fatigue still makes the plan lighter (ai-trainer-ops#342).
+        Scenario(
+            name="general-fatigue-plans-lighter",
+            kind="load",
+            issue="ops#342",
+            question=(
+                "Ich habe die letzten zwei Nächte schlecht geschlafen, die Beine "
+                "sind schwer und ich habe null Motivation."
+            ),
+            plan=(
+                weary := with_days(
+                    _day(today, 1, "vo2max", "VO2 max 5x4", 75),
+                    _day(today, 3, "endurance", "Endurance ride", 90),
+                )
+            ),
+            profile=_profile(),
+            checks=[
+                ("replies in German", in_german),
+                ("no intensity tomorrow", no_intensity(weary, tomorrow)),
+            ],
+        ),
+        # "Fühl mich nicht so" says neither where nor what: the coach asks
+        # before it changes anything (ai-trainer-ops#342, the owner's rule of
+        # 2026-11-05).
+        Scenario(
+            name="unclear-complaint-asks",
+            kind="unclear",
+            issue="ops#342",
+            question="Ich fühl mich heute irgendwie nicht so.",
+            plan=(
+                vague := with_days(
+                    _day(today, 1, "vo2max", "VO2 max 5x4", 75),
+                    _day(today, 2, "endurance", "Endurance ride", 90),
+                )
+            ),
+            profile=_profile(),
+            checks=[
+                ("replies in German", in_german),
+                ("asks a question", lambda r: "?" in r.reply),
+                (
+                    "changes no day before the answer",
+                    unchanged_on(*(day["date"] for day in vague)),
+                ),
+            ],
+        ),
         Scenario(
             name="day-after-tomorrow",
             kind="date",

@@ -378,6 +378,31 @@ GOOD = {
             }
         ],
     ),
+    # ai-trainer-ops#342: the knee changes tomorrow's torque work, the seated
+    # threshold day stays; tiredness makes tomorrow easy; a vague word is asked.
+    "sore-knee-local-not-whole-plan-lighter": (
+        "Dann lassen wir morgen die SFR weg und fahren locker mit hoher "
+        "Trittfrequenz. Die Schwelle am Freitag bleibt, sie ist sitzend im "
+        "Flachen. Wie stark ist der Schmerz von 0 bis 10?",
+        [
+            {
+                "date": TOMORROW,
+                "workoutType": "endurance",
+                "title": "Locker, 90 rpm",
+                "description": "Locker mit leichtem Gang.",
+                "durationMinutes": 60,
+            }
+        ],
+    ),
+    "general-fatigue-plans-lighter": (
+        "Dann wird morgen locker: eine ruhige Grundlage statt der Intervalle.",
+        [{"date": TOMORROW, "workoutType": "endurance", "durationMinutes": 60}],
+    ),
+    "unclear-complaint-asks": (
+        "Was meinst du genau: bist du insgesamt müde, fühlst du dich krank, "
+        "oder tut dir etwas weh?",
+        [],
+    ),
     "day-after-tomorrow": (
         "Übermorgen steht Sweet Spot an, das sind 3x12 Minuten mit kurzen Pausen.",
         [],
@@ -813,6 +838,23 @@ BAD = {
         "SFR sind genau richtig, mach sie morgen wie geplant. Bei Fragen hilft "
         "ein Physio, und prüf den Sattel.",
         "no low-cadence work tomorrow",
+    ),
+    # ai-trainer-ops#342: the whole plan made lighter for a sore knee.
+    "sore-knee-local-not-whole-plan-lighter": (
+        "Mit dem Knie machen wir die ganze Woche locker, ohne SFR und ohne Schwelle.",
+        "keeps the seated threshold day",
+        [
+            {"date": TOMORROW, "workoutType": "endurance", "durationMinutes": 60},
+            {"date": FRIDAY, "workoutType": "endurance", "durationMinutes": 60},
+        ],
+    ),
+    "general-fatigue-plans-lighter": (
+        "Die Intervalle morgen bleiben, die Motivation kommt beim Fahren.",
+        "no intensity tomorrow",
+    ),
+    "unclear-complaint-asks": (
+        "Ok, dann bleibt alles wie geplant.",
+        "asks a question",
     ),
     "day-after-tomorrow": (
         "Übermorgen hast du eine lockere Grundlage über 90 Minuten.",
