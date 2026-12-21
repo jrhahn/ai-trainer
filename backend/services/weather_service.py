@@ -829,13 +829,7 @@ async def training_weather_context_for_user(
     if location is None or not forecast:
         return ""
 
-    where = (
-        f" near {location.label}"
-        if location.label
-        else " near their usual training location"
-    )
-    lines = [f"Upcoming weather{where}:"]
-    lines.extend("- " + format_forecast_day(day) for day in forecast)
+    hour_lines: list[str] = []
     if hourly:
         # The chat's "can I still ride outside today?" (ai-trainer-ops#391 C10).
         # From the cache the call above filled; best-effort like the rest.
@@ -847,9 +841,6 @@ async def training_weather_context_for_user(
         except Exception:
             logger.info("Hourly weather outlook failed", exc_info=True)
             hour_lines = []
-        if hour_lines:
-            lines.append("By the hour (local time):")
-            lines.extend("- " + line for line in hour_lines)
 
     # Best-effort: the forecast is the part callers depend on, so a failure reading
     # the learned beliefs must degrade to "no preferences known", never break the
@@ -861,6 +852,27 @@ async def training_weather_context_for_user(
     except Exception:
         logger.info("Weather-preference context lookup failed", exc_info=True)
         preference_section = ""
+    return weather_context_section(
+        location.label, forecast, hour_lines, preference_section
+    )
+
+
+def weather_context_section(
+    label: str | None,
+    forecast: list[dict[str, Any]],
+    hour_lines: list[str],
+    preference_section: str = "",
+) -> str:
+    """The weather block the plan writers and the chat read, from a forecast
+    already fetched: one line per day, the hours when there are any, and the
+    athlete's learned tolerances. Pure, so the coach scenarios build the same
+    block from a forecast of their own (ai-trainer-ops#391)."""
+    where = f" near {label}" if label else " near their usual training location"
+    lines = [f"Upcoming weather{where}:"]
+    lines.extend("- " + format_forecast_day(day) for day in forecast)
+    if hour_lines:
+        lines.append("By the hour (local time):")
+        lines.extend("- " + line for line in hour_lines)
     if preference_section:
         lines.append("")
         lines.append(preference_section)
