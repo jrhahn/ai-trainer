@@ -161,6 +161,14 @@ def test_in_english_the_confirmation_is_english():
         "I saved the long ride from your plan for Sunday. Shall I add this?",
         german=False,
     )[0].endswith("I've added it to your plan.")
+    # A short tail is still leave (review of #1457).
+    for asked in ("Shall I add it, too?", "Shall I add it to your plan as well?"):
+        assert _strip(f"Monday is off. {asked}", german=False)[1]
+    # "I added" says it is entered: no second confirmation.
+    assert _strip("I added a rest day on Monday. Shall I add it?", german=False) == (
+        "I added a rest day on Monday.",
+        True,
+    )
     # Naming the plan says nothing was entered either (review of #1457).
     assert _strip(
         "Your plan still has the long ride on Saturday. Shall I add this?",

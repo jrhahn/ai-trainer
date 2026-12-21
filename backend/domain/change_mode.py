@@ -69,7 +69,8 @@ _ENTER_THIS = re.compile(
     rf"{_PRONOUN}(?:\W+(?!(?:und|and|oder|or)\b)\w+){{0,2}}\W+{_ENTRY_VERB}"
     # "Shall I add it?", "… add this to your plan?"; not "add it to next week".
     rf"|\b{_ENTRY_VERB}\W+(?:it|this|that|these|those)"
-    r"(?:\s+(?:so|like\s+that|(?:to|in|into)\s+(?:your|the)\s+plan))?\s*[?.!]*\s*$",
+    r"(?:\s+(?:so|like\s+that|(?:to|in|into)\s+(?:your|the)\s+plan))?"
+    r"(?:,?\s+(?:too|as\s+well|also|auch))?\s*[?.!]*\s*$",
     re.IGNORECASE,
 )
 _CHANGE_PLAN = re.compile(
@@ -169,7 +170,7 @@ _SAYS_ENTERED = re.compile(
     r"|umgestellt|verschoben|getauscht|gestrichen|ersetzt|gemacht|eingeplant)\b"
     r"|\b(?:habe|hab)\s+ich\b[^.!?\n]{0,80}?\b(?:angepasst|geändert|umgestellt"
     r"|verschoben|getauscht|gestrichen|ersetzt|gemacht|eingeplant)\b"
-    r"|\b(?:i|we)(?:['’]ve|\s+have)\s+(?:\w+\s+){0,3}?(?:added|updated|changed"
+    r"|\b(?:i|we)(?:['’]ve|\s+have)?\s+(?:\w+\s+){0,3}?(?:added|updated|changed"
     r"|moved|swapped|replaced|entered|made|set|put|switched|cleared)\b",
     re.IGNORECASE,
 )
