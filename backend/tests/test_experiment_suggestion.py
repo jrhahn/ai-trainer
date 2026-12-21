@@ -191,8 +191,12 @@ async def test_rerun_refreshes_existing_experiment(monkeypatch):
 async def test_isolates_per_user_failures(monkeypatch):
     failing_id = await _create_user(email="fail-exp@example.com")
     ok_id = await _create_user(email="ok-exp@example.com")
-    await _add_hypothesis(failing_id, statement="A", category="general")
-    await _add_hypothesis(ok_id, statement="B", category="general")
+    # Whole claims: a one-letter statement is junk and never stored
+    # (ai-trainer-ops#391).
+    await _add_hypothesis(
+        failing_id, statement="Rides longer on Sundays", category="general"
+    )
+    await _add_hypothesis(ok_id, statement="Prefers gravel to road", category="general")
 
     async def fake_generate(uncertainties_section, *, existing_experiments, provider):
         return _SAMPLE_CANDIDATES

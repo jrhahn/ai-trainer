@@ -74,7 +74,7 @@ async def test_a_rewording_revives_a_stale_fact():
 
 
 @pytest.mark.asyncio
-async def test_a_different_figure_or_a_different_subject_is_a_different_fact():
+async def test_a_different_subject_is_a_different_fact_and_a_new_figure_a_new_value():
     async with TestSessionLocal() as db:
         user_id = await _user(db)
         for fact in [
@@ -86,7 +86,16 @@ async def test_a_different_figure_or_a_different_subject_is_a_different_fact():
         ]:
             await crud.observe_athlete_memory_fact(db, user_id, fact=fact)
 
-        assert await _count(db, user_id) == 5
+        # The FTP restated with a new figure is the same fact with a newer value
+        # (ai-trainer-ops#391): one row, saying 300 W.
+        assert await _count(db, user_id) == 4
+        ftp = await db.scalar(
+            select(models.AthleteMemoryFact).where(
+                models.AthleteMemoryFact.fact.contains("functional threshold")
+            )
+        )
+        assert "300W" in ftp.fact
+        assert ftp.observation_count == 2
 
 
 @pytest.mark.asyncio

@@ -197,7 +197,7 @@ export type AthleteHypothesisSchema = {
   id: string
   rationale?: string
   statement: string
-  status: "proposed" | "confirmed" | "refuted"
+  status: "proposed" | "confirmed" | "refuted" | "expired"
   updatedAt: string
 }
 
@@ -206,7 +206,7 @@ export type AthleteHypothesisUpdateRequest = {
   confidence?: number | null
   rationale?: string | null
   statement?: string | null
-  status?: "proposed" | "confirmed" | "refuted" | null
+  status?: "proposed" | "confirmed" | "refuted" | "expired" | null
 }
 
 export type AthleteInquiriesResponse = {
@@ -349,7 +349,7 @@ export type AthleteOpenQuestionSchema = {
   needs?: string
   question: string
   resolution?: string | null
-  status: "open" | "answered" | "dismissed"
+  status: "open" | "answered" | "dismissed" | "expired"
   updatedAt: string
 }
 
@@ -359,7 +359,7 @@ export type AthleteOpenQuestionUpdateRequest = {
   needs?: string | null
   question?: string | null
   resolution?: string | null
-  status?: "open" | "answered" | "dismissed" | null
+  status?: "open" | "answered" | "dismissed" | "expired" | null
 }
 
 export type AthleteOpenQuestionsResponse = {

@@ -18,7 +18,7 @@ hypothesis-generation pass so it works from a freshly reconciled knowledge base.
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -59,6 +59,10 @@ async def generate_user_open_questions(
     if not user.is_onboarded:
         return 0
 
+    # What the athlete already answered is closed first, so it neither fills
+    # the list nor is asked again (ai-trainer-ops#391).
+    await close_answered_questions(db, user, now=now)
+
     # Stop before the LLM call when the list is already full (#581).
     policy = uncertainty_lifecycle.OPEN_QUESTION_POLICY
     open_count = await crud.count_open_athlete_open_questions(db, user.id)
@@ -87,7 +91,11 @@ async def generate_user_open_questions(
     questions = await crud.list_athlete_open_questions(
         db, user.id, include_resolved=True
     )
-    existing_questions = [question.question for question in questions]
+    existing_questions = [
+        question.question
+        for question in questions
+        if question.status != uncertainty_lifecycle.STATUS_EXPIRED
+    ]
 
     async with track_llm_usage(db, user, source="step:open-question-generation"):
         candidates = await ai_service.generate_open_questions(
@@ -130,6 +138,31 @@ async def generate_user_open_questions(
             continue
         recorded += 1
     return recorded
+
+
+# How far back an athlete's chat is read for answers to the open questions.
+ANSWER_LOOKBACK_DAYS = 120
+ANSWER_LOOKBACK_MESSAGES = 200
+
+
+async def close_answered_questions(
+    db: AsyncSession, user: models.User, *, now: datetime | None = None
+) -> int:
+    """Close the open questions the athlete answered, in chat or in the app
+    (ai-trainer-ops#391). No model call."""
+    reference = now or datetime.now(timezone.utc)
+    messages = await crud.get_athlete_messages_since(
+        db,
+        user.id,
+        reference - timedelta(days=ANSWER_LOOKBACK_DAYS),
+        limit=ANSWER_LOOKBACK_MESSAGES,
+    )
+    return await crud.close_answered_open_questions(
+        db,
+        user.id,
+        now=reference,
+        chat_messages=[(text, said_at) for said_at, text in messages],
+    )
 
 
 # Run for every athlete with a plan by the shared loop (ai-trainer-ops#252). The

@@ -18,7 +18,9 @@ from domain import prediction_claims
 from schemas.base import CamelModel, _to_camel
 
 
-AthleteHypothesisStatus = Literal["proposed", "confirmed", "refuted"]
+# ``expired``: no one ever came back to it, or a rule ended it (#581,
+# ai-trainer-ops#391). Listed so the export and the resolved views can show it.
+AthleteHypothesisStatus = Literal["proposed", "confirmed", "refuted", "expired"]
 
 
 # An issue number of the project's tracker. Starting hypotheses stored before
@@ -76,7 +78,7 @@ class AthleteHypothesisUpdateRequest(CamelModel):
     status: Optional[AthleteHypothesisStatus] = None
 
 
-AthleteOpenQuestionStatus = Literal["open", "answered", "dismissed"]
+AthleteOpenQuestionStatus = Literal["open", "answered", "dismissed", "expired"]
 
 
 class AthleteOpenQuestionSchema(CamelModel):

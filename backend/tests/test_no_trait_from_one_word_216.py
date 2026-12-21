@@ -20,6 +20,13 @@ from services.dates import app_today
 from tests.conftest import TestSessionLocal
 
 TIRED = "Ich bin heute müde, können wir es lockerer machen?"
+# Tiredness is health: it never becomes a trait at all (ai-trainer-ops#391).
+# The session gate is shown with a rule that does store one.
+CHASED = "Heute einen Fahrer vor mir eingeholt, das war super."
+CHASED_TRAIT = (
+    "Rides harder with a target ahead — an external mark lifts the effort more "
+    "than a prescribed number does"
+)
 
 
 async def _rider_id() -> str:
@@ -84,11 +91,21 @@ async def test_a_ride_in_the_last_three_days_makes_it_a_session_report(
     user_id = await _rider_id()
     await _ride(user_id, days_ago=workout_curiosity.RECENT_SESSION_DAYS)
 
+    await _ask(client, auth_headers, CHASED)
+
+    assert await _observations(user_id) == [CHASED_TRAIT]
+
+
+@pytest.mark.asyncio
+async def test_tiredness_after_a_ride_stores_no_trait(
+    client, auth_headers, mock_ai_service
+):
+    user_id = await _rider_id()
+    await _ride(user_id, days_ago=0)
+
     await _ask(client, auth_headers, TIRED)
 
-    assert await _observations(user_id) == [
-        "Session quality tracks sleep and life stress for this athlete"
-    ]
+    assert await _observations(user_id) == []
 
 
 @pytest.mark.asyncio
@@ -96,7 +113,7 @@ async def test_an_older_ride_does_not(client, auth_headers, mock_ai_service):
     user_id = await _rider_id()
     await _ride(user_id, days_ago=workout_curiosity.RECENT_SESSION_DAYS + 1)
 
-    await _ask(client, auth_headers, TIRED)
+    await _ask(client, auth_headers, CHASED)
 
     assert await _observations(user_id) == []
 
@@ -112,6 +129,6 @@ async def test_a_message_sent_from_a_finished_session_is_one(
         "completed": completed,
     }
 
-    await _ask(client, auth_headers, TIRED, contextWorkout=workout)
+    await _ask(client, auth_headers, CHASED, contextWorkout=workout)
 
     assert len(await _observations(await _rider_id())) == stored

@@ -67,6 +67,19 @@ async def _facts(user_id: str) -> list[models.AthleteMemoryFact]:
         return await crud.list_athlete_memory_facts(db, user_id, include_inactive=True)
 
 
+async def _hypotheses(user_id: str) -> list[models.AthleteHypothesis]:
+    async with TestSessionLocal() as db:
+        return await crud.list_athlete_hypotheses(db, user_id, include_resolved=True)
+
+
+async def _stored(user_id: str) -> set[str]:
+    """What an insight pass stored: a measured value as a fact, an inferred
+    pattern as a hypothesis (ai-trainer-ops#391)."""
+    return {f.fact for f in await _facts(user_id)} | {
+        h.statement for h in await _hypotheses(user_id)
+    }
+
+
 @pytest.fixture(autouse=True)
 def _stub_derive_athlete_model(monkeypatch):
     """Keep the long-term-model derivation from hitting the network by default.
@@ -119,9 +132,11 @@ async def test_generates_and_stores_insights(monkeypatch):
     assert result.checked == 1
     assert result.generated == 2
     assert result.failed == 0
-    stored = {fact.fact for fact in await _facts(user_id)}
+    # Inferred patterns, so hypotheses for the evidence to settle (#391).
+    stored = {h.statement for h in await _hypotheses(user_id)}
     assert "Performs best after one recovery day" in stored
     assert "Tolerates heat well" in stored
+    assert await _facts(user_id) == []
 
 
 @pytest.mark.asyncio
@@ -210,11 +225,13 @@ async def test_rerun_strengthens_existing_insight(monkeypatch):
         timezone_name="UTC",
     )
 
-    facts = [
-        f for f in await _facts(user_id) if f.fact == _SAMPLE_CANDIDATES[0]["fact"]
+    rows = [
+        h
+        for h in await _hypotheses(user_id)
+        if h.statement == _SAMPLE_CANDIDATES[0]["fact"]
     ]
-    assert len(facts) == 1
-    assert facts[0].observation_count == 2
+    assert len(rows) == 1
+    assert rows[0].evidence_count == 2
 
 
 @pytest.mark.asyncio
@@ -228,9 +245,9 @@ async def test_isolates_per_user_failures(monkeypatch):
         # The failing user has the earliest id-ordered email; branch on stored facts
         return _SAMPLE_CANDIDATES
 
-    original = crud.observe_athlete_memory_fact
+    original = crud.propose_athlete_hypothesis
 
-    async def flaky_observe(db, user_id, **kwargs):
+    async def flaky_propose(db, user_id, **kwargs):
         if user_id == failing_id:
             raise RuntimeError("boom")
         return await original(db, user_id, **kwargs)
@@ -239,7 +256,7 @@ async def test_isolates_per_user_failures(monkeypatch):
         insight_generation.ai_service, "generate_athlete_insights", fake_generate
     )
     monkeypatch.setattr(
-        insight_generation.crud, "observe_athlete_memory_fact", flaky_observe
+        insight_generation.crud, "propose_athlete_hypothesis", flaky_propose
     )
 
     result = await insight_generation.run_insight_generation(
@@ -250,8 +267,8 @@ async def test_isolates_per_user_failures(monkeypatch):
 
     assert result.checked == 2
     assert result.failed == 1
-    assert {f.fact for f in await _facts(ok_id)}
-    assert not await _facts(failing_id)
+    assert await _stored(ok_id)
+    assert not await _stored(failing_id)
 
 
 @pytest.mark.asyncio
@@ -331,7 +348,7 @@ async def test_model_derivation_failure_keeps_insights(monkeypatch):
     )
 
     assert result.failed == 0
-    assert {f.fact for f in await _facts(user_id)} == {_SAMPLE_CANDIDATES[0]["fact"]}
+    assert await _stored(user_id) == {_SAMPLE_CANDIDATES[0]["fact"]}
     async with TestSessionLocal() as db:
         assert await crud.get_athlete_model(db, user_id) is None
 
