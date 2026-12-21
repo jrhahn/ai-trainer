@@ -84,6 +84,30 @@ export function setPlanAndLogs(plan: TrainingDay[], logs: WorkoutLogs): void {
   queryClient.setQueryData(LOGS, logs)
 }
 
+/** How often the plan and the logs have been written: a load that started before a
+ *  write must not put the older copy back (ai-trainer-ops#391 U10). */
+export function planWrites(): { plan: number; logs: number } {
+  return {
+    plan: queryClient.getQueryState(PLAN)?.dataUpdateCount ?? 0,
+    logs: queryClient.getQueryState(LOGS)?.dataUpdateCount ?? 0,
+  }
+}
+
+/**
+ * The plan and the logs as the server has them now, each kept only when nothing
+ * wrote it here since `before`: a chat reply that changed the plan while the
+ * load ran, or a session just logged, is newer than what the load brought.
+ * Either may be left out when its load failed.
+ */
+export function setPlanAndLogsIfUnchanged(
+  before: { plan: number; logs: number },
+  loaded: { plan?: TrainingDay[]; logs?: WorkoutLogs },
+): void {
+  const now = planWrites()
+  if (loaded.plan && now.plan === before.plan) queryClient.setQueryData(PLAN, loaded.plan)
+  if (loaded.logs && now.logs === before.logs) queryClient.setQueryData(LOGS, loaded.logs)
+}
+
 /** Log feedback for one session; `slot` defaults to the day's first (#496). */
 export function logWorkout(date: string, feedback: WorkoutFeedback, slot?: number): void {
   const target = targetSlot(storedPlan(), date, slot)

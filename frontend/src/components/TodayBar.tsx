@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { TrainingDay } from '../store/useAppStore'
-import { formatLocalDate, parseLocalDate } from '../utils/workout'
+import { parseLocalDate } from '../utils/workout'
 import { formatPlanDuration } from '../utils/planDuration'
 import { localeTag, useLanguage, useT } from '../i18n'
 import { usePlanText } from '../hooks/usePlanTranslations'
@@ -10,6 +10,7 @@ import SessionHero from './SessionHero'
 import WeekStrip from './WeekStrip'
 import WeekGlance from './WeekGlance'
 import WeekProgressLine from './WeekProgressLine'
+import { useLocalToday } from '../hooks/usePlanRefreshOnReturn'
 
 /** Today's session in one line over the chat, and the week as seven small
  *  cards (owner, 2026-12-03, ai-trainer-ops#353; cards since 2026-12-14). A
@@ -37,8 +38,9 @@ export default function TodayBar({
   const language = useLanguage()
   const planText = usePlanText()
   const [open, setOpen] = useState(false)
-  const now = new Date()
-  const today = formatLocalDate(now)
+  // Read again when the app comes back: a tab left open over night shows the
+  // new day, and over a Sunday night the new week (ai-trainer-ops#391 U10).
+  const today = useLocalToday()
 
   const weekday = parseLocalDate(selectedDate).toLocaleDateString(localeTag(language), { weekday: 'long' })
   const when = selectedDate === today ? `${t('Today')} · ${weekday}` : weekday

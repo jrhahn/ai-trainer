@@ -5,8 +5,9 @@ import { MemoryRouter } from 'react-router-dom'
 import FitFileUpload, { MAX_FILES_PER_UPLOAD } from './FitFileUpload'
 import type { FitBulkUploadResponse } from '../services/user'
 
-const { mockUploadFitFiles, mockFetchRides, mockFetchMetrics, mockSetRides, mockSetMetrics } =
+const { mockUploadFitFiles, mockFetchRides, mockFetchMetrics, mockSetRides, mockSetMetrics, mockRefreshPlan } =
   vi.hoisted(() => ({
+    mockRefreshPlan: vi.fn(),
     mockUploadFitFiles: vi.fn(),
     mockFetchRides: vi.fn(),
     mockFetchMetrics: vi.fn(),
@@ -18,6 +19,8 @@ vi.mock('../services/user', () => ({
   fetchRideMetricsHistory: mockFetchRides,
   fetchMetricsHistory: mockFetchMetrics,
 }))
+
+vi.mock('../hooks/usePlanRefreshOnReturn', () => ({ refreshPlanFromServer: mockRefreshPlan }))
 
 vi.mock('../store/useAppStore', () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
@@ -57,6 +60,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockFetchRides.mockResolvedValue([{ stravaActivityId: 1 }])
   mockFetchMetrics.mockResolvedValue([])
+  mockRefreshPlan.mockResolvedValue(undefined)
 })
 
 describe('FitFileUpload', () => {
@@ -153,6 +157,8 @@ describe('FitFileUpload', () => {
 
     await waitFor(() => expect(mockSetRides).toHaveBeenCalledWith([{ stravaActivityId: 1 }]))
     expect(mockSetMetrics).toHaveBeenCalledWith([])
+    // Reading the rides matched them to the plan on the server (ai-trainer-ops#391 U10).
+    await waitFor(() => expect(mockRefreshPlan).toHaveBeenCalledWith('test-token'))
   })
 
   it('refreshes nothing when nothing was imported', async () => {
@@ -172,6 +178,7 @@ describe('FitFileUpload', () => {
 
     expect(await screen.findByText('1 imported')).toBeInTheDocument()
     expect(mockSetRides).not.toHaveBeenCalled()
+    expect(mockRefreshPlan).not.toHaveBeenCalled()
   })
 
   it('uploads files dropped onto it', async () => {
