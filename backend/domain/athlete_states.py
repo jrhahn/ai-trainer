@@ -607,16 +607,34 @@ def denies_pain(message: str) -> bool:
     return any(_NO_PAIN.search(sentence) for sentence in _statements(message))
 
 
+# Where a clause ends for a denial of pain: a comma, a semicolon or a "but"
+# ("No problem with the plan, my knee hurts", "No pain but my knee hurts",
+# review of #1460).
+_CLAUSE_BREAK = re.compile(r"[,;]|\b(?:but|aber|sondern|doch|however)\b", re.IGNORECASE)
+
+
+def _pain_clause(sentence: str, start: int, end: int) -> tuple[int, int]:
+    """The clause around ``sentence[start:end]``, cut at ``_CLAUSE_BREAK``."""
+    left = max((m.end() for m in _CLAUSE_BREAK.finditer(sentence, 0, start)), default=0)
+    right = next(
+        (m.start() for m in _CLAUSE_BREAK.finditer(sentence, end)), len(sentence)
+    )
+    return left, right
+
+
 def says_pain(sentence: str) -> bool:
     """The sentence states pain in a knee, the back or another joint as the
-    athlete's own, now (review of 2026-11-01, A6)."""
-    match = _PAIN.search(sentence)
-    return bool(
-        match
-        and not _NO_PAIN.search(sentence)
-        and not _NOT_MY_PAIN.search(sentence)
-        and not _HYPOTHETICAL.search(sentence, 0, match.start())
-    )
+    athlete's own, now (review of 2026-11-01, A6). A denial counts in the
+    clause that holds the pain, not in another (review of #1460)."""
+    for match in _PAIN.finditer(sentence):
+        left, right = _pain_clause(sentence, match.start(), match.end())
+        if (
+            not _NO_PAIN.search(sentence[left:right])
+            and not _NOT_MY_PAIN.search(sentence)
+            and not _HYPOTHETICAL.search(sentence, 0, match.start())
+        ):
+            return True
+    return False
 
 
 _A_TEST = re.compile(r"tested|getestet|positiv", re.IGNORECASE)

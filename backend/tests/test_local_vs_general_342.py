@@ -66,6 +66,9 @@ MONDAY = date(2026, 11, 2)
         "No problem, my knee hurts.",
         "Keine Probleme, aber das Knie tut weh.",
         "No issues but my knee hurts.",
+        "No problem with the plan, my knee hurts.",
+        "No pain but my knee hurts.",
+        "Der Plan passt, kein Problem, aber das Knie zwickt.",
     ],
 )
 def test_pain_in_one_place_is_captured(message):
