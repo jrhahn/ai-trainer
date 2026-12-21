@@ -5,6 +5,7 @@ import type { LucideIcon } from 'lucide-react'
 import { useImportProgress } from '../hooks/useImportProgress'
 import { usePlanTranslationSync } from '../hooks/usePlanTranslations'
 import { usePlanAutoRebuild } from '../hooks/usePlanAutoRebuild'
+import { usePlanRefreshOnReturn } from '../hooks/usePlanRefreshOnReturn'
 import { useLegalContact } from '../hooks/useLegalContact'
 import { useOverlayDismiss } from '../hooks/useOverlayDismiss'
 import { useAppStore } from '../store/useAppStore'
@@ -201,6 +202,9 @@ export default function Layout() {
   usePlanTranslationSync()
   // The plan follows the athlete's own changes, wherever they make them (ai-trainer-ops#206).
   usePlanAutoRebuild()
+  // And it follows what changed while the app was out of sight: the nightly run,
+  // a ride synced in the meantime (ai-trainer-ops#391 U10).
+  usePlanRefreshOnReturn()
   const contactEmail = useLegalContact()?.contactEmail ?? null
   const [mobileOpen, setMobileOpen] = useState(false)
   const isExpertMode = useAppStore((s) => s.isExpertMode)

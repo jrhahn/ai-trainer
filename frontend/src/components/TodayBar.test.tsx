@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { addDays } from 'date-fns'
 import TodayBar from './TodayBar'
@@ -72,5 +72,27 @@ describe('TodayBar (ai-trainer-ops#353)', () => {
     const toggle = screen.getByRole('button', { expanded: false })
     expect(toggle).not.toHaveTextContent('Today')
     expect(toggle).toHaveTextContent('nothing planned')
+  })
+
+  it('shows the new week when the app comes back after a Sunday night (ai-trainer-ops#391 U10)', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date(2026, 11, 20, 22, 0, 0)) // Sunday night
+      const monday: TrainingDay = { ...session, date: '2026-12-21' }
+      renderBar({ plan: [monday], selectedDate: '2026-12-21', selectedSessions: [monday] })
+      // Last week held nothing planned: no line.
+      expect(screen.queryByTestId('week-progress')).not.toBeInTheDocument()
+
+      // The tab stayed open over night; nothing in the plan changed.
+      vi.setSystemTime(new Date(2026, 11, 21, 7, 0, 0))
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+
+      expect(screen.getByTestId('week-progress')).toHaveTextContent('0 of 1 session')
+      expect(screen.getByRole('button', { expanded: false })).toHaveTextContent(/^Today · /)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

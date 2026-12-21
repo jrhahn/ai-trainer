@@ -10,6 +10,7 @@ import { Link } from 'react-router-dom'
 import { Upload, CheckCircle, AlertCircle, CircleSlash, FileWarning } from 'lucide-react'
 import { useAppStore } from '../store/useAppStore'
 import { fetchMetricsHistory, fetchRideMetricsHistory, uploadFitFiles } from '../services/user'
+import { refreshPlanFromServer } from '../hooks/usePlanRefreshOnReturn'
 import type { FitBulkUploadResponse, FitUploadFileResult } from '../services/user'
 import { loadEstimate } from '../utils/loadEstimate'
 import { useT } from '../i18n'
@@ -56,6 +57,9 @@ export default function FitFileUpload({ embedded = false }: FitFileUploadProps) 
     ]).catch(() => [null, null] as const)
     if (rides) setRideMetricsHistory(rides)
     if (metrics) setMetricsHistory(metrics)
+    // Reading the rides matches them to the plan's days on the server, so the
+    // week bar reads the plan again after them (ai-trainer-ops#391 U10).
+    if (rides) await refreshPlanFromServer(token)
   }
 
   const uploadFiles = async (files: File[]) => {
