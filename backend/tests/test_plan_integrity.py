@@ -557,9 +557,13 @@ async def _add_ride(
             duration_seconds=duration_seconds,
         )
         if label_override is not None:
-            await crud.update_ride_metric_notes(
-                db, user_id, strava_activity_id, label_override=label_override
+            # A label set by hand while the ride had its session; set on the
+            # row, since a ride with no session takes none (U11).
+            [ride] = await crud.get_ride_metrics_by_activity_ids(
+                db, user_id, [strava_activity_id]
             )
+            ride.label_override = label_override
+            ride.label_override_auto = False
         await db.commit()
 
 

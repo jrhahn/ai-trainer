@@ -133,6 +133,16 @@ LEGACY_LABEL_LEVELS: dict[str, str | None] = {
 UNMATCHED_STATUS = "unmatched"
 
 
+def has_planned_session(ride: Any) -> bool:
+    """Whether ``ride`` is linked to a planned session it can be rated against.
+
+    No rating without one, computed or set by hand (ai-trainer-ops#391 U11).
+    """
+    return getattr(ride, "plan_match_status", None) != UNMATCHED_STATUS and isinstance(
+        getattr(ride, "matched_plan_snapshot", None), dict
+    )
+
+
 def match_level(label: str | None) -> str | None:
     """``label`` as one of :data:`MATCH_LEVELS`, or None when it names none.
 

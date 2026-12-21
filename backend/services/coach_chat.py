@@ -434,10 +434,8 @@ async def apply_reply(
             )
             # A rating needs a planned session: a ride without one is not
             # rated, by the coach either (U11).
-            if (
-                len(target_metrics) == 1
-                and target_metrics[0].plan_match_status
-                != plan_compliance.UNMATCHED_STATUS
+            if len(target_metrics) == 1 and plan_compliance.has_planned_session(
+                target_metrics[0]
             ):
                 await crud.update_ride_metric_notes(
                     db,

@@ -592,8 +592,9 @@ async def update_ride_metric_notes(
         row.coach_note = coach_note
     if user_note is not None:
         row.user_note = user_note
-    if label_override is not None:
-        # Set by hand, so it stays through every re-match.
+    if label_override is not None and plan_compliance.has_planned_session(row):
+        # Set by hand, so it stays through every re-match. A ride without a
+        # planned session takes no rating, not even this one (U11).
         row.label_override = label_override
         row.label_override_auto = False
     return row

@@ -536,3 +536,46 @@ async def test_a_ride_that_loses_its_plan_loses_a_hand_set_rating():
         )
         assert (ride.label_override, ride.label_override_auto) == (None, False)
         assert (ride.match_score, ride.match_label) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("status", "snapshot", "rated"),
+    [
+        ("auto_matched", PLAN, True),
+        ("manual_matched", PLAN, True),
+        ("unmatched", PLAN, False),
+        ("auto_matched", None, False),
+        (None, None, False),
+    ],
+)
+def test_only_a_ride_with_a_planned_session_can_be_rated(status, snapshot, rated):
+    ride = SimpleNamespace(plan_match_status=status, matched_plan_snapshot=snapshot)
+    assert plan_compliance.has_planned_session(ride) is rated
+
+
+@pytest.mark.asyncio
+async def test_a_hand_set_rating_is_not_stored_on_a_ride_without_a_plan():
+    """The rule holds for any caller of update_ride_metric_notes (U11)."""
+    import crud
+    import models
+    from tests.conftest import TestSessionLocal
+    from tests.factories import create_user_row
+
+    user_id = await create_user_row("u11-notes@example.com", is_onboarded=True)
+    async with TestSessionLocal() as db:
+        db.add(
+            models.RideMetric(
+                user_id=user_id,
+                strava_activity_id=99102,
+                activity_date="2026-12-20",
+                sport_type="Ride",
+                plan_match_status="auto_matched",
+                matched_plan_snapshot=None,
+            )
+        )
+        await db.flush()
+        row = await crud.update_ride_metric_notes(
+            db, user_id, 99102, user_note="Windy", label_override=AS_PLANNED
+        )
+        assert row.user_note == "Windy"
+        assert row.label_override is None
