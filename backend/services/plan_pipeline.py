@@ -35,7 +35,7 @@ from services import clearance_hold, illness_guard
 from services import heart_rate_caution
 from services import interference
 from services import plan_inputs
-from domain import day_preference
+from domain import day_preference, power_targets
 from services import rest_days
 from services import plan_coherence
 from services import plan_commitments
@@ -1425,6 +1425,19 @@ def _without_unearned_watts(day: dict, ftp: float | None) -> dict:
     return cleaned
 
 
+def _with_class_watts(day: dict, ftp: float | None) -> dict:
+    """``day`` with the watts its class sets at the profile ``ftp``
+    (:func:`domain.power_targets.with_class_target`, ai-trainer-ops#391 C1).
+
+    Only a ride has watts: a run, a walk or a gym day is left as it is.
+    """
+    if not isinstance(day, dict):
+        return day
+    return power_targets.with_class_target(
+        day, ftp, ride=schemas.day_sport(day) == schemas.DEFAULT_PLAN_SPORT
+    )
+
+
 def _to_canonical_day(day: dict) -> dict:
     """This module's name for :func:`schemas.canonical_plan_day`.
 
@@ -1514,10 +1527,22 @@ async def _enforce_and_persist(
             for day in proposed_plan
         ]
     # The words and the watts of a session must say the same thing (ops#75), and
-    # the FTP the words name is the one the watts come from (ops#147).
+    # the FTP the words name is the one the watts come from (ops#147). The
+    # session's class sets its watts last, from the profile FTP and the one
+    # zone table, whatever the writer gave (ai-trainer-ops#391 C1): on the
+    # sessions this write asks to change. A session it leaves alone keeps its
+    # watts; changed on the way, each would read as a change this write wanted,
+    # be narrated, and count as half of a move the guards then revert. The
+    # stored sessions were aligned once by a migration, and a new FTP rebuilds
+    # the plan (#206).
     proposed_plan = [
         zone_label.with_profile_ftp(
-            zone_label.align_target_to_named_zone(day, user.current_ftp),
+            _with_class_watts(
+                zone_label.align_target_to_named_zone(day, user.current_ftp),
+                user.current_ftp,
+            )
+            if _key(day) in asked
+            else zone_label.align_target_to_named_zone(day, user.current_ftp),
             user.current_ftp,
         )
         if coming(day)

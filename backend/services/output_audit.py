@@ -50,6 +50,8 @@ from bisect import bisect_left
 from dataclasses import dataclass
 from typing import Any, Iterator, Sequence
 
+from domain.power_targets import POWER_ZONE_BOUNDARY_FRACTIONS
+
 from . import metrics
 from .analysis import power_zone_boundaries
 
@@ -348,21 +350,39 @@ def _is_composed(value: float, pool: list[float], powers: Sequence[float] = ()) 
             ):
                 return True
     for power in powers:
-        for zone in power_zone_boundaries(power):
-            for edge in (zone["low_w"], zone["high_w"]):
-                if edge is not None and (
-                    _close(edge, value)
-                    # The edge to the nearest ten watts: "bis 210 W" for 214 W.
-                    # Flagged on 2026-10-16, the rewrite then gave percentages
-                    # instead of watts, the reply the athlete had not asked for.
-                    # Like the edge rule above it, this does not read the unit:
-                    # beside a stated FTP of 150 W, "80 Minuten" passes as the
-                    # 82 W edge. A range ("160 bis 210 W") carries its unit once,
-                    # so gating on "W" would report the first half.
-                    or (value % 10 == 0 and abs(edge - value) <= 5)
-                ):
-                    return True
+        if any(_close(edge, value) for edge in _zone_edges(power)):
+            return True
+        # The exact edges only: a shown edge is already rounded, and 5 W off
+        # it would round twice ("150 W" for the 157 W edge, shown as 155 W).
+        # The edge to the nearest ten watts: "bis 210 W" for 214 W. Flagged on
+        # 2026-10-16, the rewrite then gave percentages instead of watts, the
+        # reply the athlete had not asked for. Like the edge rule above it, this
+        # does not read the unit: beside a stated FTP of 150 W, "80 Minuten"
+        # passes as the 82 W edge. A range ("160 bis 210 W") carries its unit
+        # once, so gating on "W" would report the first half.
+        if value % 10 == 0 and any(
+            abs(edge - value) <= 5 for edge in _exact_zone_edges(power)
+        ):
+            return True
     return False
+
+
+def _zone_edges(ftp: float) -> set[int]:
+    """The zone edges at ``ftp``: as the app shows them, to the nearest 5 W
+    (``analysis.power_zone_boundaries``, ai-trainer-ops#391 C1), and to the
+    watt, the same zone worked out by hand ("157 to 214 W" at 285 W)."""
+    shown = {
+        zone[key]
+        for zone in power_zone_boundaries(ftp)
+        for key in ("low_w", "high_w")
+        if zone[key] is not None
+    }
+    return shown | _exact_zone_edges(ftp)
+
+
+def _exact_zone_edges(ftp: float) -> set[int]:
+    """The zone edges at ``ftp`` to the watt."""
+    return {round(share * ftp) for share in POWER_ZONE_BOUNDARY_FRACTIONS}
 
 
 def _explained_durations(text: str, known: list[float]) -> list[tuple[int, int]]:
@@ -396,12 +416,7 @@ def _is_ftp_target(watts: int, ftps: Sequence[float]) -> bool:
             continue
         if watts % ROUND_FIGURE_STEP == 0:
             return True
-        edges = (
-            zone[key]
-            for zone in power_zone_boundaries(ftp)
-            for key in ("low_w", "high_w")
-        )
-        if any(edge is not None and _close(edge, watts) for edge in edges):
+        if any(_close(edge, watts) for edge in _zone_edges(ftp)):
             return True
     return False
 

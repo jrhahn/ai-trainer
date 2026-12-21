@@ -1,0 +1,205 @@
+"""A session's watts come from its class and the profile FTP (ai-trainer-ops#391 C1).
+
+The plan writer chose the watts of each session itself, and they drifted: the
+app's endurance zone is 55–75 % of FTP, 165–225 W at an FTP of 300 W, while the
+chat coach said 175–215 W and the nightly writer turned to 135–180 W from one
+day on, without a word. Rides in the middle of the app's own zone 2 were then
+scored below "Perfect" and told off.
+
+So the model picks the *class* of a session, its ``workoutType``, and the code
+sets the watts: one zone table, as fractions of the profile FTP, rounded to
+:data:`TARGET_STEP_W`. The same table cuts the zones the coach and the ride
+analysis are shown (``services.analysis.power_zone_boundaries``), so the plan,
+the score and the coach quote the same numbers.
+
+Pure: no I/O, no model, and nothing from the backend but this package.
+"""
+
+from __future__ import annotations
+
+import re
+
+# Standard (Coggan) 7-zone power model, as fractions of FTP. The six internal
+# boundaries separate Z1..Z7 (#468).
+POWER_ZONE_BOUNDARY_FRACTIONS = (0.55, 0.75, 0.90, 1.05, 1.20, 1.50)
+POWER_ZONE_NAMES = (
+    "Active Recovery",
+    "Endurance",
+    "Tempo",
+    "Threshold",
+    "VO2max",
+    "Anaerobic Capacity",
+    "Neuromuscular Power",
+)
+
+# Watts are set and shown to the nearest 5 W: 156.75 W is 155 W. A target to
+# the watt promises a precision no power meter and no athlete rides to.
+TARGET_STEP_W = 5
+
+_Z = POWER_ZONE_BOUNDARY_FRACTIONS
+
+# Each session class the plan uses and the share of FTP it is ridden at. Every
+# range but two is a zone of the table above. Recovery is zone 1, which is open
+# below, so it gets a floor of 40 %; sweet spot is the usual 88–94 %, the top of
+# tempo into threshold. Endurance is 55–75 % (the owner's decision of
+# 2026-12-20).
+SESSION_CLASS_FRACTIONS: dict[str, tuple[float, float]] = {
+    "recovery": (0.40, _Z[0]),
+    "endurance": (_Z[0], _Z[1]),
+    "tempo": (_Z[1], _Z[2]),
+    "sweet_spot": (0.88, 0.94),
+    "threshold": (_Z[2], _Z[3]),
+    "vo2max": (_Z[3], _Z[4]),
+}
+
+# What the writers call these classes, in English and German. Read after
+# lowercasing and with spaces, hyphens and underscores dropped, so "Zone 2",
+# "zone-2" and "zone_2" are one word.
+_SYNONYMS: dict[str, str] = {
+    **dict.fromkeys(
+        (
+            "endurance",
+            "enduranceride",
+            "z2",
+            "zone2",
+            "base",
+            "aerobic",
+            "aerobicbase",
+            "grundlage",
+            "grundlagenausdauer",
+            "ga",
+            "ga1",
+        ),
+        "endurance",
+    ),
+    **dict.fromkeys(
+        (
+            "recovery",
+            "recoveryride",
+            "activerecovery",
+            "z1",
+            "zone1",
+            "regeneration",
+            "reko",
+            "kompensation",
+        ),
+        "recovery",
+    ),
+    **dict.fromkeys(("tempo", "z3", "zone3"), "tempo"),
+    **dict.fromkeys(("sweetspot",), "sweet_spot"),
+    **dict.fromkeys(("threshold", "z4", "zone4", "schwelle", "ftp"), "threshold"),
+    **dict.fromkeys(("vo2max", "vo2", "z5", "zone5"), "vo2max"),
+}
+_SEPARATORS = re.compile(r"[\s_\-]+")
+
+# Classes ridden steadily: their day target is the session. An interval session
+# of a harder class carries its watts in its intervals, and its day target is
+# left to them.
+STEADY_CLASSES = frozenset({"recovery", "endurance"})
+
+
+def session_class(workout_type: object) -> str | None:
+    """The class a ``workoutType`` names, or None for one with no watts of its
+    own: rest, strength, intervals, a race, or a word the table does not know."""
+    if not isinstance(workout_type, str):
+        return None
+    return _SYNONYMS.get(_SEPARATORS.sub("", workout_type.strip().lower()))
+
+
+def round_watts(watts: float) -> int:
+    """``watts`` to the nearest :data:`TARGET_STEP_W`, halves up."""
+    return int(watts / TARGET_STEP_W + 0.5) * TARGET_STEP_W
+
+
+def class_target(session: str | None, ftp: float | None) -> dict | None:
+    """``{"low": …, "high": …}`` in watts for a class at ``ftp``, or None
+    without a class or a usable FTP."""
+    fractions = SESSION_CLASS_FRACTIONS.get(session or "")
+    if fractions is None or not ftp or ftp <= 0:
+        return None
+    low, high = fractions
+    return {"low": round_watts(low * ftp), "high": round_watts(high * ftp)}
+
+
+# The day's fields the athlete reads as prose.
+_TEXT_FIELDS = ("title", "description", "coachFeedback", "workoutPurpose")
+
+
+def _range_pattern(low: int, high: int) -> re.Pattern:
+    return re.compile(
+        rf"(?<!\d){low}(?P<sep>\s*(?:–|-|—|to|bis)\s*){high}(?P<unit>\s*(?:W|watts?)\b)",
+        re.IGNORECASE,
+    )
+
+
+def _with_range(text: str, old: dict, new: dict) -> str:
+    return _range_pattern(old["low"], old["high"]).sub(
+        lambda m: f"{new['low']}{m['sep']}{new['high']}{m['unit']}", text
+    )
+
+
+def _target(value: object) -> dict | None:
+    if not isinstance(value, dict):
+        return None
+    low, high = value.get("low"), value.get("high")
+    if isinstance(low, bool) or isinstance(high, bool):
+        return None
+    if not isinstance(low, (int, float)) or not isinstance(high, (int, float)):
+        return None
+    return {"low": int(low), "high": int(high)}
+
+
+def with_class_target(day: dict, ftp: float | None, *, ride: bool) -> dict:
+    """``day`` with the watts its class sets at ``ftp``.
+
+    ``ride`` says whether the day is a ride: a run, a walk or a gym session has
+    no watts to set, and neither has a day without an FTP; those, and a day
+    whose ``workoutType`` names no class, are returned as they are. A synonym
+    ("Grundlage", "GA1", "Z2", "base") is written as the class it names. A
+    target the writer set that differs is replaced, and where the day's words
+    quote that range ("135–180 W") they quote the new one. An interval session
+    of a harder class keeps its target: the intervals carry its watts.
+    """
+    if not isinstance(day, dict) or not ride:
+        return day
+    raw = day.get("workoutType")
+    session = session_class(raw)
+    target = class_target(session, ftp)
+    if session is None or target is None:
+        return day
+    changed: dict = {}
+    if raw != session:
+        changed["workoutType"] = session
+    if session in STEADY_CLASSES or not day.get("intervals"):
+        old = _target(day.get("targetPower"))
+        if old != target:
+            changed["targetPower"] = dict(target)
+            if old is not None:
+                for key in _TEXT_FIELDS:
+                    text = day.get(key)
+                    if isinstance(text, str):
+                        fixed = _with_range(text, old, target)
+                        if fixed != text:
+                            changed[key] = fixed
+                points = day.get("keyFocusPoints")
+                if isinstance(points, list):
+                    fixed_points = [
+                        _with_range(p, old, target) if isinstance(p, str) else p
+                        for p in points
+                    ]
+                    if fixed_points != points:
+                        changed["keyFocusPoints"] = fixed_points
+    return {**day, **changed} if changed else day
+
+
+def class_targets_line(ftp: float | None) -> str:
+    """Each class's watts at ``ftp`` as one line, or "" without an FTP."""
+    if not ftp or ftp <= 0:
+        return ""
+    parts = []
+    for session, (low, high) in SESSION_CLASS_FRACTIONS.items():
+        parts.append(
+            f"{session} {round_watts(low * ftp)}–{round_watts(high * ftp)} W "
+            f"({round(low * 100)}–{round(high * 100)} %)"
+        )
+    return "; ".join(parts)
