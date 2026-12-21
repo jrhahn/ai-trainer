@@ -119,6 +119,12 @@ LOOKBACK_WEEKS = 8
 MIN_LONG_RIDES = 2
 # The window an endurance ride on a long-ride day is set to: two to four hours.
 LONG_RIDE_WINDOW = (120, 240)
+# Its upper end is at most this share of the longest ride of the lookback, the
+# same share above which the ride-length prior reports a planned ride
+# (``services.plan_priors.RIDE_LENGTH_RATIO_MAX``): a rider whose long rides
+# last two hours gets 2–3 h, not a window the plan's own rule flags.
+LONG_RIDE_GROWTH = 1.5
+_WINDOW_STEP = 15
 # The classes a long-ride day may widen: a steady endurance ride, or a terrain
 # ride with no class of its own. Recovery, rest, strength and structured
 # sessions keep what the writer gave them.
@@ -179,6 +185,29 @@ def long_ride_days(
     )
 
 
+def long_ride_window(rides: Iterable[Any], *, today: date) -> tuple[int, int]:
+    """The long-ride window for this athlete: :data:`LONG_RIDE_WINDOW`, its
+    upper end held to :data:`LONG_RIDE_GROWTH` times the longest bike ride of
+    the last :data:`LOOKBACK_WEEKS` weeks, to the quarter hour below."""
+    lo, hi = LONG_RIDE_WINDOW
+    since = today - timedelta(weeks=LOOKBACK_WEEKS)
+    longest = 0.0
+    for ride in rides:
+        try:
+            ridden = date.fromisoformat(str(getattr(ride, "activity_date", ""))[:10])
+        except ValueError:
+            continue
+        seconds = getattr(ride, "duration_seconds", None)
+        if (
+            since <= ridden < today
+            and isinstance(seconds, (int, float))
+            and _is_ride_sport(getattr(ride, "sport_type", None))
+        ):
+            longest = max(longest, seconds / 60)
+    cap = int(LONG_RIDE_GROWTH * longest) // _WINDOW_STEP * _WINDOW_STEP
+    return lo, max(lo, min(hi, cap))
+
+
 def _is_widened(day: Mapping) -> bool:
     kind = str(day.get("workoutType") or day.get("workout_type") or "").strip().lower()
     if kind in _WIDENED_TYPES:
@@ -198,12 +227,17 @@ def _is_widened(day: Mapping) -> bool:
     )
 
 
-def with_long_ride_window(day: dict, days: frozenset[str]) -> dict:
+def with_long_ride_window(
+    day: dict,
+    days: frozenset[str],
+    window: tuple[int, int] = LONG_RIDE_WINDOW,
+) -> dict:
     """``day`` as a long ride when it falls on one of ``days``.
 
     Only an endurance ride, or a terrain ride with no harder class, with no
     intervals; a session already planned longer than the window keeps its
-    length. Its duration becomes the window :data:`LONG_RIDE_WINDOW` (the
+    length. Its duration becomes ``window``, :data:`LONG_RIDE_WINDOW` or
+    what :func:`long_ride_window` holds it to (the
     scalar its midpoint), and a length its description states becomes the
     window too (``describe_window``).
     """
@@ -217,7 +251,7 @@ def with_long_ride_window(day: dict, days: frozenset[str]) -> dict:
         return day
     if day.get("intervals") or not _is_widened(day):
         return day
-    lo, hi = LONG_RIDE_WINDOW
+    lo, hi = window
     _old_lo, old_hi = duration_range(day)
     if old_hi is not None and old_hi > hi:
         return day

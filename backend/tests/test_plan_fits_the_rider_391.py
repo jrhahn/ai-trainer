@@ -103,6 +103,43 @@ def test_unreadable_rows_are_skipped():
     assert not ride_terrain.long_ride_days(rides, training_days=None, today=TODAY)
 
 
+def test_the_window_grows_from_the_longest_recent_ride():
+    assert ride_terrain.long_ride_window(_saturdays(2), today=TODAY) == (120, 240)
+    assert ride_terrain.long_ride_window(_saturdays(2, minutes=120), today=TODAY) == (
+        120,
+        180,
+    )
+    # 1.5 × 130 min is 195: to the quarter hour below.
+    assert ride_terrain.long_ride_window(_saturdays(2, minutes=130), today=TODAY) == (
+        120,
+        195,
+    )
+    # A long run or an old ride does not raise it.
+    rides = [
+        *_saturdays(2, minutes=120),
+        *_saturdays(1, minutes=400, sport="Run"),
+        _activity(TODAY - timedelta(weeks=ride_terrain.LOOKBACK_WEEKS, days=3), 400),
+        SimpleNamespace(activity_date="junk", duration_seconds=9000),
+    ]
+    assert ride_terrain.long_ride_window(rides, today=TODAY) == (120, 180)
+
+
+def test_the_window_stays_inside_the_ride_length_prior():
+    """The plan's own rule reports a ride above 1.5 times the longest of the
+    last eight weeks: the window never makes one."""
+    from services import plan_priors
+
+    assert ride_terrain.LONG_RIDE_GROWTH == plan_priors.RIDE_LENGTH_RATIO_MAX
+    assert ride_terrain.LOOKBACK_WEEKS == plan_priors.RIDE_LENGTH_WEEKS
+    for minutes in (120, 125, 140, 170, 200):
+        rides = _saturdays(2, minutes=minutes)
+        window = ride_terrain.long_ride_window(rides, today=TODAY)
+        day = ride_terrain.with_long_ride_window(_endurance(), WEEKEND, window)
+        assert day["durationMaxMinutes"] == window[1]
+        longest = plan_priors.longest_ride_minutes(rides, TODAY)
+        assert not plan_priors._ride_length([day], TODAY, longest), minutes
+
+
 # ---------------------------------------------------------------------------
 # What a long-ride day does to a session
 # ---------------------------------------------------------------------------

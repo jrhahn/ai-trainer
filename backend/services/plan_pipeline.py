@@ -1493,8 +1493,9 @@ async def _with_long_ride_windows(
     )
     if not days:
         return plan
+    window = ride_terrain.long_ride_window(rides, today=date.fromisoformat(today))
     return [
-        ride_terrain.with_long_ride_window(day, days)
+        ride_terrain.with_long_ride_window(day, days, window)
         if isinstance(day, dict)
         and _key(day) in asked
         and str(day.get("date") or "") >= today
