@@ -334,15 +334,9 @@ async def _archive_expired_facts(
     changed = 0
     for fact in facts:
         if learning_hygiene.has_expired(fact.expires_at, now):
-            _retire_fact(fact, _RETIRED_EXPIRED, now)
+            _retire_fact(fact, learning_hygiene.RETIRED_EXPIRED, now)
             changed += 1
     return changed
-
-
-_RETIRED_EXPIRED = "expired"
-
-
-_RETIRED_SUPERSEDED = "superseded"
 
 
 def _retire_fact(fact: models.AthleteMemoryFact, reason: str, now: datetime) -> None:
@@ -453,7 +447,10 @@ async def observe_athlete_memory_fact(
     # already says the same or the opposite: that is matched first.
     same_words = existing
     verdict = learning_hygiene.SAME if existing is not None else None
-    if existing is None or existing.retired_reason in _RULE_RETIRED_REASONS:
+    if (
+        existing is None
+        or existing.retired_reason in learning_hygiene.RULE_RETIRED_REASONS
+    ):
         # A reworded restatement strengthens the fact it restates, in any
         # category: the extractor files the same FTP under "fact" one day and
         # "general" the next (ai-trainer-ops#73).
@@ -466,9 +463,13 @@ async def observe_athlete_memory_fact(
                 reason=f"A newer observation says: {cleaned_fact}",
                 now=now,
             )
-        _retire_fact(existing, _RETIRED_SUPERSEDED, now)
+        _retire_fact(existing, learning_hygiene.RETIRED_SUPERSEDED, now)
         existing = None
     if existing is None and same_words is not None:
+        if same_words.retired_reason in learning_hygiene.NEVER_REVIVED and not trusted:
+            # Junk or a health remark stays retired; only the athlete's own
+            # word brings it back.
+            return same_words
         # The row with these words is the one to revive; a second row with the
         # same key cannot exist.
         existing = same_words
@@ -500,15 +501,27 @@ async def observe_athlete_memory_fact(
         ):
             # Read again from evidence the fact has already been confirmed by.
             return existing
+        rewords = trusted or existing.status != "user_confirmed"
+        if rewords:
+            holder = await _new_value_holder(db, existing, cleaned_fact, fact_key)
+            if holder is not None:
+                # Another fact of the category already says the new value: that
+                # one goes on, and this one leaves as its duplicate.
+                _retire_fact(existing, learning_hygiene.RETIRED_DUPLICATE, now)
+                existing = holder
         existing.observation_count += 1
         existing.last_confirmed_at = now
         existing.updated_at = now
         # Fresh evidence can re-classify a row (e.g. a value the coach once
         # inferred is later stated outright), but a single automated observation
         # must not overwrite knowledge the athlete has confirmed (#387).
-        if trusted or existing.status != "user_confirmed":
+        if rewords:
             existing.kind = normalized_kind
-            await _reword_fact(db, existing, cleaned_fact, fact_key)
+            if learning_hygiene.figures_of(
+                existing.fact
+            ) != learning_hygiene.figures_of(cleaned_fact):
+                existing.fact = cleaned_fact
+                existing.fact_key = fact_key
         if source_snippet:
             existing.source_snippet = source_snippet.strip()
         if source_exchange_id is not None:
@@ -529,11 +542,6 @@ async def observe_athlete_memory_fact(
         existing.expires_at = _fact_expiry(existing, evidence_at=now)
     await db.flush()
     return existing
-
-
-# Rows a rule retired stay out of matching: a superseded or junk fact must not
-# come back as the "same" fact a new statement strengthens.
-_RULE_RETIRED_REASONS = ("superseded", "duplicate", "junk", "health")
 
 
 async def _matching_fact(
@@ -557,7 +565,7 @@ async def _matching_fact(
         None,
     )
     for candidate in candidates:
-        if candidate.retired_reason in _RULE_RETIRED_REASONS:
+        if candidate.retired_reason in learning_hygiene.RULE_RETIRED_REASONS:
             continue
         if candidate.status == "rejected":
             continue
@@ -575,28 +583,27 @@ async def _matching_fact(
     return best[1], best[2]
 
 
-async def _reword_fact(
+async def _new_value_holder(
     db: AsyncSession, fact: models.AthleteMemoryFact, text: str, key: str
-) -> None:
-    """Give a fact a newer value of itself: "strength takes 45 min" after "40
-    min" (ai-trainer-ops#391). A rewording with the same figures keeps the
-    words it has. Not when another fact of the same category already has the
-    new words (the unique key)."""
+) -> models.AthleteMemoryFact | None:
+    """Another fact of the same category whose words are already ``text``.
+
+    A new figure gives a fact the new words (ai-trainer-ops#391): "strength takes
+    45 min" after "40 min". Their key is unique per category, so when another
+    row already has them, that row is the one to carry on.
+    """
     if fact.fact_key == key or learning_hygiene.figures_of(
         fact.fact
     ) == learning_hygiene.figures_of(text):
-        return
-    clash = await db.scalar(
-        select(models.AthleteMemoryFact.id).where(
+        return None
+    return await db.scalar(
+        select(models.AthleteMemoryFact).where(
             models.AthleteMemoryFact.user_id == fact.user_id,
             models.AthleteMemoryFact.category == fact.category,
             models.AthleteMemoryFact.fact_key == key,
             models.AthleteMemoryFact.id != fact.id,
         )
     )
-    if clash is None:
-        fact.fact = text
-        fact.fact_key = key
 
 
 async def athlete_memory_observation_counts(

@@ -1214,3 +1214,102 @@ async def test_expired_rows_can_be_exported():
             schemas.AthleteOpenQuestionSchema.model_validate(question).status
             == "expired"
         )
+
+
+# --- review of #1450 -----------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_an_expired_hypothesis_comes_back_only_on_newer_rides():
+    """The sweep stamps ``updated_at``; a pass over rides older than that is no
+    evidence the hypothesis recurred after it ended."""
+    async with TestSessionLocal() as db:
+        user_id = await _user(db)
+        row = await crud.propose_athlete_hypothesis(
+            db, user_id, statement="Rides longer on Sundays", observed_at=NOW
+        )
+        swept = NOW + timedelta(days=30)
+        await crud.expire_stale_uncertainties(db, user_id, now=swept)
+        assert row.status == "expired"
+        await crud.propose_athlete_hypothesis(
+            db,
+            user_id,
+            statement="Rides longer on Sundays",
+            observed_at=swept + timedelta(days=1),
+            evidence_at=swept - timedelta(days=2),
+        )
+        assert row.status == "expired"
+        assert row.evidence_count == 1
+        await crud.propose_athlete_hypothesis(
+            db,
+            user_id,
+            statement="Rides longer on Sundays",
+            observed_at=swept + timedelta(days=2),
+            evidence_at=swept + timedelta(days=1),
+        )
+        assert row.status == "proposed"
+        assert row.evidence_count == 2
+
+
+@pytest.mark.asyncio
+async def test_a_health_retired_fact_stays_retired_unless_the_athlete_says_it():
+    async with TestSessionLocal() as db:
+        user_id = await _user(db)
+        row = await crud.observe_athlete_memory_fact(
+            db, user_id, fact="Comes back from illness quickly", observed_at=NOW
+        )
+        row.status = "archived"
+        row.retired_reason = hygiene.HEALTH
+        await db.flush()
+        again = await crud.observe_athlete_memory_fact(
+            db,
+            user_id,
+            fact="Comes back from illness quickly",
+            observed_at=NOW + timedelta(days=1),
+        )
+        assert again.id == row.id
+        assert row.status == "archived"
+        assert row.observation_count == 1
+        await crud.observe_athlete_memory_fact(
+            db,
+            user_id,
+            fact="Comes back from illness quickly",
+            observed_at=NOW + timedelta(days=2),
+            trusted=True,
+            confidence=0.9,
+        )
+        assert row.status == "active"
+        assert row.retired_reason is None
+
+
+@pytest.mark.asyncio
+async def test_a_new_value_another_row_already_holds_carries_on_in_that_row():
+    async with TestSessionLocal() as db:
+        user_id = await _user(db)
+        old = await crud.observe_athlete_memory_fact(
+            db, user_id, fact="Strength takes 40 min", observed_at=NOW
+        )
+        holder = models.AthleteMemoryFact(
+            user_id=user_id,
+            fact="Strength takes 47 min",
+            fact_key="strength takes 47 min",
+            category="general",
+            status="archived",
+            retired_reason=hygiene.RETIRED_DUPLICATE,
+            first_observed_at=NOW,
+            last_confirmed_at=NOW,
+            updated_at=NOW,
+        )
+        db.add(holder)
+        await db.flush()
+        result = await crud.observe_athlete_memory_fact(
+            db,
+            user_id,
+            fact="Strength takes 47 min",
+            observed_at=NOW + timedelta(days=1),
+        )
+        assert result.id == holder.id
+        assert holder.status == "active"
+        assert holder.observation_count == 2
+        assert old.status == "archived"
+        assert old.retired_reason == hygiene.RETIRED_DUPLICATE

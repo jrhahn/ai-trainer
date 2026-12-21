@@ -209,7 +209,8 @@ async def propose_athlete_hypothesis(
     )
     same_words = existing
     if governed and (
-        existing is None or existing.retired_reason in _RULE_RETIRED_REASONS
+        existing is None
+        or existing.retired_reason in learning_hygiene.RULE_RETIRED_REASONS
     ):
         existing, verdict = await _matching_hypothesis(db, user_id, cleaned, same_as)
         if existing is not None and verdict == learning_hygiene.CONTRADICTS:
@@ -218,7 +219,7 @@ async def propose_athlete_hypothesis(
                 return None
             if existing.status in _ATHLETE_HYPOTHESIS_OPEN_STATUSES:
                 existing.status = uncertainty_lifecycle.STATUS_EXPIRED
-                existing.retired_reason = _RETIRED_SUPERSEDED
+                existing.retired_reason = learning_hygiene.RETIRED_SUPERSEDED
                 existing.updated_at = now
             existing = None
         if existing is None:
@@ -290,14 +291,6 @@ async def propose_athlete_hypothesis(
     return existing
 
 
-_RETIRED_SUPERSEDED = "superseded"
-
-
-# Rows a rule retired are not matched again: a superseded or junk hypothesis
-# must not be the "same" one a new statement strengthens.
-_RULE_RETIRED_REASONS = ("superseded", "duplicate", "junk", "health")
-
-
 async def _matching_hypothesis(
     db: AsyncSession, user_id: str, statement: str, same_as: str | None
 ) -> tuple[models.AthleteHypothesis | None, str | None]:
@@ -312,7 +305,7 @@ async def _matching_hypothesis(
                 ),
             )
         )
-        if row.retired_reason not in _RULE_RETIRED_REASONS
+        if row.retired_reason not in learning_hygiene.RULE_RETIRED_REASONS
     ]
     if same_as:
         # The model said which line it restates: trusted when that line exists.

@@ -62,7 +62,7 @@ async def expire_stale_uncertainties(
                 )
             )
             if dated:
-                row.retired_reason = "dated"
+                row.retired_reason = learning_hygiene.RETIRED_DATED
             age_days = uncertainty_lifecycle.age_in_days(row.updated_at, reference)
             row.status = uncertainty_lifecycle.STATUS_EXPIRED
             row.updated_at = reference

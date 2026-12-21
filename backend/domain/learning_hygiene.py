@@ -287,6 +287,17 @@ def relation(existing: str, new: str) -> str | None:
 JUNK = "junk"
 HEALTH = "health"
 
+# Why a rule, rather than silence, took an item out of use; stored in the
+# rows' ``retired_reason``. One copy for facts and hypotheses alike.
+RETIRED_EXPIRED = "expired"
+RETIRED_SUPERSEDED = "superseded"
+RETIRED_DUPLICATE = "duplicate"
+RETIRED_DATED = "dated"
+# Retired by a rule, so never "the same" item a new statement strengthens.
+RULE_RETIRED_REASONS = (RETIRED_SUPERSEDED, RETIRED_DUPLICATE, JUNK, HEALTH)
+# Not knowledge at all: only the athlete's own trusted word brings one back.
+NEVER_REVIVED = (JUNK, HEALTH)
+
 _UNIT_WORDS = frozenset(
     "min mins h hrs km kg hm bpm rpm sec s w watt watts kcal ca approx".split()
 )
