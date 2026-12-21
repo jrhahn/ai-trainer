@@ -7,9 +7,9 @@ of its inputs and the athlete's day it was written on, so the same inputs get
 the same text back without a model call. Existing rows start empty: their next
 summary is written as before and kept from then on.
 
-Revision ID: 20261220_000003
-Revises: 20261220_000002
-Create Date: 2026-12-20 00:00:03
+Revision ID: 20261220_000004
+Revises: 20261220_000003
+Create Date: 2026-12-20 00:00:04
 """
 
 from __future__ import annotations
@@ -19,8 +19,8 @@ from sqlalchemy import inspect as sa_inspect
 
 from alembic import op
 
-revision = "20261220_000003"
-down_revision = "20261220_000002"
+revision = "20261220_000004"
+down_revision = "20261220_000003"
 branch_labels = None
 depends_on = None
 
