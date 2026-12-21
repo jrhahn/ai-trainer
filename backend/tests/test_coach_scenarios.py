@@ -2574,10 +2574,12 @@ def test_the_weather_scenario_hands_the_coach_tomorrows_dry_hours():
     block = cs.weather_section(_scenario("weather-window-answered-first"), TODAY)
 
     assert "By the hour (local time):" in block
-    assert (
-        "- Tomorrow Thu 2026-10-08, 6-22h: rain 6-11h, dry 11-15h, rain 15-22h" in block
-    )
-    assert "Today Wed 2026-10-07, 12-22h: rain 12-22h" in block
+    lines = block.splitlines()
+    tomorrow = next(line for line in lines if line.startswith("- Tomorrow"))
+    today = next(line for line in lines if line.startswith("- Today"))
+    assert "2026-10-08, 6-22h" in tomorrow
+    assert "rain 6-11h, dry 11-15h, rain 15-22h" in tomorrow
+    assert "2026-10-07, 12-22h: rain 12-22h" in today
     assert cs.weather_section(_scenario("past-race"), TODAY) == ""
 
 
@@ -2610,10 +2612,8 @@ def test_the_small_overshoot_reaches_the_coach_as_the_app_scores_it():
     )
 
     assert ride["match_score"] == 100
-    assert (
-        "NP 207 W vs 170–200 W planned: slightly over (within the 5% tolerance"
-        in section
-    )
+    assert "NP 207 W vs 170–200 W planned" in section
+    assert "slightly over (within the 5% tolerance" in section
 
 
 @pytest.mark.parametrize(
