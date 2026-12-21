@@ -10,7 +10,8 @@ import { useT } from '../i18n'
  */
 export default function LegalLinks() {
   const t = useT()
-  const linkClass = 'text-slate-400 hover:text-white'
+  // 40 px high, so a thumb hits it (ai-trainer-ops#391 U9).
+  const linkClass = 'inline-flex min-h-10 items-center text-slate-400 hover:text-white'
   return (
     <nav aria-label={t('Legal')} className="flex justify-center gap-5 text-xs">
       <a href="/impressum" target="_blank" rel="noreferrer" className={linkClass}>

@@ -56,6 +56,8 @@ describe('LoginPage', () => {
     const legal = screen.getByRole('navigation', { name: 'Legal' })
     expect(within(legal).getByRole('link', { name: 'Legal notice' })).toHaveAttribute('href', '/impressum')
     expect(within(legal).getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('href', '/privacy')
+    // 40 px high, so a thumb hits them (ai-trainer-ops#391 U9).
+    for (const link of within(legal).getAllByRole('link')) expect(link).toHaveClass('min-h-10')
   })
 
   it('renders the sign-in form', () => {
@@ -64,6 +66,9 @@ describe('LoginPage', () => {
     expect(screen.getByPlaceholderText('you@example.com')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('Your password')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument()
+    // Named by their labels, not only by a placeholder (ai-trainer-ops#391 U9).
+    expect(screen.getByLabelText('Email')).toHaveAttribute('type', 'email')
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password')
   })
 
   it('navigates to / after a successful login', async () => {

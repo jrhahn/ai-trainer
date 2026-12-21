@@ -68,6 +68,12 @@ export default function ColdStartNote() {
 
   // One card in the page's two text sizes: no icon tile, and what was used as
   // one grey line instead of a row of tags (owner's review, 2026-10-24).
+  //
+  // Short on the first screen (review of 2026-12-20, ai-trainer-ops#391 U8):
+  // the count, what it is towards, and the ways to bring rides in stay in
+  // view; what the plan was built from and why the first week is easy sit
+  // behind "More about this". The coach's first message says the easy week
+  // too, so the card no longer says it twice.
   return (
     <section className={`${card} space-y-3 text-sm text-gray-700`}>
       <div>
@@ -98,24 +104,32 @@ export default function ColdStartNote() {
           })}
         </p>
       </div>
-      <div className="text-gray-500">
-        {t('Based on')}:{' '}
-        <ul className="inline">
-          {used.map((item) => (
-            <li key={item} className={`inline ${dotted}`}>
-              {item}
-            </li>
-          ))}
-        </ul>
-      </div>
-      {activities === 0 && (
-        <p>
-          {t(
-            'For the first week the coach keeps it moderate: mostly easy endurance, at most one harder session. Every activity you sync or log replaces a guess with a measurement.',
-          )}
-        </p>
-      )}
       <HistoryActions historyImport={historyImport} />
+      <details>
+        <summary className="cursor-pointer py-2.5 font-medium text-gray-500 hover:text-gray-900">
+          {t('More about this')}
+        </summary>
+        <div className="space-y-3 pt-1">
+          <div className="text-gray-500">
+            {t('Based on')}:{' '}
+            <ul className="inline">
+              {used.map((item) => (
+                <li key={item} className={`inline ${dotted}`}>
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+          {activities === 0 && (
+            <p>
+              {t(
+                'For the first week the coach keeps it moderate: mostly easy endurance, at most one harder session. Every activity you sync or log replaces a guess with a measurement.',
+              )}
+            </p>
+          )}
+          <HistoryNotes />
+        </div>
+      </details>
     </section>
   )
 }
@@ -160,9 +174,6 @@ function HistoryActions({ historyImport }: { historyImport: IntervalsImport }) {
   return (
     <div className="space-y-2 border-t border-gray-100 pt-3">
       <p className="font-medium text-gray-900">{t('Give your coach your history')}</p>
-      <p>
-        {t('Rides from before you signed up count from day one: your plan then starts from what you actually did.')}
-      </p>
       <div className="flex flex-wrap gap-2">
         <ImportButton historyImport={historyImport} />
         {!intervals && !strava && (
@@ -179,13 +190,6 @@ function HistoryActions({ historyImport }: { historyImport: IntervalsImport }) {
           {t('Upload past rides')}
         </button>
       </div>
-      {!intervals && !strava && (
-        <p className="text-gray-500">
-          {stravaAvailable
-            ? t('Strava brings in your last 24 months by itself once connected.')
-            : t('On Strava? Connect your Garmin, Wahoo or other device to intervals.icu (free) as well: rides that come only through Strava do not reach us.')}
-        </p>
-      )}
       <IntervalsImportStatus intervalsImport={historyImport} />
       {showUpload && (
         <div className="space-y-2 pt-1 text-gray-500">
@@ -199,5 +203,32 @@ function HistoryActions({ historyImport }: { historyImport: IntervalsImport }) {
         </div>
       )}
     </div>
+  )
+}
+
+/** Why a history helps, and the word on Strava: behind "More about this" on
+ *  the first screen (ai-trainer-ops#391 U8). */
+function HistoryNotes() {
+  const t = useT()
+  const { intervals, strava, stravaAvailable } = useAppStore(
+    useShallow((s) => ({
+      intervals: Boolean(s.intervalsConnection),
+      strava: Boolean(s.stravaConnection),
+      stravaAvailable: s.stravaAvailable,
+    }))
+  )
+  return (
+    <>
+      <p>
+        {t('Rides from before you signed up count from day one: your plan then starts from what you actually did.')}
+      </p>
+      {!intervals && !strava && (
+        <p className="text-gray-500">
+          {stravaAvailable
+            ? t('Strava brings in your last 24 months by itself once connected.')
+            : t('On Strava? Connect your Garmin, Wahoo or other device to intervals.icu (free) as well: rides that come only through Strava do not reach us.')}
+        </p>
+      )}
+    </>
   )
 }

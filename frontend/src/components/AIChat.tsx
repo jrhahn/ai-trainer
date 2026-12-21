@@ -18,7 +18,7 @@ import { usePlanText } from '../hooks/usePlanTranslations'
 import { shownMemory } from '../utils/coachMemory'
 import { useCoachTimeline } from '../hooks/useCoachTimeline'
 import { useSendMessage } from '../hooks/useSendMessage'
-import { button, cardFrame, cardTitle, iconDeleteButton, input as inputClass, note, textButton } from './ui'
+import { button, cardFrame, cardTitle, input as inputClass, note, textButton } from './ui'
 
 const VISIBLE_ITEM_LIMIT = 4
 
@@ -315,13 +315,14 @@ export default function AIChat({
             </button>
           )}
           {chatHistory.length > 0 && (
+            // Named, not a bare bin: the ride cards below have a bin of their
+            // own (review of 2026-12-20, ai-trainer-ops#391 U9).
             <button
               onClick={() => void handleClearChatHistory()}
-              title={t('Clear chat history')}
-              aria-label={t('Clear chat history')}
-              className={iconDeleteButton}
+              className={`inline-flex items-center gap-1.5 ${textButton}`}
             >
-              <Trash2 size={14} />
+              <Trash2 size={14} aria-hidden="true" />
+              {t('Clear chat history')}
             </button>
           )}
         </div>

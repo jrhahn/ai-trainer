@@ -27,7 +27,8 @@ export default function TimelineEventView({ event }: { event: TimelineEvent }) {
         data-event-kind={event.kind}
         className="text-xs text-gray-500"
       >
-        <summary className={`cursor-pointer list-none hover:text-gray-900 ${divider}`}>{line}</summary>
+        {/* 40 px high, so a thumb hits it (ai-trainer-ops#391 U9). */}
+        <summary className={`min-h-10 cursor-pointer list-none hover:text-gray-900 ${divider}`}>{line}</summary>
         <ul className="mx-auto mt-1 w-fit space-y-0.5">
           {event.details.map((detail, i) => (
             <li key={i}>{detail}</li>

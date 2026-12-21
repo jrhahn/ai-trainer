@@ -66,6 +66,9 @@ test('a forgotten password comes back through the mailed link', async ({ page, b
   const tab = await elsewhere.newPage()
   await tab.goto('/login')
   await tab.getByRole('link', { name: 'Forgot your password?' }).click()
+  // The sign-in form has a labelled "Email" field too (ai-trainer-ops#391 U9):
+  // wait for the reset page, or the address goes into the form being left.
+  await expect(tab.getByRole('heading', { name: 'Reset your password' })).toBeVisible()
   await tab.getByLabel('Email').fill(athlete.email)
   await tab.getByRole('button', { name: 'Send the link' }).click()
   await expect(tab.getByRole('status')).toContainText('If this address has an account')
@@ -101,6 +104,9 @@ test('a German page gets the reset mail in German (ai-trainer-ops#220)', async (
 
   await tab.goto('/login')
   await tab.getByRole('link', { name: 'Passwort vergessen?' }).click()
+  // The sign-in form has a labelled "E-Mail" field too since ai-trainer-ops#391
+  // U9: wait for the reset page, or the address goes into the form being left.
+  await expect(tab.getByRole('heading', { name: 'Passwort zurücksetzen' })).toBeVisible()
   await tab.getByLabel('E-Mail').fill(athlete.email)
   await tab.getByRole('button', { name: 'Link senden' }).click()
   await expect(tab.getByRole('status')).toContainText('Wenn zu dieser Adresse ein Konto gehört')

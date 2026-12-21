@@ -243,14 +243,18 @@ export default function AthleteTraitsSettings() {
 
         <div className="flex items-center justify-between py-2">
           <div>
-            <p className="text-sm text-gray-700 font-medium">{t('Learn from conversations')}</p>
-            <p className="text-sm text-gray-500 mt-0.5">
+            <p id="learn-from-conversations" className="text-sm text-gray-700 font-medium">{t('Learn from conversations')}</p>
+            <p id="learn-from-conversations-note" className="text-sm text-gray-500 mt-0.5">
               {t('When enabled, your coach updates the memory after each chat. When disabled, no new patterns are stored and existing memory is not used in coach responses.')}
             </p>
           </div>
           <button
             role="switch"
             aria-checked={memoryEnabled}
+            // Named by the line beside it: a switch without a name said
+            // nothing to a screen reader (ai-trainer-ops#391 U9).
+            aria-labelledby="learn-from-conversations"
+            aria-describedby="learn-from-conversations-note"
             onClick={() => toggleMemoryMutation.mutate(!memoryEnabled)}
             disabled={toggleMemoryMutation.isPending}
             // 40 px to hit on a phone, the track inside it (ai-trainer-ops#270).

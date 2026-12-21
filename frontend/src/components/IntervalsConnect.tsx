@@ -261,7 +261,7 @@ export default function IntervalsConnect({ onChange }: { onChange?: () => void }
       </label>
       {/* Only for a key that reaches more than one athlete, such as a coach's. */}
       <details className="text-sm text-gray-600">
-        <summary className="cursor-pointer select-none">{t('Athlete ID and name (optional)')}</summary>
+        <summary className="cursor-pointer select-none py-2.5">{t('Athlete ID and name (optional)')}</summary>
         <div className="mt-2 grid gap-3 sm:grid-cols-2">
           <label className="block text-sm font-medium text-gray-700">
             {t('Athlete ID')}

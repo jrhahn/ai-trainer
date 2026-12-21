@@ -172,6 +172,48 @@ describe('ColdStartNote', () => {
   })
 })
 
+// The first screen is short (review of 2026-12-20, ai-trainer-ops#391 U8).
+describe('ColdStartNote: short on the first screen', () => {
+  it('keeps the count and the ways to bring rides in in view, the rest behind "More about this"', () => {
+    setState({ weeklyHours: 5 }, 0)
+    useAppStore.setState({ stravaAvailable: false })
+    render(<ColdStartNote />)
+
+    const more = screen.getByText('More about this')
+    expect(more.tagName).toBe('SUMMARY')
+    const details = more.closest('details')!
+    expect(details).not.toHaveAttribute('open')
+    // Behind the disclosure: what the plan used, the easy first week (the
+    // coach's first message says it too), why a history helps, and Strava.
+    for (const text of [
+      /^For the first week the coach keeps it moderate/,
+      /^Rides from before you signed up count from day one/,
+      /^On Strava\? Connect your Garmin/,
+    ]) {
+      expect(details).toContainElement(screen.getByText(text))
+    }
+    expect(details).toContainElement(screen.getByRole('list'))
+    // In view: the count, what it is towards, and the buttons.
+    for (const element of [
+      screen.getByRole('progressbar'),
+      screen.getByText(/^From 8 activities on, your coach learns/),
+      screen.getByText('Give your coach your history'),
+      screen.getByRole('link', { name: 'Connect intervals.icu' }),
+      screen.getByRole('button', { name: 'Upload past rides' }),
+    ]) {
+      expect(details).not.toContainElement(element)
+    }
+  })
+
+  it('reads "Mehr dazu" in German', () => {
+    useAppStore.setState({ uiLanguage: 'de' })
+    setState({}, 0)
+    render(<ColdStartNote />)
+
+    expect(screen.getByText('Mehr dazu').tagName).toBe('SUMMARY')
+  })
+})
+
 describe('ColdStartNote: bringing a history in (ai-trainer-ops#157)', () => {
   it('offers to connect a service and to upload when nothing is connected', async () => {
     setState({}, 0)
