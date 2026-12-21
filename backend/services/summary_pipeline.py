@@ -187,11 +187,17 @@ async def summarise_ride_feedbacks(
 
 
 def _row_values(row: object) -> dict:
-    """Every stored column of a ride, which is what its prompt is built from."""
+    """Every stored column of a ride, which is what its prompt is built from,
+    but the bookkeeping times (``created_at``, ``coach_reviewed_at``, ...): no
+    prompt reads them, and a pass that only stamps one is no news."""
     table = getattr(row, "__table__", None)
     if table is None:
         return dict(vars(row))
-    return {column.key: getattr(row, column.key, None) for column in table.columns}
+    return {
+        column.key: getattr(row, column.key, None)
+        for column in table.columns
+        if not column.key.endswith("_at")
+    }
 
 
 async def _reused_or_written(

@@ -10,12 +10,15 @@ on, and shown again while both still hold.
 from __future__ import annotations
 
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
 
+from sqlalchemy import select
+
 import crud
+import models
 from domain import login_summary_reuse as reuse
 from services import prompts, summary_pipeline
 from tests.conftest import TestSessionLocal
@@ -360,6 +363,16 @@ async def test_the_same_ride_asked_twice_is_summarised_once(monkeypatch):
         return text
 
     assert await summarise() == TEXT
+    assert await summarise() == TEXT
+    assert writer.calls == 1
+
+    # A pass that only stamps a bookkeeping time is no news.
+    async with TestSessionLocal() as db:
+        ride = await db.scalar(
+            select(models.RideMetric).where(models.RideMetric.user_id == user_id)
+        )
+        ride.coach_reviewed_at = datetime(2026, 12, 14, 8, tzinfo=timezone.utc)
+        await db.commit()
     assert await summarise() == TEXT
     assert writer.calls == 1
 
