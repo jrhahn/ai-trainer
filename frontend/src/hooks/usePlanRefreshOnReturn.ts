@@ -8,7 +8,25 @@ import { formatLocalDate } from '../utils/workout'
  *  again. A glance at another tab does not; a ride, a night or a lunch does. */
 export const RETURN_REFRESH_AFTER_MS = 60_000
 
-let refreshing: Promise<void> | null = null
+let running: Promise<void> | null = null
+let queued: Promise<void> | null = null
+
+function load(token: string): Promise<void> {
+  const before = planWrites()
+  return Promise.allSettled([fetchTrainingPlanWithTranslations(token), fetchWorkoutLogs(token)]).then(
+    ([plan, logs]) => {
+      const store = useAppStore.getState()
+      // Signed out, or another account, while the reads ran: theirs is not ours.
+      if (store.authToken !== token) return
+      const planKept = setPlanAndLogsIfUnchanged(before, {
+        plan: plan.status === 'fulfilled' ? plan.value.plan : undefined,
+        logs: logs.status === 'fulfilled' ? logs.value : undefined,
+      })
+      // The texts of a plan that was not kept belong to that older plan.
+      if (planKept && plan.status === 'fulfilled') store.mergePlanTranslations(plan.value.translations)
+    },
+  )
+}
 
 /**
  * The plan and the logs from the server, in place of the ones held
@@ -16,25 +34,25 @@ let refreshing: Promise<void> | null = null
  *
  * What a write here stored while the reads ran stays: it is newer than what
  * they brought. A failed read keeps what is held; the next return tries again.
+ *
+ * A call while a load runs gets one more load after it, shared with every other
+ * such call: the running one may have been answered before what the caller
+ * waits for, such as an import whose rides the server just matched to the plan.
  */
 export function refreshPlanFromServer(token: string): Promise<void> {
-  if (refreshing) return refreshing
-  const before = planWrites()
-  refreshing = Promise.allSettled([fetchTrainingPlanWithTranslations(token), fetchWorkoutLogs(token)])
-    .then(([plan, logs]) => {
-      const store = useAppStore.getState()
-      // Signed out, or another account, while the reads ran: theirs is not ours.
-      if (store.authToken !== token) return
-      if (plan.status === 'fulfilled') store.mergePlanTranslations(plan.value.translations)
-      setPlanAndLogsIfUnchanged(before, {
-        plan: plan.status === 'fulfilled' ? plan.value.plan : undefined,
-        logs: logs.status === 'fulfilled' ? logs.value : undefined,
-      })
+  if (!running) {
+    running = load(token).finally(() => {
+      running = null
     })
-    .finally(() => {
-      refreshing = null
+    return running
+  }
+  if (!queued) {
+    queued = running.then(() => {
+      queued = null
+      return refreshPlanFromServer(token)
     })
-  return refreshing
+  }
+  return queued
 }
 
 /** Whether coming back after `awayMs` out of sight, on `today`, warrants a fresh plan. */

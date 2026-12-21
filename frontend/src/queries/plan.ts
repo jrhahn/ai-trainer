@@ -97,15 +97,17 @@ export function planWrites(): { plan: number; logs: number } {
  * The plan and the logs as the server has them now, each kept only when nothing
  * wrote it here since `before`: a chat reply that changed the plan while the
  * load ran, or a session just logged, is newer than what the load brought.
- * Either may be left out when its load failed.
+ * Either may be left out when its load failed. Says whether the plan was kept.
  */
 export function setPlanAndLogsIfUnchanged(
   before: { plan: number; logs: number },
   loaded: { plan?: TrainingDay[]; logs?: WorkoutLogs },
-): void {
+): boolean {
   const now = planWrites()
-  if (loaded.plan && now.plan === before.plan) queryClient.setQueryData(PLAN, loaded.plan)
+  const planKept = Boolean(loaded.plan) && now.plan === before.plan
+  if (planKept) queryClient.setQueryData(PLAN, loaded.plan)
   if (loaded.logs && now.logs === before.logs) queryClient.setQueryData(LOGS, loaded.logs)
+  return planKept
 }
 
 /** Log feedback for one session; `slot` defaults to the day's first (#496). */

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { useAppStore } from '../store/useAppStore'
 import type { TrainingDay, WorkoutFeedback } from '../types/domain'
-import { getPlan, getWorkoutLogs, logWorkout, setPlan, setPlanAndLogs, usePlan } from '../queries/plan'
+import { getPlan, getWorkoutLogs, logWorkout, planWrites, setPlan, setPlanAndLogs, usePlan } from '../queries/plan'
 import {
   RETURN_REFRESH_AFTER_MS,
   refreshPlanFromServer,
@@ -126,6 +126,12 @@ describe('usePlanRefreshOnReturn', () => {
     await waitFor(() => expect(mockFetchPlan).toHaveBeenCalledTimes(1))
   })
 
+  it('counts no time away for a return it did not see leave', () => {
+    renderHook(() => usePlanRefreshOnReturn())
+    comeBack(RETURN_REFRESH_AFTER_MS)
+    expect(mockFetchPlan).not.toHaveBeenCalled()
+  })
+
   it('leaves it to the first load while that runs', () => {
     useAppStore.setState({ isLoadingUserData: true })
     renderHook(() => usePlanRefreshOnReturn())
@@ -195,11 +201,38 @@ describe('refreshPlanFromServer', () => {
     expect(getPlan().map((d) => d.title)).toEqual(['Easy ride'])
   })
 
-  it('asks the server once while a load is on its way', async () => {
-    await Promise.all([refreshPlanFromServer('tok'), refreshPlanFromServer('tok')])
+  it('reads once more after a load already on its way, for every call meanwhile', async () => {
+    const first = deferred<{ plan: TrainingDay[]; translations: Record<string, string> }>()
+    mockFetchPlan.mockReturnValueOnce(first.promise)
+    const running = refreshPlanFromServer('tok')
+    // An import finished while the load ran: the server answered that load
+    // before it matched the new rides to the plan.
+    const afterImport = refreshPlanFromServer('tok')
+    const another = refreshPlanFromServer('tok')
     expect(mockFetchPlan).toHaveBeenCalledTimes(1)
-    await refreshPlanFromServer('tok')
+    first.resolve({ plan: HELD, translations: {} })
+    await Promise.all([running, afterImport, another])
     expect(mockFetchPlan).toHaveBeenCalledTimes(2)
+    expect(getPlan().map((d) => d.title)).toEqual(['Recovery spin', 'Tempo'])
+    await refreshPlanFromServer('tok')
+    expect(mockFetchPlan).toHaveBeenCalledTimes(3)
+  })
+
+  it('takes no texts for a plan it did not keep', async () => {
+    const plan = deferred<{ plan: TrainingDay[]; translations: Record<string, string> }>()
+    mockFetchPlan.mockReturnValue(plan.promise)
+    const running = refreshPlanFromServer('tok')
+    setPlan([day('2026-12-21', 'Chat change')])
+    plan.resolve({ plan: ADAPTED, translations: { Tempo: 'Tempo (de)' } })
+    await running
+    expect(useAppStore.getState().planTranslations).not.toHaveProperty('Tempo')
+  })
+})
+
+describe('planWrites', () => {
+  it('counts nothing before the first load', () => {
+    useAppStore.getState().resetAll()
+    expect(planWrites()).toEqual({ plan: 0, logs: 0 })
   })
 })
 
