@@ -62,9 +62,10 @@ _OFFROAD_WORDS = re.compile(
 _ON_FOOT_WORDS = re.compile(
     r"(?<![a-zäöüß])(?:runs?|running|runner|jog\w*|hike|hikes|hiking|walks?|walking)"
     r"(?![a-zäöüß])"
-    # German compounds end in the word: "Geländelauf", "Waldläufe". Not
-    # "Runde", a loop on any bike.
-    r"|(?:lauf|laufen|läufe|wanderung|wandern)(?![a-zäöüß])",
+    # German: the word, or a run's compound ("Geländelauf", "Waldläufe");
+    # not "Verlauf" or "Anlauf", and not "Runde", a loop on any bike.
+    r"|(?<![a-zäöüß])(?:gelände|wald|berg|trail|cross|dauer|lang|tempo)?"
+    r"(?:lauf|laufen|läufe|wanderung|wandern)(?![a-zäöüß])",
     re.IGNORECASE,
 )
 

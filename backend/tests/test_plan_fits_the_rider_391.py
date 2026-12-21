@@ -218,6 +218,7 @@ def test_a_terrain_ride_without_a_class_is_widened_too():
         {"title": "MTB-Runde im Wald"},
         {"title": "Gravel endurance"},
         {"title": "Mountainbike tour"},
+        {"title": "Gravel, im Verlauf locker"},  # "Verlauf" is no run
         {"title": "Off-road ride"},
         {"title": "Geländefahrt"},
         {"title": "Trail ride"},
@@ -522,6 +523,40 @@ async def test_a_session_the_write_shortened_stays_short(client, auth_headers):
 
 
 @pytest.mark.asyncio
+async def test_a_window_day_rewritten_as_one_length_keeps_that_length(
+    client, auth_headers
+):
+    """A writer that turns a stored 120–240 window into one length inside it
+    shortened the session's upper end: it keeps the length it wrote."""
+    from services import plan_pipeline
+
+    async with TestSessionLocal() as db:
+        user = await _rider(db)
+        stored = ride_terrain.with_long_ride_window(
+            _endurance(date=_coming_weekday(5)), WEEKEND
+        )
+        await crud.upsert_training_plan(db, user.id, [stored])
+        await db.flush()
+        one_length = {
+            k: v
+            for k, v in stored.items()
+            if k not in ("durationMinMinutes", "durationMaxMinutes")
+        }
+        result = await plan_pipeline.commit_plan(
+            db,
+            user,
+            [{**one_length, "durationMinutes": 180}],
+            base_plan=[stored],
+            source="nightly_maintenance",
+        )
+        await db.rollback()
+
+    day = result.plan[0]
+    assert day["durationMinutes"] == 180
+    assert "durationMaxMinutes" not in day
+
+
+@pytest.mark.asyncio
 async def test_without_the_history_or_the_day_there_is_no_window(client, auth_headers):
     from services import plan_pipeline
 
@@ -683,6 +718,22 @@ def test_a_terrain_ride_is_scored_on_its_heart_rate_guide():
     assert far_over < 100
     # Without a heart rate the duration is the score.
     assert plan_compliance.compute_match_score(_ridden(hr=None), day) == 100
+
+
+@pytest.mark.parametrize(
+    "target",
+    [None, "120-145", {"low": "x", "high": 145}, {"low": 0, "high": 145}],
+)
+def test_an_unusable_heart_rate_guide_scores_the_duration_alone(target):
+    day = {**MTB, "targetHeartRate": target}
+    kinds = [c.kind for c in plan_compliance.score_components(_ridden(hr=140), day)]
+    assert kinds == ["duration"]
+
+
+def test_the_heart_rate_guide_is_read_in_either_spelling_and_order():
+    day = {**MTB, "target_heart_rate": {"low": 145, "high": 120}}
+    (_, heart_rate) = plan_compliance.score_components(_ridden(hr=140), day)
+    assert (heart_rate.low, heart_rate.high, heart_rate.score) == (120, 145, 100)
 
 
 def test_terrain_intervals_judge_no_watts_either():
