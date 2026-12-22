@@ -1,20 +1,23 @@
-"""Measure the heart-rate stream quality of rides analysed before it existed.
+"""Measure the streams of rides stored without the figures the EF needs.
 
 The Efficiency Factor (:mod:`domain.efficiency_factor`, ai-trainer-ops#389)
 counts a ride only when it carries the heart-rate coverage and spike share. The
 analysis measures them from the stream, and streams are not kept, so every ride
 analysed before #389 carries none and the expert EF chart stays empty for an
-athlete with a history.
+athlete with a history. Nor does the row say what the stream's own normalized
+and average power were: its headline figures are the provider's.
 
 This job fetches those rides' streams from intervals.icu once more, the same
 way the activity sync does, and measures them with the measurement the analysis
-uses (:func:`domain.efficiency_factor.hr_stream_quality`). The figures go on
+uses (:func:`domain.efficiency_factor.hr_stream_quality`,
+:func:`services.analysis.stream_power_figures`). The figures go on
 ``RideMetric.hr_quality``, never on ``perf_signals``: the performance-model
 inference reads any non-empty ``perf_signals`` as a ride with a power envelope,
 and many of these rides were analysed without one. It is bounded so it never
 competes with the normal sync:
 
-- only rides that would count once measured
+- only rides that could count, and rides up to a wider variability index whose
+  figures show where that limit should be
   (:func:`domain.efficiency_factor.needs_hr_quality_backfill`), on the chart's
   window (:data:`~domain.efficiency_factor.EF_CHART_DAYS`), among the rows the
   EF endpoint reads;
@@ -48,7 +51,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 import crud
 import models
 from domain import efficiency_factor as ef
-from services.analysis import stream_avg_hr
+from services.analysis import stream_avg_hr, stream_power_figures
 from services.dates import app_today
 from services.intervals_service import (
     IntervalsDataUnavailable,
@@ -141,7 +144,7 @@ def _pacer(pause_s: float, sleep: Callable[[float], Awaitable[None]]) -> Pace:
 
 def backfill_candidates(rows: list, today: date, limit: int) -> list:
     """The rides to fetch, newest first: intervals.icu rides on the chart's window
-    that would count once measured and whose id the provider has not retired."""
+    worth measuring and whose id the provider has not retired."""
     first_day = ef.chart_start(today)
     picked = []
     for row in rows:
@@ -168,8 +171,11 @@ def apply_stream_quality(row: models.RideMetric, streams: dict) -> str:
 
     The figures come from the analysis's own measurement of the heart-rate and
     time series, so a backfilled ride carries what it would carry had it been
-    analysed today. The power series is not needed: the ride's NP is already
-    stored. A stream with nothing to measure marks the ride instead. The stored
+    analysed today, and NP and average power from its power series. The power is
+    stored as the meter measured it: a power-meter correction is applied where it
+    is read (:func:`domain.efficiency_factor.stream_power`). A stream with a heart
+    rate but no usable power is marked for that, one without a heart rate marks
+    the ride instead. The stored
     average heart rate is filled where it is empty, the way the analysis fills
     it. ``perf_signals`` is never touched.
     """
@@ -184,7 +190,11 @@ def apply_stream_quality(row: models.RideMetric, streams: dict) -> str:
     else:
         outcome = ef.BACKFILL_NO_HEART_RATE
     if quality is not None:
-        record = dict(quality)
+        power = stream_power_figures(_series(streams, "watts"), time)
+        record = {
+            **quality,
+            **(power or {ef.STREAM_POWER_BACKFILL_KEY: ef.BACKFILL_NO_POWER}),
+        }
         # Empty the way the analysis reads it: a stored 0 is no heart rate.
         if not row.avg_heart_rate_bpm:
             avg = stream_avg_hr(streams)

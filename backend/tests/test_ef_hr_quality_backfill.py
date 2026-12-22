@@ -16,6 +16,7 @@ from sqlalchemy import select
 import crud
 import models
 from domain import efficiency_factor as ef
+from domain.power_correction import STREAM_AVG_KEY, STREAM_NP_KEY
 from services import ef_hr_quality_backfill as backfill
 from services import intervals_service
 from services.athlete_model_inference import infer_performance_attributes
@@ -29,6 +30,14 @@ TODAY = app_today(NOW)
 
 # What analysis stored on a ride before #389: a power envelope, no HR quality.
 LEGACY_SIGNALS = {"duration_s": 3600, "power_curve": {"20": 200}}
+# A stream measured whole: its heart rate and its power.
+MEASURED_POWER = {
+    ef.HR_COVERAGE_KEY: 1.0,
+    ef.HR_SPIKE_SHARE_KEY: 0.0,
+    ef.HR_VALID_AVG_KEY: 131.0,
+    STREAM_NP_KEY: 200.0,
+    STREAM_AVG_KEY: 200.0,
+}
 
 
 @pytest.fixture(autouse=True)
@@ -87,12 +96,19 @@ def test_the_stored_average_heart_rate_does_not_decide():
         {"duration_seconds": ef.EF_MIN_DURATION_S - 1},
         {"normalized_power_w": None},
         {"avg_power_w": None},
-        {"normalized_power_w": 220, "avg_power_w": 200},  # VI 1.10
+        {"normalized_power_w": 262, "avg_power_w": 200},  # VI 1.31
         {"intensity_factor": 0.9},
         {"intensity_factor": 0.5},
         {"intensity_factor": None},
-        {"perf_signals": dict(LEGACY_SIGNALS, **{ef.HR_COVERAGE_KEY: 1.0})},
-        {"hr_quality": {ef.HR_COVERAGE_KEY: 1.0}},
+        {"perf_signals": dict(LEGACY_SIGNALS, **MEASURED_POWER)},
+        {"hr_quality": dict(MEASURED_POWER)},
+        # Its stream had a heart rate and no power: asked once, not again.
+        {
+            "hr_quality": {
+                ef.HR_COVERAGE_KEY: 1.0,
+                ef.STREAM_POWER_BACKFILL_KEY: ef.BACKFILL_NO_POWER,
+            }
+        },
         {"hr_quality": {ef.HR_QUALITY_BACKFILL_KEY: "x"}},
         # Marked by the first backfill, which wrote onto ``perf_signals``.
         {"perf_signals": dict(LEGACY_SIGNALS, **{ef.HR_QUALITY_BACKFILL_KEY: "x"})},
@@ -153,6 +169,8 @@ def test_a_measured_stream_goes_on_its_own_column_and_the_ride_counts(signals):
         ef.HR_COVERAGE_KEY: 1.0,
         ef.HR_SPIKE_SHARE_KEY: 0.0,
         ef.HR_VALID_AVG_KEY: 131.0,
+        STREAM_NP_KEY: 200.0,
+        STREAM_AVG_KEY: 200.0,
     }
     assert row.perf_signals == signals  # what the inference reads is untouched
     assert row.avg_heart_rate_bpm == 131
@@ -183,6 +201,8 @@ def test_a_noisy_backfilled_stream_does_not_count():
             ef.HR_COVERAGE_KEY: 0.5,
             ef.HR_SPIKE_SHARE_KEY: 0.0,
             ef.HR_VALID_AVG_KEY: 131.0,
+            STREAM_NP_KEY: 200.0,
+            STREAM_AVG_KEY: 196.0,
         }
     )
     assert ef.comparable_ride_ef(row) is None
@@ -549,7 +569,8 @@ async def test_athletes_without_a_syncing_intervals_connection_are_left_out(
 async def test_a_ride_measured_meanwhile_is_not_overwritten(monkeypatch):
     user_id = await _athlete("ef-race@example.com")
     fresh = dict(
-        LEGACY_SIGNALS, **{ef.HR_COVERAGE_KEY: 0.5, ef.HR_SPIKE_SHARE_KEY: 0.2}
+        LEGACY_SIGNALS,
+        **dict(MEASURED_POWER, **{ef.HR_COVERAGE_KEY: 0.5, ef.HR_SPIKE_SHARE_KEY: 0.2}),
     )
 
     async def reanalysed_while_fetching(api_key, activity_id):
@@ -668,8 +689,8 @@ async def test_the_inference_input_is_unchanged_by_the_backfill(monkeypatch):
             activity_date=(TODAY - timedelta(days=5)).isoformat(),
             duration_seconds=3600,
             normalized_power_w=260,
-            avg_power_w=200,  # VI 1.3: not a candidate
-            intensity_factor=0.9,
+            avg_power_w=200,
+            intensity_factor=0.9,  # too hard: not a candidate
             perf_signals={"power_curve": {"1": 600, "5": 330, "20": 270}},
         )
         await db.commit()
@@ -715,11 +736,7 @@ async def test_the_backfill_reaches_back_twelve_months_past_other_activities(
     """
     user_id = await _athlete("ef-year@example.com", rides=0)
     marked = {ef.HR_QUALITY_BACKFILL_KEY: ef.BACKFILL_NO_HEART_RATE}
-    measured = {
-        ef.HR_COVERAGE_KEY: 1.0,
-        ef.HR_SPIKE_SHARE_KEY: 0.0,
-        ef.HR_VALID_AVG_KEY: 131.0,
-    }
+    measured = dict(MEASURED_POWER)
     async with TestSessionLocal() as db:
         await _old_ride(db, user_id, "summer", 200)
         await _old_ride(db, user_id, "first-day", 364)

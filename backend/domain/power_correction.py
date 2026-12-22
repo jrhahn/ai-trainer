@@ -49,6 +49,11 @@ LOGGED_SOURCE = "logged"
 # key there (heart rate, duration, the stream-quality marks) stays as it is.
 POWER_CURVE_KEY = "power_curve"
 HALF_POWER_KEYS = ("first_half_power", "second_half_power")
+# NP and average power computed from the ride's own stream, for the Efficiency
+# Factor. One decimal, so their ratio is not a product of rounding.
+STREAM_NP_KEY = "stream_np_w"
+STREAM_AVG_KEY = "stream_avg_power_w"
+STREAM_POWER_KEYS = (STREAM_NP_KEY, STREAM_AVG_KEY)
 
 # The keys of the raw block stored on ``RideMetric.power_correction``.
 RAW_AVG = "avg_power_w"
@@ -230,7 +235,7 @@ def raw_power_figures(
     curve = signals.get(POWER_CURVE_KEY)
     if isinstance(curve, Mapping):
         raw[POWER_CURVE_KEY] = dict(curve)
-    for key in HALF_POWER_KEYS:
+    for key in (*HALF_POWER_KEYS, *STREAM_POWER_KEYS):
         if signals.get(key) is not None:
             raw[key] = signals[key]
     return raw
@@ -251,7 +256,7 @@ def corrected_signals(
     backfill added after the ride was stored survives.
     """
     if current is None and not any(
-        key in raw for key in (POWER_CURVE_KEY, *HALF_POWER_KEYS)
+        key in raw for key in (POWER_CURVE_KEY, *HALF_POWER_KEYS, *STREAM_POWER_KEYS)
     ):
         return None
     signals = dict(current or {})
@@ -265,6 +270,9 @@ def corrected_signals(
     for key in HALF_POWER_KEYS:
         if raw.get(key) is not None:
             signals[key] = true_watts(raw[key], deviation_pct)
+    for key in STREAM_POWER_KEYS:
+        if raw.get(key) is not None:
+            signals[key] = round(true_power(raw[key], deviation_pct), 1)
     return signals
 
 

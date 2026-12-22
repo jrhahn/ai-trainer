@@ -105,8 +105,12 @@ def _activity_response(activity: dict, detail: dict | None = None) -> dict:
         ),
         "start_date": start_date,
         "start_date_local": source.get("start_date_local") or start_date,
-        "average_watts": source.get("average_watts")
-        or source.get("icu_weighted_avg_watts"),
+        # Never ``icu_weighted_avg_watts``: that is Normalized Power, and a ride
+        # stored from this list then had an average equal to its NP. intervals.icu
+        # names its average ``icu_average_watts`` (#466 fixed the importer).
+        "average_watts": source.get("icu_average_watts")
+        if source.get("icu_average_watts") is not None
+        else source.get("average_watts"),
         "weighted_average_watts": source.get("icu_weighted_avg_watts"),
         "average_heartrate": source.get("average_heartrate"),
         "average_cadence": source.get("average_cadence"),

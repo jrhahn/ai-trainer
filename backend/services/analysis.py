@@ -23,6 +23,7 @@ from domain.activity_identity import (
     training_sport,
 )
 from domain.fitness_ledger import LoadLedger, ledger_sport
+from domain.power_correction import STREAM_AVG_KEY, STREAM_NP_KEY
 from domain.ride_summary import build_rule_based_summary
 from domain.training_load import (
     LoadSignals,
@@ -1569,6 +1570,21 @@ def _normalized_power(watts: list[float], time_stream: list[float]) -> float | N
     return mean_fourth**0.25
 
 
+def stream_power_figures(watts: list[float], time_stream: list[float]) -> dict | None:
+    """NP and average power of a stream, as the keys the Efficiency Factor reads.
+
+    ``None`` when the stream carries no usable power: no watts, watts out of
+    step with the time, or less than 30 seconds.
+    """
+    np_value = _normalized_power(watts, time_stream)
+    if not np_value:
+        return None
+    return {
+        STREAM_NP_KEY: round(np_value, 1),
+        STREAM_AVG_KEY: round(sum(watts) / len(watts), 1),
+    }
+
+
 # Standard (Coggan) 7-zone power model, as fractions of FTP: the one table
 # for time-in-zone accounting, the zone-boundary block handed to the coach
 # (#468) and the watts a planned session is set to (ai-trainer-ops#391 C1).
@@ -2100,6 +2116,8 @@ def compute_ride_performance_signals(
     - ``hr_coverage`` / ``hr_spike_share`` / ``hr_valid_avg``: how clean the HR
       stream is, and its average over plausible samples, for the Efficiency
       Factor trend (:mod:`domain.efficiency_factor`, ai-trainer-ops#389).
+    - ``stream_np_w`` / ``stream_avg_power_w``: NP and average power of this
+      stream, which the same trend prefers to the provider's headline figures.
     """
     watts: list[float] = streams.get("watts", {}).get("data", []) or []
     time_data: list[float] = streams.get("time", {}).get("data", []) or []
@@ -2123,6 +2141,7 @@ def compute_ride_performance_signals(
         if best is not None:
             power_curve[str(int(minutes))] = round(best)
     signals["power_curve"] = power_curve
+    signals.update(stream_power_figures(watts, time_data) or {})
 
     usable_hr = hr_data if hr_data and len(hr_data) == len(watts) else None
     if usable_hr:
