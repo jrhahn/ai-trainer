@@ -74,5 +74,58 @@ describe('LineChart', () => {
     expect(getByText('Jan')).toBeInTheDocument()
     expect(getByText('Mar')).toBeInTheDocument() // middle of 5
     expect(getByText('May')).toBeInTheDocument()
+    // The outer two point inwards, so the edge does not cut them off.
+    expect(getByText('Jan')).toHaveAttribute('text-anchor', 'start')
+    expect(getByText('May')).toHaveAttribute('text-anchor', 'end')
+  })
+
+  describe('by time (ai-trainer-ops#400)', () => {
+    const DAY = 24 * 60 * 60 * 1000
+    const chart = (days: number[], end: number) =>
+      render(
+        <LineChart
+          data={days.map((_, i) => i + 1)}
+          color="#111"
+          timeAxis={{
+            times: days.map((day) => day * DAY),
+            end: end * DAY,
+            breakAfter: 28 * DAY,
+            formatTick: (time) => `day ${time / DAY}`,
+          }}
+        />
+      )
+    const xs = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll('circle')).map((c) => Number(c.getAttribute('cx')))
+
+    it('places the points by date, up to the end of the axis', () => {
+      const { container, getByText } = chart([0, 10, 90], 100)
+      // 364 units wide from x = 28: a tenth of the span after a tenth of the time.
+      const [first, second, third] = xs(container)
+      expect(first).toBeCloseTo(28)
+      expect(second).toBeCloseTo(64.4)
+      expect(third).toBeCloseTo(355.6)
+      expect(getByText('day 0')).toHaveAttribute('text-anchor', 'start')
+      expect(getByText('day 50')).toHaveAttribute('text-anchor', 'middle')
+      expect(getByText('day 100')).toHaveAttribute('text-anchor', 'end')
+    })
+
+    it('interrupts the line over a longer break, not over one at the limit', () => {
+      const { container } = chart([0, 28, 57, 60], 60)
+      const lines = Array.from(container.querySelectorAll('polyline')).map(
+        (line) => line.getAttribute('points')!.split(' ').length
+      )
+      expect(lines).toEqual([2, 2])
+      expect(container.querySelectorAll('circle')).toHaveLength(4)
+    })
+
+    it('draws rides that are all from today', () => {
+      const { container } = chart([5, 5], 5)
+      expect(xs(container)).toEqual([28, 28])
+    })
+
+    it('keeps a point after the end on the chart', () => {
+      const { container } = chart([0, 10], 9)
+      expect(xs(container)[1]).toBeCloseTo(392)
+    })
   })
 })

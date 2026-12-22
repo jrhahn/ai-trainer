@@ -585,7 +585,8 @@ def test_the_bounds_are_pinned():
     assert backfill.RIDES_PER_USER == 10
     assert backfill.PAUSE_BETWEEN_FETCHES_S == 3.0
     assert ef.HR_QUALITY_BACKFILL_MAX_ATTEMPTS == 3
-    assert ef.EFFICIENCY_HISTORY_ROW_LIMIT == 500
+    # Every activity counts, not only rides: five a day for 12 months fit.
+    assert ef.EFFICIENCY_HISTORY_ROW_LIMIT == 2000 > 5 * ef.EF_CHART_DAYS
 
 
 def test_the_job_is_registered_with_the_app():
@@ -684,3 +685,67 @@ async def test_the_inference_input_is_unchanged_by_the_backfill(monkeypatch):
     assert sum(1 for row in after if row.perf_signals) == 1
     assert infer_performance_attributes(after, now=NOW) == attributes_before
     assert sum(1 for row in after if ef.comparable_ride_ef(row) is not None) == 3
+
+
+async def _old_ride(
+    db, user_id: str, name: str, days_ago: int, hr_quality: dict | None = None
+) -> None:
+    row = await crud.upsert_ride_metric(
+        db,
+        user_id,
+        strava_activity_id=90_000 + days_ago,
+        activity_source="intervals",
+        external_activity_id=name,
+        activity_date=(TODAY - timedelta(days=days_ago)).isoformat(),
+        duration_seconds=3600,
+        normalized_power_w=200,
+        avg_power_w=196,
+        intensity_factor=0.7,
+    )
+    row.hr_quality = hr_quality
+
+
+@pytest.mark.asyncio
+async def test_the_backfill_reaches_back_twelve_months_past_other_activities(
+    monkeypatch,
+):
+    """ai-trainer-ops#400: the chart's 12 months, whatever else was recorded.
+
+    A ride an earlier run marked or measured is not fetched again.
+    """
+    user_id = await _athlete("ef-year@example.com", rides=0)
+    marked = {ef.HR_QUALITY_BACKFILL_KEY: ef.BACKFILL_NO_HEART_RATE}
+    measured = {
+        ef.HR_COVERAGE_KEY: 1.0,
+        ef.HR_SPIKE_SHARE_KEY: 0.0,
+        ef.HR_VALID_AVG_KEY: 131.0,
+    }
+    async with TestSessionLocal() as db:
+        await _old_ride(db, user_id, "summer", 200)
+        await _old_ride(db, user_id, "first-day", 364)
+        await _old_ride(db, user_id, "too-old", 365)
+        await _old_ride(db, user_id, "marked", 210, marked)
+        await _old_ride(db, user_id, "measured", 220, measured)
+        for i in range(600):
+            db.add(
+                models.RideMetric(
+                    user_id=user_id,
+                    strava_activity_id=50_000 + i,
+                    activity_source="intervals",
+                    external_activity_id=f"walk-{i}",
+                    activity_name="Morning walk" if i % 2 else "Evening walk",
+                    activity_date=(TODAY - timedelta(days=i // 4)).isoformat(),
+                    sport_type="walking",
+                    duration_seconds=1800,
+                )
+            )
+        await db.commit()
+    provider = _Provider([])
+
+    result = await _run(monkeypatch, provider)
+
+    assert provider.asked == ["summer", "first-day"]
+    assert result.measured == 2
+    again = _Provider([])
+    await _run(monkeypatch, again)
+    assert again.asked == []

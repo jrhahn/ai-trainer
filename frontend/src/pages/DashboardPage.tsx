@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { subDays } from 'date-fns'
 import { localeTag, useLanguage, useT } from '../i18n'
 import { note } from '../components/ui'
@@ -33,13 +33,9 @@ import { useLogPlannedSession } from '../hooks/useLogPlannedSession'
 import { useStravaSync } from '../hooks/useStravaSync'
 import { useTrainingSummary } from '../hooks/useTrainingSummary'
 import PredictionScoreboard from '../components/PredictionScoreboard'
-import EfficiencyFactorCard from '../components/EfficiencyFactorCard'
 import { useScoredPredictions } from '../hooks/useScoredPredictions'
 import { formatLocalDate, parseLocalDate } from '../utils/workout'
 import { accountKey, readLocal, writeLocal } from '../lib/storage'
-
-// Expert mode only, so most athletes never need its code (ai-trainer-ops#275).
-const ProgressionChart = lazy(() => import('../components/ProgressionChart'))
 
 // Per account (ai-trainer-ops#269): two friends on one browser shared it, and
 // the second saw "new" badges from the first one's last login.
@@ -313,15 +309,6 @@ export default function DashboardPage() {
               <span className="font-medium text-gray-900">{consumedTokens.toLocaleString(localeTag(language))}</span>
             </p>
           )}
-          {/* Form and fitness over time: a diagnostic, not a daily read (#619). */}
-          {isExpertMode && (
-            // Nothing while its code arrives; the rest stays.
-            <Suspense fallback={null}>
-              <ProgressionChart />
-            </Suspense>
-          )}
-          {/* Power per heartbeat on comparable rides, across weeks (ai-trainer-ops#389). */}
-          {isExpertMode && <EfficiencyFactorCard />}
           {/* Coach's model of the athlete + its confidences — expert mode only */}
           {isExpertMode && <AthletePerformanceModelCard />}
           {/* Recent plan changes / override analytics — expert mode only (#357) */}

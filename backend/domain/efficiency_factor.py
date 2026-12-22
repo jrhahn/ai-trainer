@@ -92,8 +92,9 @@ EF_MIN_RIDES_PER_WINDOW = 3
 # The change in the median that counts as rising or falling. Day-to-day EF
 # varies by a few percent on alike rides; a median moving 4 % is beyond that.
 EF_TREND_CHANGE = 0.04
-# How far back the expert chart reaches.
-EF_CHART_DAYS = 112
+# How far back the expert chart reaches: 12 months (ai-trainer-ops#400). The
+# trend above does not depend on it.
+EF_CHART_DAYS = 365
 
 RISING = "rising"
 FALLING = "falling"
@@ -125,9 +126,16 @@ HR_QUALITY_BACKFILL_ATTEMPTS_KEY = "hr_quality_backfill_attempts"
 HR_QUALITY_BACKFILL_MAX_ATTEMPTS = 3
 # The day of the last counted attempt: at most one counts per day.
 HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY = "hr_quality_backfill_last_attempt"
-# Rows the EF endpoint reads at most: its 16 weeks hold far fewer activities
-# than this for anyone short of a professional. The backfill reads the same.
-EFFICIENCY_HISTORY_ROW_LIMIT = 500
+# Rows the EF endpoint and the backfill read at most. Both select by date, from
+# :func:`chart_start` on; this only bounds the memory of an absurd history. It
+# counts every activity, not only rides: more than five a day, every day of the
+# 12 months, before it cuts anything (ai-trainer-ops#400).
+EFFICIENCY_HISTORY_ROW_LIMIT = 2000
+
+
+def chart_start(today: date) -> date:
+    """The first day on the chart, which ends today: also where the reads start."""
+    return today - timedelta(days=EF_CHART_DAYS - 1)
 
 
 def hr_stream_quality(hr: list, time: list) -> dict | None:
@@ -293,7 +301,7 @@ def efficiency_trend(rows: list, today: date) -> EfTrend:
     the previous one is the :data:`EF_WINDOW_DAYS` days before it. A ride dated
     after ``today`` is ignored.
     """
-    chart_start = today - timedelta(days=EF_CHART_DAYS - 1)
+    first_day = chart_start(today)
     recent_start = today - timedelta(days=EF_WINDOW_DAYS - 1)
     previous_start = recent_start - timedelta(days=EF_WINDOW_DAYS)
     points: list[EfPoint] = []
@@ -306,7 +314,7 @@ def efficiency_trend(rows: list, today: date) -> EfTrend:
         ef = comparable_ride_ef(row)
         if ef is None:
             continue
-        if on >= chart_start:
+        if on >= first_day:
             points.append(EfPoint(on, ef))
         if on >= recent_start:
             recent.append(ef)

@@ -199,6 +199,9 @@ export const DE: Record<string, string> = {
     'Jede Art von Tag, bewertet nach dem, was dir wichtig ist, abzüglich dessen, was sie an Frische kostet, die du für anderes brauchst. Die Einheiten legt weiter der Coach: Kalender, Rennen und Ruhetage gehen vor.',
   // Navigation
   Coach: 'Coach',
+  Progress: 'Fortschritt',
+  'How your fitness and your efficiency develop over months':
+    'Wie sich deine Fitness und deine Effizienz über Monate entwickeln',
   Settings: 'Einstellungen',
   'Expert mode ON — click to turn off': 'Expertenmodus AN — zum Ausschalten klicken',
   'Turn on Expert mode': 'Expertenmodus einschalten',
@@ -978,8 +981,8 @@ export const DE: Record<string, string> = {
     'Optional. Mit deinem Alter plant der Coach die Erholung und fragt nach deiner Gesundheit, wo es darauf ankommt. Leere das Feld, um es zu entfernen.',
   'Enter the year you were born, e.g. 1968.': 'Gib dein Geburtsjahr ein, z. B. 1968.',
   'Recalculate metrics': 'Kennzahlen neu berechnen',
-  'rebuilds TSS, CTL, ATL, and TSB for stored activities using the FTP entered above (or your current FTP if no value is entered). FTP estimates derived automatically from activity data are shown in the Athlete Progression chart on your dashboard.':
-    'berechnet TSS, CTL, ATL und TSB für gespeicherte Aktivitäten mit der oben eingetragenen FTP neu (oder mit deiner aktuellen FTP, wenn nichts eingetragen ist). Automatisch aus Aktivitätsdaten geschätzte FTP-Werte zeigt das Fortschrittsdiagramm auf deinem Dashboard.',
+  'rebuilds TSS, CTL, ATL, and TSB for stored activities using the FTP entered above (or your current FTP if no value is entered). FTP estimates derived automatically from activity data are shown in the Athlete Progression chart on the Progress page (expert mode).':
+    'berechnet TSS, CTL, ATL und TSB für gespeicherte Aktivitäten mit der oben eingetragenen FTP neu (oder mit deiner aktuellen FTP, wenn nichts eingetragen ist). Automatisch aus Aktivitätsdaten geschätzte FTP-Werte zeigt das Diagramm „Fitnessverlauf“ auf der Seite „Fortschritt“ (Expertenmodus).',
   'This operation {strong}. All historical training-stress values will be overwritten. A confirmation dialog will appear before any data is changed.':
     'Dieser Vorgang {strong}. Alle bisherigen Belastungswerte werden überschrieben. Bevor sich Daten ändern, erscheint eine Rückfrage.',
   'cannot be reversed': 'lässt sich nicht rückgängig machen',
@@ -1459,7 +1462,7 @@ export const DE: Record<string, string> = {
   'Downloading activities…': 'Aktivitäten werden geladen …',
   'Done!': 'Fertig!',
   Recalculate: 'Neu berechnen',
-  'Athlete Progression': 'Fortschritt',
+  'Athlete Progression': 'Fitnessverlauf',
   'Come back after your next analysis to see your fitness progression chart.':
     'Schau nach deiner nächsten Auswertung wieder vorbei, dann siehst du hier deinen Fortschritt.',
   '{n} data points': '{n} Datenpunkte',
@@ -1989,8 +1992,8 @@ export const DE: Record<string, string> = {
   'Heat, fuelling, fatigue, caffeine and heart rate measured optically at the wrist distort EF, so the coach takes EF as a hint, not as a measurement. Rides analysed before this feature have no heart-rate check stored and do not count.':
     'Hitze, Verpflegung, Müdigkeit, Koffein und eine optisch am Handgelenk gemessene Herzfrequenz verfälschen den EF. Deshalb nimmt der Coach den EF als Hinweis, nicht als Messung. Fahrten, die vor dieser Funktion ausgewertet wurden, haben keine gespeicherte Herzfrequenzprüfung und zählen nicht.',
   'Efficiency Factor (EF)': 'Effizienzfaktor (EF)',
-  'Normalized power per heartbeat on comparable steady endurance rides. Higher means more power for the same heart rate.':
-    'Normalisierte Leistung pro Herzschlag auf vergleichbaren, gleichmäßigen Grundlagenfahrten. Höher heißt: mehr Leistung bei gleichem Puls.',
+  'Normalized power per heartbeat on comparable steady endurance rides of the last 12 months. Higher means more power for the same heart rate.':
+    'Normalisierte Leistung pro Herzschlag auf vergleichbaren, gleichmäßigen Grundlagenfahrten der letzten 12 Monate. Höher heißt: mehr Leistung bei gleichem Puls.',
   'Could not load the Efficiency Factor.': 'Der Effizienzfaktor konnte nicht geladen werden.',
   'Efficiency Factor per comparable ride': 'Effizienzfaktor pro vergleichbarer Fahrt',
   'Not enough comparable rides yet': 'Noch zu wenige vergleichbare Fahrten',

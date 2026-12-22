@@ -1,12 +1,26 @@
 import { useT } from '../../i18n'
 
 // ---------------------------------------------------------------------------
-// SVG line-chart used by ProgressionChart.
+// SVG line-chart used by ProgressionChart and EfficiencyFactorCard.
 // ---------------------------------------------------------------------------
+
+/** Places the first series by time instead of one step per point
+ *  (ai-trainer-ops#400). All times in milliseconds. */
+export interface TimeAxis {
+  /** When each value of `data` was measured, oldest first. */
+  times: number[]
+  /** The right end of the axis; the left end is the first point. */
+  end: number
+  /** The line is interrupted between two points further apart than this. */
+  breakAfter: number
+  formatTick: (time: number) => string
+}
 
 export interface LineChartProps {
   data: number[]
-  labels: string[]
+  /** One label per value, three of them shown; unused with a `timeAxis`. */
+  labels?: string[]
+  timeAxis?: TimeAxis
   color: string
   /** Optional second series rendered as a dashed line */
   data2?: number[]
@@ -22,9 +36,14 @@ export interface LineChartProps {
   formatValue?: (value: number) => string
 }
 
+// The drawing scales with the card: 6 units are about 11 px on a wide card and
+// 5 px on a phone, so there the axis text is larger (ai-trainer-ops#400).
+const AXIS_TEXT = 'text-[11px] sm:text-[6px]'
+
 export function LineChart({
   data,
-  labels,
+  labels = [],
+  timeAxis,
   color,
   data2,
   color2,
@@ -38,8 +57,14 @@ export function LineChart({
   // `t` is the loop's name for a grid fraction below.
   const translate = useT()
   const width = 400
-  const padX = 8
-  const padY = 10
+  // Room on the left for the axis values, so the line does not run over them,
+  // and below for the dates.
+  const padLeft = 28
+  const padRight = 8
+  const padTop = 8
+  const padBottom = 16
+  const plotWidth = width - padLeft - padRight
+  const plotHeight = height - padTop - padBottom
 
   const allValues = [
     ...data,
@@ -54,12 +79,30 @@ export function LineChart({
   const range = maxVal - minVal || 1
 
   const toX = (i: number, total: number) =>
-    padX + (i / Math.max(total - 1, 1)) * (width - padX * 2)
+    padLeft + (i / Math.max(total - 1, 1)) * plotWidth
   const toY = (v: number) =>
-    padY + ((maxVal - v) / range) * (height - padY * 2)
+    padTop + ((maxVal - v) / range) * plotHeight
 
   const polyline = (values: number[]) =>
     values.map((v, i) => `${toX(i, values.length)},${toY(v)}`).join(' ')
+
+  // The first series as unbroken stretches of points. By time, a break longer
+  // than `breakAfter` ends one, so weeks without a point stay empty instead of
+  // being bridged by a line.
+  const start = timeAxis?.times[0] ?? 0
+  const end = timeAxis ? Math.max(timeAxis.end, timeAxis.times[timeAxis.times.length - 1]) : 0
+  const timeToX = (time: number) => padLeft + ((time - start) / (end - start || 1)) * plotWidth
+  const points = data.map((v, i) => ({
+    x: timeAxis ? timeToX(timeAxis.times[i]) : toX(i, data.length),
+    y: toY(v),
+  }))
+  const stretches: (typeof points)[] = []
+  points.forEach((point, i) => {
+    if (i === 0 || (timeAxis && timeAxis.times[i] - timeAxis.times[i - 1] > timeAxis.breakAfter)) {
+      stretches.push([])
+    }
+    stretches[stretches.length - 1].push(point)
+  })
 
   const zeroY =
     zeroLine && minVal < 0 && maxVal > 0 ? toY(0) : null
@@ -74,19 +117,19 @@ export function LineChart({
       >
         {/* Horizontal grid lines */}
         {[0, 0.5, 1].map((t) => {
-          const y = padY + t * (height - padY * 2)
+          const y = padTop + t * plotHeight
           const val = maxVal - t * range
           return (
             <g key={t}>
               <line
-                x1={padX}
+                x1={padLeft}
                 y1={y}
-                x2={width - padX}
+                x2={width - padRight}
                 y2={y}
                 stroke="#e5e7eb"
                 strokeWidth="0.5"
               />
-              <text x={padX} y={y - 2} fontSize="6" fill="#9ca3af">
+              <text x={0} y={y} dominantBaseline="middle" className={AXIS_TEXT} fill="#6b7280">
                 {formatValue(val)}
               </text>
             </g>
@@ -96,9 +139,9 @@ export function LineChart({
         {/* Zero reference line (e.g. for TSB) */}
         {zeroY !== null && (
           <line
-            x1={padX}
+            x1={padLeft}
             y1={zeroY}
-            x2={width - padX}
+            x2={width - padRight}
             y2={zeroY}
             stroke="#6b7280"
             strokeWidth="0.8"
@@ -107,16 +150,19 @@ export function LineChart({
         )}
 
         {/* Series 1 */}
-        <polyline
-          points={polyline(data)}
-          fill="none"
-          stroke={color}
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        {data.map((v, i) => (
-          <circle key={i} cx={toX(i, data.length)} cy={toY(v)} r="2" fill={color} />
+        {stretches.map((stretch, i) => (
+          <polyline
+            key={i}
+            points={stretch.map(({ x, y }) => `${x},${y}`).join(' ')}
+            fill="none"
+            stroke={color}
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ))}
+        {points.map(({ x, y }, i) => (
+          <circle key={i} cx={x} cy={y} r="2" fill={color} />
         ))}
 
         {/* Series 2 — dashed */}
@@ -155,17 +201,31 @@ export function LineChart({
           </>
         )}
 
+        {/* By time: the two ends and the middle of the span, aligned so that a
+            date with its year is not cut off at the edge. */}
+        {timeAxis &&
+          ([
+            [start, 'start'],
+            [(start + end) / 2, 'middle'],
+            [end, 'end'],
+          ] as const).map(([time, anchor]) => (
+            <text key={anchor} x={timeToX(time)} y={height - 2} className={AXIS_TEXT} fill="#6b7280" textAnchor={anchor}>
+              {timeAxis.formatTick(time)}
+            </text>
+          ))}
+
         {/* X-axis labels — show first, middle, last */}
-        {[0, Math.floor((labels.length - 1) / 2), labels.length - 1]
+        {!timeAxis && [0, Math.floor((labels.length - 1) / 2), labels.length - 1]
           .filter((i, pos, arr) => arr.indexOf(i) === pos && i < labels.length)
           .map((i) => (
             <text
               key={i}
               x={toX(i, labels.length)}
-              y={height - 1}
-              fontSize="6"
-              fill="#9ca3af"
-              textAnchor="middle"
+              y={height - 2}
+              className={AXIS_TEXT}
+              fill="#6b7280"
+              // The outer two aligned inwards, or the edge cuts them off.
+              textAnchor={i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle'}
             >
               {labels[i]}
             </text>

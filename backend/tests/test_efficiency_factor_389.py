@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, timedelta
 from types import SimpleNamespace
 
 import pytest
 
 import crud
+import models
 from domain import athlete_states, efficiency_factor as ef, medical_line
 from services import plan_context, plan_priors
 from services.analysis import compute_ride_performance_signals
@@ -286,7 +288,25 @@ def test_the_windows_are_the_last_28_days_and_the_28_before():
     assert (trend.recent_rides, trend.previous_rides) == (1, 2)
 
 
-def test_the_chart_reaches_back_sixteen_weeks_in_date_order():
+def test_the_chart_reaches_back_twelve_months():
+    assert ef.EF_CHART_DAYS == 365
+    assert ef.chart_start(date(2026, 12, 20)) == date(2025, 12, 21)
+
+
+def test_rides_older_than_the_windows_do_not_move_the_trend():
+    # The chart covers 12 months (ai-trainer-ops#400); the verdict still compares
+    # the last 28 days with the 28 before, whatever the months before hold.
+    weeks = _weeks([1.5] * 3, [1.6] * 3)
+    summer = [_ride(TODAY - timedelta(days=d), np_w=2.0 * 130) for d in range(56, 365)]
+    alone = ef.efficiency_trend(weeks, TODAY)
+    trend = ef.efficiency_trend(weeks + summer, TODAY)
+
+    assert len(trend.points) == len(alone.points) + len(summer)
+    assert replace(trend, points=[]) == replace(alone, points=[])
+    assert trend.direction == ef.RISING
+
+
+def test_the_chart_is_in_date_order_and_bounded():
     rows = [
         _ride(TODAY - timedelta(days=ef.EF_CHART_DAYS)),
         _ride(TODAY - timedelta(days=ef.EF_CHART_DAYS - 1)),
@@ -624,3 +644,40 @@ async def test_a_fall_without_an_illness_draws_no_health_link(client, auth_heade
     assert body["direction"] == "falling"
     assert body["afterIllness"] is False
     assert body["healthNote"] is None
+
+
+@pytest.mark.asyncio
+async def test_the_endpoint_covers_twelve_months_of_a_busy_athlete(
+    client, auth_headers
+):
+    """ai-trainer-ops#400: other activities do not push old rides off the chart.
+
+    Two walks a day for a year are more rows than the 500 the endpoint used to
+    read; the ride on the chart's first day still comes back, the one before it
+    does not.
+    """
+    user_id = await _rider_id()
+    today = app_today()
+    first = today - timedelta(days=364)
+    async with TestSessionLocal() as session:
+        await _store(session, user_id, [_ride(first), _ride(first - timedelta(days=1))])
+        for i in range(730):
+            session.add(
+                models.RideMetric(
+                    user_id=user_id,
+                    strava_activity_id=50_000 + i,
+                    activity_source="intervals",
+                    external_activity_id=f"walk-{i}",
+                    activity_name="Morning walk" if i % 2 else "Evening walk",
+                    activity_date=(today - timedelta(days=i // 2)).isoformat(),
+                    sport_type="walking",
+                    duration_seconds=1800,
+                )
+            )
+        await session.commit()
+
+    body = (
+        await client.get("/api/v1/users/me/efficiency-factor", headers=auth_headers)
+    ).json()
+
+    assert [point["date"] for point in body["points"]] == [first.isoformat()]

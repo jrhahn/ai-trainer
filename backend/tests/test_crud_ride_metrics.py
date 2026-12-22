@@ -3,6 +3,8 @@
 Split out of ``test_crud.py`` (ai-trainer-ops#259); its history is there.
 """
 
+from datetime import date
+
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -523,3 +525,36 @@ async def test_upsert_ride_metric_persists_perf_signals(db: AsyncSession) -> Non
 
     history = await crud.get_ride_metrics_history(db, user.id)
     assert history[0].perf_signals["power_curve"]["5"] == 360
+
+
+@pytest.mark.asyncio
+async def test_the_history_since_a_day_starts_on_it_and_still_collapses(db, user):
+    """ai-trainer-ops#400: selected by date, with near-duplicates of a day as one."""
+    for i, (day, name) in enumerate(
+        [
+            ("2026-06-01", "Lake loop"),
+            ("2026-06-02", "Lake loop"),
+            ("2026-06-02", "Lake loop"),  # the same ride from a second source
+            ("2026-06-03", "Lake loop"),
+            ("2026-06-03", "Lake loop"),
+        ]
+    ):
+        await crud.upsert_ride_metric(
+            db,
+            user.id,
+            strava_activity_id=8000 + i,
+            activity_source="intervals" if i % 2 else "strava",
+            external_activity_id=f"ride-{i}",
+            activity_name=name,
+            activity_date=day,
+            activity_start_datetime=f"{day}T08:00:00",
+            duration_seconds=3600,
+        )
+
+    async def days(**kwargs):
+        rows = await crud.get_ride_metrics_history(db, user.id, **kwargs)
+        return [row.activity_date for row in rows]
+
+    assert await days(since=date(2026, 6, 2)) == ["2026-06-03", "2026-06-02"]
+    assert await days() == ["2026-06-03", "2026-06-02", "2026-06-01"]
+    assert await days(since=date(2026, 6, 1), limit=2) == ["2026-06-03", "2026-06-02"]

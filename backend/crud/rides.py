@@ -354,11 +354,14 @@ async def get_ride_metrics_history(
     db: AsyncSession,
     user_id: str,
     limit: int = 60,
+    since: date | None = None,
 ) -> list[models.RideMetric]:
     """Return the most recent *limit* visible RideMetric rows, newest first.
 
     Stale duplicate rows are collapsed by source/external activity identity so
     dashboards never show the same imported activity twice.
+
+    ``since`` leaves out the activities dated before that day.
     """
     source_key = func.coalesce(models.RideMetric.activity_source, "strava")
     external_key = func.coalesce(
@@ -387,7 +390,7 @@ async def get_ride_metrics_history(
         .where(models.RideMetric.user_id == user_id)
         .subquery()
     )
-    result = await db.scalars(
+    query = (
         select(models.RideMetric)
         .join(ranked, models.RideMetric.id == ranked.c.ride_metric_id)
         .where(ranked.c.dedupe_rank == 1)
@@ -398,13 +401,21 @@ async def get_ride_metrics_history(
         )
         .limit(max(limit * 3, limit))
     )
-    rides = list(result)
+    if since is not None:
+        # ISO text: the comparison is the date's.
+        query = query.where(models.RideMetric.activity_date >= since.isoformat())
+    rides = list(await db.scalars(query))
     deduped: list[models.RideMetric] = []
+    # Near-duplicates share their date and the rows are sorted by it, so only the
+    # current day's rows are compared: a year of them stays linear.
+    day_start = 0
     for ride in rides:
+        if deduped and deduped[-1].activity_date != ride.activity_date:
+            day_start = len(deduped)
         duplicate_index = next(
             (
                 index
-                for index, existing in enumerate(deduped)
+                for index, existing in enumerate(deduped[day_start:], day_start)
                 if _ride_metrics_are_near_duplicates(ride, existing)
             ),
             None,

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Outlet, NavLink } from 'react-router-dom'
-import { LayoutDashboard, Settings, Menu, X, Bike, SlidersHorizontal, CheckCircle, LogOut, User, LifeBuoy, ShieldCheck, Scale, BookOpen, ChevronsLeft, ChevronsRight } from 'lucide-react'
+import { LayoutDashboard, Settings, Menu, X, Bike, SlidersHorizontal, CheckCircle, LogOut, User, LifeBuoy, ShieldCheck, Scale, BookOpen, ChevronsLeft, ChevronsRight, TrendingUp } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useImportProgress } from '../hooks/useImportProgress'
 import { usePlanTranslationSync } from '../hooks/usePlanTranslations'
@@ -14,8 +14,9 @@ import type { UserProfile } from '../store/useAppStore'
 import { signOut } from '../services/sessions'
 import { useLanguage, useT } from '../i18n'
 
-const navItems: { to: string; label: string; icon: LucideIcon; exact?: boolean }[] = [
+const navItems: { to: string; label: string; icon: LucideIcon; exact?: boolean; expertOnly?: boolean }[] = [
   { to: '/', label: 'Coach', icon: LayoutDashboard, exact: true },
+  { to: '/progress', label: 'Progress', icon: TrendingUp, expertOnly: true },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
@@ -59,9 +60,10 @@ function Brand({
 
 function NavLinks({ onClick, rail }: { onClick?: () => void; rail?: boolean }) {
   const t = useT()
+  const isExpertMode = useAppStore((s) => s.isExpertMode)
   return (
     <nav className="flex flex-col gap-1 mt-6">
-      {navItems.map(({ to, label, icon: Icon, exact }) => (
+      {navItems.filter((item) => isExpertMode || !item.expertOnly).map(({ to, label, icon: Icon, exact }) => (
         <NavLink
           key={to}
           to={to}

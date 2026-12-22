@@ -246,7 +246,7 @@ export default function ProgressionChart() {
             data={ftpData}
             labels={ftpLabels}
             color="#9333ea"
-            height={72}
+            height={90}
             yLabel={t('FTP in Watts')}
           />
         </div>
@@ -263,7 +263,7 @@ export default function ProgressionChart() {
             data={thrHrData}
             labels={thrHrLabels}
             color="#ef4444"
-            height={72}
+            height={90}
             yLabel={t('Threshold HR in bpm')}
           />
         </div>
@@ -297,7 +297,7 @@ export default function ProgressionChart() {
             color2={atlData.length >= 2 ? '#f97316' : undefined}
             data3={tsbData.length >= 2 ? tsbData : undefined}
             color3={tsbData.length >= 2 ? '#22c55e' : undefined}
-            height={80}
+            height={100}
             yLabel={t('Training stress score')}
           />
         </div>

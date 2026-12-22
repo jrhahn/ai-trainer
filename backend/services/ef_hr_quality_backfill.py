@@ -60,7 +60,7 @@ from services.scheduler import ScheduledJob
 logger = logging.getLogger(__name__)
 
 # Rides fetched per athlete per run. Ten an hour clears the steady endurance
-# rides of a typical 16-week history within a day.
+# rides of a typical 12-month history within a day.
 RIDES_PER_USER = 10
 # Seconds between any two stream requests of a run, across athletes.
 PAUSE_BETWEEN_FETCHES_S = 3.0
@@ -142,13 +142,13 @@ def _pacer(pause_s: float, sleep: Callable[[float], Awaitable[None]]) -> Pace:
 def backfill_candidates(rows: list, today: date, limit: int) -> list:
     """The rides to fetch, newest first: intervals.icu rides on the chart's window
     that would count once measured and whose id the provider has not retired."""
-    chart_start = today - timedelta(days=ef.EF_CHART_DAYS - 1)
+    first_day = ef.chart_start(today)
     picked = []
     for row in rows:
         if len(picked) >= limit:
             break
         on = ef.ride_date(row)
-        if on is None or on < chart_start or on > today:
+        if on is None or on < first_day or on > today:
             continue
         if row.activity_source != "intervals" or not row.external_activity_id:
             continue
@@ -248,7 +248,10 @@ async def backfill_user(
     if token is None:
         return result
     rows = await crud.get_ride_metrics_history(
-        db, user.id, limit=ef.EFFICIENCY_HISTORY_ROW_LIMIT
+        db,
+        user.id,
+        limit=ef.EFFICIENCY_HISTORY_ROW_LIMIT,
+        since=ef.chart_start(today),
     )
     for row in backfill_candidates(rows, today, limit):
         await pace()

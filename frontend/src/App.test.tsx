@@ -432,3 +432,45 @@ describe('App, when the profile fails to load once (ai-trainer-ops#118)', () => 
   })
 })
 
+
+describe('App, the progress page (ai-trainer-ops#400)', () => {
+  async function openProgress(isExpertMode: boolean) {
+    mockFetch.mockImplementation(async (url: string) => {
+      const profile = String(url).endsWith('/users/me')
+      return {
+        ok: profile,
+        status: profile ? 200 : 503,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () =>
+          profile ? { email: 'rider@example.com', name: 'Rider', isOnboarded: true } : { detail: 'not in this test' },
+      }
+    })
+    window.history.pushState({}, '', '/progress')
+    useAppStore.setState({ authToken: 'tok-progress', isExpertMode })
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <App />
+      </QueryClientProvider>,
+    )
+  }
+
+  afterEach(() => useAppStore.setState({ isExpertMode: false }))
+
+  it('opens in expert mode, and switching expert mode off there leads to the coach', async () => {
+    await openProgress(true)
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Progress' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/progress')
+
+    act(() => useAppStore.setState({ isExpertMode: false }))
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(screen.queryByRole('heading', { level: 1, name: 'Progress' })).not.toBeInTheDocument()
+  })
+
+  it('leads to the coach without expert mode', async () => {
+    await openProgress(false)
+
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(await screen.findByTestId('today-bar')).toBeInTheDocument()
+  })
+})
