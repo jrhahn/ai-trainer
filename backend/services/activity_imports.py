@@ -149,6 +149,12 @@ async def find_existing_import(
     )
     if existing is not None:
         return existing
+    # Stored under the number a browser made of its id (ai-trainer-ops#404).
+    existing = await crud.get_ride_metric_by_browser_number(
+        db, user_id, activity.legacy_metric_id
+    )
+    if existing is not None:
+        return existing
     return await crud.get_near_duplicate_ride_metric(
         db,
         user_id,

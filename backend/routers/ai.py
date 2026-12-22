@@ -590,11 +590,18 @@ async def analyse_activities(
             # load. Stored again from here, it lost its purpose, its signals and
             # that load (ai-trainer-ops#306). It is not reviewed again either:
             # the sync reviewed its rides, and an import's are history.
+            # A client that sends no external id has only the rounded number, and
+            # the ride may be stored under its real one (ai-trainer-ops#404).
             if body.source == "intervals" and (
                 await crud.get_ride_metric_by_source(
                     db, current_user.id, "intervals", external_key
                 )
-                is not None
+                or (
+                    activity.external_id is None
+                    and await crud.get_ride_metric_by_browser_number(
+                        db, current_user.id, activity.id
+                    )
+                )
             ):
                 already_stored += 1
                 continue
