@@ -170,28 +170,49 @@ def test_no_stream_at_all_marks_the_ride():
     assert row.perf_signals["power_curve"] == {"20": 200}
 
 
-def test_transient_failures_are_counted_then_marked():
+def test_transient_failures_on_separate_days_are_counted_then_marked():
     row = _row()
     outcomes = [
-        backfill.record_transient_failure(row)
-        for _ in range(ef.HR_QUALITY_BACKFILL_MAX_ATTEMPTS)
+        backfill.record_transient_failure(row, TODAY + timedelta(days=day))
+        for day in range(ef.HR_QUALITY_BACKFILL_MAX_ATTEMPTS)
     ]
     assert outcomes == [backfill.DEFERRED] * (
         ef.HR_QUALITY_BACKFILL_MAX_ATTEMPTS - 1
     ) + [ef.BACKFILL_FAILED]
     assert row.perf_signals[ef.HR_QUALITY_BACKFILL_KEY] == ef.BACKFILL_FAILED
     assert ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY not in row.perf_signals
+    assert ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY not in row.perf_signals
     assert not ef.needs_hr_quality_backfill(row)
+
+
+def test_an_outage_of_a_few_hours_costs_a_ride_one_attempt():
+    row = _row()
+    for _ in range(ef.HR_QUALITY_BACKFILL_MAX_ATTEMPTS + 2):
+        assert backfill.record_transient_failure(row, TODAY) == backfill.DEFERRED
+    assert row.perf_signals[ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY] == 1
+    assert row.perf_signals[ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY] == (
+        TODAY.isoformat()
+    )
+    assert ef.needs_hr_quality_backfill(row)
 
 
 def test_a_measurement_after_a_failed_attempt_clears_the_count():
     row = _row()
-    backfill.record_transient_failure(row)
+    backfill.record_transient_failure(row, TODAY)
     assert row.perf_signals[ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY] == 1
     backfill.apply_stream_quality(
         row, intervals_service.sanitize_intervals_streams(_streams())
     )
     assert ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY not in row.perf_signals
+    assert ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY not in row.perf_signals
+
+
+def test_a_stored_zero_average_heart_rate_counts_as_empty():
+    row = _row(avg_heart_rate_bpm=0)
+    backfill.apply_stream_quality(
+        row, intervals_service.sanitize_intervals_streams(_streams())
+    )
+    assert row.avg_heart_rate_bpm == 131
 
 
 # -- The provider's answer carries its status ---------------------------------
@@ -398,16 +419,34 @@ def test_the_pause_doubles_on_each_429_in_a_row_up_to_a_day():
 @pytest.mark.asyncio
 async def test_a_ride_that_keeps_failing_is_given_up_after_its_attempts(monkeypatch):
     user_id = await _athlete("ef-flaky@example.com")
-    for _ in range(ef.HR_QUALITY_BACKFILL_MAX_ATTEMPTS):
-        await _run(
-            monkeypatch, _Provider([IntervalsDataUnavailable("503", status_code=503)])
+    days = ef.HR_QUALITY_BACKFILL_MAX_ATTEMPTS
+    for day in range(days):
+        result = await _run(
+            monkeypatch,
+            _Provider([IntervalsDataUnavailable("503", status_code=503)]),
+            now=NOW + timedelta(days=day),
         )
+        assert result.provider_unavailable
     [signals] = await _signals(user_id)
     assert signals[ef.HR_QUALITY_BACKFILL_KEY] == ef.BACKFILL_FAILED
 
     again = _Provider([])
-    await _run(monkeypatch, again)
+    await _run(monkeypatch, again, now=NOW + timedelta(days=days))
     assert again.asked == []
+
+
+@pytest.mark.asyncio
+async def test_an_outage_stops_the_run_without_pausing_the_job(monkeypatch):
+    await _athlete("ef-outage-a@example.com", rides=2)
+    await _athlete("ef-outage-b@example.com", rides=2)
+    provider = _Provider([IntervalsDataUnavailable("timeout", status_code=None)])
+
+    result = await _run(monkeypatch, provider)
+
+    assert result.provider_unavailable
+    assert not result.rate_limited
+    assert len(provider.asked) == 1  # no request spent on the rest
+    assert backfill.BACKOFF.until is None
 
 
 @pytest.mark.asyncio
@@ -485,6 +524,4 @@ def test_the_job_is_registered_with_the_app():
     import main  # noqa: PLC0415
 
     source = inspect.getsource(main.lifespan)
-    assert (
-        "scheduler.register(ef_hr_quality_backfill_job(async_session_maker))" in source
-    )
+    assert "register(ef_hr_quality_backfill_job(async_session_maker))" in source

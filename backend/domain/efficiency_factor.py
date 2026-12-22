@@ -113,11 +113,13 @@ BACKFILL_NO_STREAM = "no_stream"
 BACKFILL_NO_HEART_RATE = "no_heart_rate"
 # The provider failed transiently on every one of the allowed attempts.
 BACKFILL_FAILED = "failed"
-# Transient failures (an outage, a timeout) counted per ride, so one bad night
-# does not mark a ride for good and a ride that always fails is not retried
+# Transient failures (an outage, a timeout) counted per ride and day, so one bad
+# night does not mark a ride for good and a ride that always fails is not retried
 # forever.
 HR_QUALITY_BACKFILL_ATTEMPTS_KEY = "hr_quality_backfill_attempts"
 HR_QUALITY_BACKFILL_MAX_ATTEMPTS = 3
+# The day of the last counted attempt: at most one counts per day.
+HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY = "hr_quality_backfill_last_attempt"
 # Rows the EF endpoint reads at most: its 16 weeks hold far fewer activities
 # than this for anyone short of a professional. The backfill reads the same.
 EFFICIENCY_HISTORY_ROW_LIMIT = 500

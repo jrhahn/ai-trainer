@@ -18,11 +18,16 @@ it never competes with the normal sync:
 - at most :data:`RIDES_PER_USER` rides per athlete per run, one run every
   :data:`RUN_INTERVAL_S`, with :data:`PAUSE_BETWEEN_FETCHES_S` between any two
   requests;
+- any other transient failure (5xx, timeout) ends the run too, since an outage
+  would fail every further request; it counts against the ride at most once a
+  day;
 - a 429 ends the run and pauses the job, doubling the pause on each 429 in a
   row (:data:`RATE_LIMIT_BACKOFF_S` up to :data:`RATE_LIMIT_BACKOFF_MAX_S`);
 - a ride whose stream holds nothing to measure, or that failed transiently
   :data:`~domain.efficiency_factor.HR_QUALITY_BACKFILL_MAX_ATTEMPTS` times, is
-  marked on ``perf_signals`` and never fetched again.
+  marked on ``perf_signals`` and never fetched again. The client raises every
+  transient status, so the empty stream it returns for any other non-success
+  (a 404, say) is an answer that would come back the same on every retry.
 
 No model call anywhere: it measures, it does not judge.
 """
@@ -74,14 +79,21 @@ class RateLimited(Exception):
     """intervals.icu answered 429: the run stops here."""
 
 
+class ProviderUnavailable(Exception):
+    """intervals.icu failed transiently (5xx, timeout): the run stops here.
+
+    An outage would fail every further request too, so they are not spent.
+    """
+
+
 @dataclass(slots=True)
 class BackfillResult:
     users: int = 0
     measured: int = 0
     marked: int = 0
-    deferred: int = 0
     failed: int = 0
     rate_limited: bool = False
+    provider_unavailable: bool = False
     skipped_for_backoff: bool = False
 
 
@@ -165,7 +177,9 @@ def apply_stream_quality(row: models.RideMetric, streams: dict) -> str:
             if key in measured:
                 signals[key] = measured[key]
         signals.pop(ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY, None)
-        if row.avg_heart_rate_bpm is None:
+        signals.pop(ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY, None)
+        # Empty the way the analysis reads it: a stored 0 is no heart rate.
+        if not row.avg_heart_rate_bpm:
             avg = stream_avg_hr(streams)
             if avg:
                 row.avg_heart_rate_bpm = round(avg)
@@ -176,17 +190,26 @@ def apply_stream_quality(row: models.RideMetric, streams: dict) -> str:
     return outcome
 
 
-def record_transient_failure(row: models.RideMetric) -> str:
-    """Count a transient failure; mark the ride once it has used its attempts."""
+def record_transient_failure(row: models.RideMetric, today: date) -> str:
+    """Count a transient failure; mark the ride once it has used its attempts.
+
+    At most one attempt counts per day, so an outage of a few hours costs a ride
+    one attempt, not all of them: a ride is given up only after failing on
+    :data:`~domain.efficiency_factor.HR_QUALITY_BACKFILL_MAX_ATTEMPTS` days.
+    """
     signals = dict(row.perf_signals or {})
+    if signals.get(ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY) == today.isoformat():
+        return DEFERRED
     raw = signals.get(ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY)
     attempts = (raw if isinstance(raw, int) else 0) + 1
     if attempts >= ef.HR_QUALITY_BACKFILL_MAX_ATTEMPTS:
         signals.pop(ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY, None)
+        signals.pop(ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY, None)
         signals[ef.HR_QUALITY_BACKFILL_KEY] = ef.BACKFILL_FAILED
         outcome = ef.BACKFILL_FAILED
     else:
         signals[ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY] = attempts
+        signals[ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY] = today.isoformat()
         outcome = DEFERRED
     row.perf_signals = signals
     return outcome
@@ -203,8 +226,9 @@ async def backfill_user(
     """Fetch and measure up to ``limit`` of one athlete's rides.
 
     Commits after every ride, so a later failure cannot undo a mark. Raises
-    :class:`RateLimited` on a 429; an auth error from the provider propagates
-    and ends this athlete's turn.
+    :class:`RateLimited` on a 429 and :class:`ProviderUnavailable` on any other
+    transient failure, after counting it on the ride; an auth error from the
+    provider propagates and ends this athlete's turn.
     """
     result = BackfillResult()
     token = user.intervals_token
@@ -221,15 +245,10 @@ async def backfill_user(
             if exc.status_code == 429:
                 raise RateLimited(str(exc)) from exc
             await db.refresh(row, attribute_names=["perf_signals"])
-            if not ef.needs_hr_quality_backfill(row):
-                continue
-            outcome = record_transient_failure(row)
-            await db.commit()
-            if outcome == DEFERRED:
-                result.deferred += 1
-            else:
-                result.marked += 1
-            continue
+            if ef.needs_hr_quality_backfill(row):
+                record_transient_failure(row, today)
+                await db.commit()
+            raise ProviderUnavailable(str(exc)) from exc
         # The fetch took a while: read the row again, so a re-analysis that
         # landed meanwhile is neither overwritten nor measured twice.
         await db.refresh(row, attribute_names=["perf_signals", "avg_heart_rate_bpm"])
@@ -295,6 +314,13 @@ async def run_ef_hr_quality_backfill(
                     BACKOFF.until.isoformat() if BACKOFF.until else None,
                 )
                 break
+            except ProviderUnavailable:
+                result.provider_unavailable = True
+                logger.warning(
+                    "EF HR-quality backfill stopped: intervals.icu unavailable",
+                    exc_info=True,
+                )
+                break
             except Exception:
                 await db.rollback()
                 result.failed += 1
@@ -305,19 +331,18 @@ async def run_ef_hr_quality_backfill(
         result.users += 1
         result.measured += user_result.measured
         result.marked += user_result.marked
-        result.deferred += user_result.deferred
 
     if not result.rate_limited:
         BACKOFF.clear()
     logger.info(
         "EF HR-quality backfill finished users=%s measured=%s marked=%s "
-        "deferred=%s failed=%s rate_limited=%s",
+        "failed=%s rate_limited=%s provider_unavailable=%s",
         result.users,
         result.measured,
         result.marked,
-        result.deferred,
         result.failed,
         result.rate_limited,
+        result.provider_unavailable,
     )
     return result
 
