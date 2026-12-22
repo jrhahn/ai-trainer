@@ -6,7 +6,8 @@
  * loop a browser sees, in German: the setting is not there without expert
  * mode; an entry for one kind of bike leaves the other alone; an entry that
  * covers a stored ride marks it on its day with what was measured; deleting
- * the entry takes the mark away. It attaches a screenshot of each step, and
+ * the entry takes the mark away. The second test chooses the correction on the
+ * ride itself (ai-trainer-ops#403). It attaches a screenshot of each step, and
  * writes them to `POWER_CORRECTION_SHOTS` when that names a directory.
  */
 
@@ -82,6 +83,19 @@ async function shoot(target: Locator, name: string, testInfo: TestInfo) {
   await testInfo.attach(name, { body, contentType: 'image/png' })
 }
 
+/** Upload one ride with power on `day`: a GPX export books as a bike ride. */
+async function uploadRide(page: Page, day: string) {
+  await page.getByRole('button', { name: 'Aktivität oder Rennen eintragen' }).click()
+  await page.getByRole('button', { name: /Aktivität hinzufügen/i }).click()
+  await page.getByRole('tab', { name: 'Datei hochladen' }).click()
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'steady-ride.gpx',
+    mimeType: 'application/gpx+xml',
+    buffer: Buffer.from(gpxRide(day)),
+  })
+  await expect(page.getByText('1 importiert')).toBeVisible()
+}
+
 test('a period of wrong power is entered, marks the ride it covers, and comes off again', async ({
   page,
 }, testInfo) => {
@@ -89,16 +103,7 @@ test('a period of wrong power is entered, marks the ride it covers, and comes of
   await onboard(page, newAthlete())
   const rideDay = daysAgo(20)
 
-  // A ride with power: a GPX export books as a bike ride (not a mountain bike).
-  await page.getByRole('button', { name: 'Aktivität oder Rennen eintragen' }).click()
-  await page.getByRole('button', { name: /Aktivität hinzufügen/i }).click()
-  await page.getByRole('tab', { name: 'Datei hochladen' }).click()
-  await page.locator('input[type="file"]').setInputFiles({
-    name: 'steady-ride.gpx',
-    mimeType: 'application/gpx+xml',
-    buffer: Buffer.from(gpxRide(rideDay)),
-  })
-  await expect(page.getByText('1 importiert')).toBeVisible()
+  await uploadRide(page, rideDay)
 
   await page.goto('/settings')
   const activities = page.locator('#settings-activities')
@@ -137,7 +142,8 @@ test('a period of wrong power is entered, marks the ride it covers, and comes of
   await page.goto(`/workout/${rideDay}`)
   const day = page.locator('section', { hasText: 'Was du an diesem Tag gemacht hast' })
   const mark = day.getByText(
-    'Leistung korrigiert: Der Powermeter zeigte 18 % zu viel an. Gemessen NP 300 W, gewertet 254 W.',
+    'Leistung korrigiert: Der Powermeter zeigte 18 % zu viel an. Gemessen NP 300 W, gewertet 254 W. ' +
+      'Das kommt aus einem Zeitraum in den Einstellungen.',
   )
   await expect(mark).toBeVisible()
   await shoot(day, '3-ride-marked-corrected', testInfo)
@@ -154,6 +160,68 @@ test('a period of wrong power is entered, marks the ride it covers, and comes of
   await expect(card.getByText('1 Fahrt neu berechnet.')).toBeVisible()
   await page.goto(`/workout/${rideDay}`)
   await expect(day.getByText(/^Leistung korrigiert/)).toHaveCount(0)
+
+  expect(errors, `console errors: ${errors.join(' | ')}`).toEqual([])
+})
+
+test('one ride is corrected by itself, switched off and handed back (ai-trainer-ops#403)', async ({
+  page,
+}, testInfo) => {
+  const errors = watchConsole(page)
+  await onboard(page, newAthlete())
+  const rideDay = daysAgo(20)
+  await uploadRide(page, rideDay)
+
+  // No upload names a bike or a power meter, only intervals.icu does: the rides
+  // are answered as if it had.
+  await page.route('**/users/me/ride-metrics-history*', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    for (const ride of body.rides) ride.equipment = { bike: 'Testrad Zebra', powerMeter: 'Testmeter Quokka' }
+    await route.fulfill({ response, json: body })
+  })
+
+  const day = page.locator('section', { hasText: 'Was du an diesem Tag gemacht hast' })
+  await page.goto(`/workout/${rideDay}`)
+  await expect(day).toBeVisible()
+  // Not without expert mode.
+  await expect(day.getByRole('button', { name: /^Leistung korrigieren/ })).toHaveCount(0)
+  await expect(day.getByText(/Testrad/)).toHaveCount(0)
+  await page.goto('/settings')
+  await page.getByRole('button', { name: /^(Experte|Expertenmodus umschalten)$/ }).click()
+
+  await page.goto(`/workout/${rideDay}`)
+  await expect(day.getByText('Rad: Testrad Zebra')).toBeVisible()
+  await expect(day.getByText('Powermeter: Testmeter Quokka')).toBeVisible()
+  await expect(day.getByText('Leistung nicht korrigiert: Es zählt, was gemessen wurde.')).toBeVisible()
+  await shoot(day, '4-ride-without-a-choice', testInfo)
+
+  await day.getByRole('button', { name: /^Leistung korrigieren/ }).click()
+  await day.getByLabel('Abweichung in Prozent').fill('10')
+  await expect(day.getByText('Gemessene 300 W zählen als 273 W.')).toBeVisible()
+  await shoot(day, '5-choice-being-entered', testInfo)
+  await day.getByRole('button', { name: 'Speichern und neu berechnen' }).click()
+  await expect(
+    day.getByText(
+      'Leistung nur für diese Fahrt korrigiert: Der Powermeter zeigte 10 % zu viel an. Gemessen NP 300 W, gewertet 273 W.',
+    ),
+  ).toBeVisible()
+  await shoot(day, '6-ride-with-its-own-correction', testInfo)
+
+  await day.getByRole('button', { name: /^Korrektur ändern/ }).click()
+  await day.getByRole('button', { name: 'Nicht korrigieren' }).click()
+  await day.getByRole('button', { name: 'Speichern und neu berechnen' }).click()
+  await expect(
+    day.getByText('Leistungskorrektur für diese Fahrt ausgeschaltet: Es zählt, was gemessen wurde.'),
+  ).toBeVisible()
+  await shoot(day, '7-ride-not-corrected', testInfo)
+
+  // It holds after a reload, until it is taken back.
+  await page.reload()
+  await day.getByRole('button', { name: /^Korrektur ändern/ }).click()
+  await day.getByRole('button', { name: 'Wie in den Einstellungen' }).click()
+  await day.getByRole('button', { name: 'Speichern und neu berechnen' }).click()
+  await expect(day.getByText('Leistung nicht korrigiert: Es zählt, was gemessen wurde.')).toBeVisible()
 
   expect(errors, `console errors: ${errors.join(' | ')}`).toEqual([])
 })

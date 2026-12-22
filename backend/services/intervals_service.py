@@ -13,6 +13,7 @@ from services.activity_imports import (
     reported_distance_km,
     reported_elevation_m,
 )
+from domain.ride_equipment import reported_equipment
 from domain.training_load import LOAD_SOURCE_PROVIDER
 
 INTERVALS_API_BASE = "https://intervals.icu/api/v1"
@@ -165,6 +166,13 @@ async def _fetch_activity_list(
             "start_latlng",
             # To tell a Strava stub from a ride (is_withheld_strava_activity).
             "source",
+            # What the ride was ridden and measured with (ai-trainer-ops#403).
+            "gear.id",
+            "gear.name",
+            "power_meter",
+            "power_meter_serial",
+            "device_name",
+            "power_field",
         )
     )
     try:
@@ -441,6 +449,7 @@ def map_activity_to_imported_activity(
         provider_intervals=normalize_provider_intervals(source),
         metadata={"intervals_activity_id": str(raw_id)},
         legacy_activity_id=intervals_activity_id(raw_id),
+        equipment=reported_equipment(source),
     )
 
 

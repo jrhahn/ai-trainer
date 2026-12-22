@@ -13,6 +13,9 @@ engine = create_async_engine(
     pool_size=20,
     max_overflow=10,
     pool_pre_ping=True,
+    # A failed statement is logged with its traceback. Its values are the
+    # athlete's data, such as a power meter's serial number, and stay out.
+    hide_parameters=True,
 )
 async_session_maker = async_sessionmaker(engine, expire_on_commit=False)
 

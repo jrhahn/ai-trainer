@@ -113,6 +113,7 @@ ROUTES = (
     "PUT /api/v1/users/me/motivation-model save_motivation_model_api_v1_users_me_motivation_model_put",
     "PUT /api/v1/users/me/plan save_plan_api_v1_users_me_plan_put",
     "PUT /api/v1/users/me/power-corrections/{correction_id} update_power_correction_api_v1_users_me_power_corrections__correction_id__put",
+    "PUT /api/v1/users/me/ride-power-correction/{strava_activity_id} choose_ride_power_correction_api_v1_users_me_ride_power_correction__strava_activity_id__put",
     "PUT /api/v1/users/me/race-events/{event_id} update_race_event_api_v1_users_me_race_events__event_id__put",
 )
 

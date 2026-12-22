@@ -12,7 +12,7 @@ import LogSessionDialog, { type EditedActivity } from './LogSessionDialog'
 import { useT } from '../i18n'
 import { card, cardTitle, dotted, iconButton, iconDeleteButton } from './ui'
 import { RideLoadLine } from './RideLoad'
-import { PowerCorrectionLine } from './PowerCorrectionNote'
+import RidePowerCorrection, { RideEquipmentLine } from './RidePowerCorrection'
 
 /**
  * What the athlete actually did on a day, whatever the plan said
@@ -140,7 +140,8 @@ export default function DayActivities({ date }: { date: string }) {
                 )}
               </div>
               <RideLoadLine ride={ride} />
-              <PowerCorrectionLine ride={ride} />
+              <RideEquipmentLine ride={ride} />
+              <RidePowerCorrection ride={ride} />
               {log && <EnteredDetails log={log} />}
             </li>
           )

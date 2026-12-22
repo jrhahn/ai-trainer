@@ -2193,6 +2193,17 @@ class RideMetric(Base):
     # knowing about corrections, and a changed or deleted correction derives
     # them again from the raw block. NULL means the columns are as measured.
     power_correction: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # What the athlete chose for this ride alone (ai-trainer-ops#403): by how many
+    # percent the meter was off on it, or 0 for "count it as measured". It wins
+    # over every period; NULL is no choice. No import writes it.
+    power_deviation_choice_pct: Mapped[float | None] = mapped_column(
+        Float, nullable=True
+    )
+    # The bike, the power meter and the head unit as intervals.icu names them
+    # (``domain.ride_equipment``, ai-trainer-ops#403). The meter's serial number
+    # is personal device data: it is in the export, and goes to no prompt, no log
+    # and no browser.
+    equipment: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     # The heart-rate stream quality the Efficiency Factor needs, measured by the
     # background backfill for a ride analysed before ai-trainer-ops#389, or the
     # backfill's marker when there was nothing to measure. Its own column, not

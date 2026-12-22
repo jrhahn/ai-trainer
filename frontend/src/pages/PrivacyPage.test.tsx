@@ -150,6 +150,16 @@ describe('PrivacyPage (ai-trainer-ops#2, #5)', () => {
     expect(health).toHaveTextContent(/Herzfrequenz, Ruhepuls, Körpergewicht, Anstrengung/)
   })
 
+  it('names the bike, the power meter and its serial number (ai-trainer-ops#403)', () => {
+    useAppStore.setState({ uiLanguage: 'de' })
+    const { unmount } = setup()
+    expect(screen.getByRole('main')).toHaveTextContent(/Rad, Powermeter und Radcomputer.*Seriennummer des Powermeters/)
+    unmount()
+    useAppStore.setState({ uiLanguage: 'en' })
+    setup()
+    expect(screen.getByRole('main')).toHaveTextContent(/bike, power meter and bike computer.*serial number/)
+  })
+
   it('says what the review of 2026-11-01 found missing: backups, GPS, medication, flags, mail (ai-trainer-ops#338)', async () => {
     useAppStore.setState({ uiLanguage: 'de' })
     setup()

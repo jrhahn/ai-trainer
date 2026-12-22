@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date, datetime, timedelta, timezone
+from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import String, case, cast, delete, func, or_, select, update
@@ -17,6 +19,7 @@ from domain.activity_identity import (
     clock_start,
     recordings_started_together,
 )
+from domain.ride_equipment import merged_equipment
 from domain.ride_summary import build_rule_based_summary
 
 
@@ -146,6 +149,12 @@ def _assign_ride_metric_values(row: models.RideMetric, values: dict) -> None:
                 duplicate_rides.MERGED_KEY: merged,
             },
         }
+    if values.get("equipment"):
+        # The provider may name only some of it this time (ai-trainer-ops#403).
+        values = {
+            **values,
+            "equipment": merged_equipment(row.equipment, values["equipment"]),
+        }
     for attr, val in values.items():
         if protected and attr in _ATHLETE_OWNED_RIDE_METRIC_FIELDS:
             continue
@@ -170,6 +179,115 @@ def _guarded_conflict_value(column: str, value: object):
         ),
         else_=value,
     )
+
+
+def _identity(
+    strava_activity_id: int,
+    activity_source: str | None,
+    external_activity_id: str | None,
+) -> tuple[str, str, bool]:
+    """Source, external id, and whether those two are the ride's key."""
+    source = activity_source or "strava"
+    external_id = (
+        str(external_activity_id)
+        if external_activity_id is not None
+        else str(strava_activity_id)
+    )
+    return source, external_id, source != "strava" or external_activity_id is not None
+
+
+_FOUND_BY_ID = "id"
+_FOUND_BY_NUMBER = "number"
+_FOUND_BY_RECORDING = "recording"
+
+
+async def _find_stored_ride(
+    db: AsyncSession,
+    user_id: str,
+    *,
+    strava_activity_id: int,
+    activity_source: str | None,
+    external_activity_id: str | None,
+    activity_date: str,
+    sport_type: str,
+    activity_name: str | None,
+    activity_start_datetime: str | None,
+    duration_seconds: int | None,
+) -> tuple[models.RideMetric | None, str | None]:
+    """The row an incoming ride is written to, and what it was found by."""
+    source, external_id, use_source_key = _identity(
+        strava_activity_id, activity_source, external_activity_id
+    )
+    row = (
+        await get_ride_metric_by_source(db, user_id, source, external_id)
+        if use_source_key
+        else await get_ride_metric_by_strava_id(db, user_id, strava_activity_id)
+    )
+    if row is not None:
+        return row, _FOUND_BY_ID
+    row = await get_ride_metric_by_browser_number(db, user_id, strava_activity_id)
+    if row is not None:
+        return row, _FOUND_BY_NUMBER
+    row = await get_near_duplicate_ride_metric(
+        db,
+        user_id,
+        activity_date=activity_date,
+        sport_type=sport_type,
+        activity_name=activity_name,
+        activity_start_datetime=activity_start_datetime,
+        duration_seconds=duration_seconds,
+        exclude_strava_activity_id=strava_activity_id,
+        exclude_activity_source=source,
+        exclude_external_activity_id=external_id,
+    )
+    return row, None if row is None else _FOUND_BY_RECORDING
+
+
+async def find_stored_ride(
+    db: AsyncSession, user_id: str, ride: Mapping[str, Any]
+) -> models.RideMetric | None:
+    """The row :func:`upsert_ride_metric` would write this ride input to."""
+    row, _found_by = await _find_stored_ride(
+        db,
+        user_id,
+        strava_activity_id=ride["strava_activity_id"],
+        activity_source=ride.get("activity_source"),
+        external_activity_id=ride.get("external_activity_id"),
+        activity_date=ride["activity_date"],
+        sport_type=ride.get("sport_type") or "cycling",
+        activity_name=ride.get("activity_name"),
+        activity_start_datetime=ride.get("activity_start_datetime"),
+        duration_seconds=ride.get("duration_seconds"),
+    )
+    return row
+
+
+async def has_ride_power_choices(db: AsyncSession, user_id: str) -> bool:
+    """Whether the athlete chose a power correction on any single ride (#403)."""
+    return bool(await get_ride_power_choices(db, user_id, limit=1))
+
+
+async def get_ride_power_choices(
+    db: AsyncSession, user_id: str, *, limit: int | None = None
+) -> dict[tuple[str, str], float]:
+    """The choices made on single rides, by the ride's source and external id."""
+    rows = await db.execute(
+        select(
+            models.RideMetric.activity_source,
+            models.RideMetric.external_activity_id,
+            models.RideMetric.strava_activity_id,
+            models.RideMetric.power_deviation_choice_pct,
+        )
+        .where(
+            models.RideMetric.user_id == user_id,
+            models.RideMetric.power_deviation_choice_pct.is_not(None),
+        )
+        .limit(limit)
+    )
+    return {
+        _identity(number, source, external_id)[:2]: choice
+        for source, external_id, number, choice in rows
+    }
 
 
 async def upsert_ride_metric(
@@ -212,16 +330,13 @@ async def upsert_ride_metric(
     classification_reason: str | None = None,
     perf_signals: dict | None = None,
     power_correction: dict | None = None,
+    equipment: dict | None = None,
     summary: str | None = None,
 ) -> models.RideMetric:
     """Insert or update a RideMetric row by stable activity identity."""
-    normalized_source = activity_source or "strava"
-    normalized_external_id = (
-        str(external_activity_id)
-        if external_activity_id is not None
-        else str(strava_activity_id)
+    normalized_source, normalized_external_id, use_source_key = _identity(
+        strava_activity_id, activity_source, external_activity_id
     )
-    use_source_key = normalized_source != "strava" or external_activity_id is not None
     values = dict(
         user_id=user_id,
         strava_activity_id=strava_activity_id,
@@ -270,21 +385,25 @@ async def upsert_ride_metric(
         values["distance_km"] = distance_km
     if elevation_gain_m is not None:
         values["elevation_gain_m"] = elevation_gain_m
+    if equipment:
+        values["equipment"] = equipment
 
-    exact_existing = (
-        await get_ride_metric_by_source(
-            db,
-            user_id,
-            normalized_source,
-            normalized_external_id,
-        )
-        if use_source_key
-        else await get_ride_metric_by_strava_id(db, user_id, strava_activity_id)
+    stored, found_by = await _find_stored_ride(
+        db,
+        user_id,
+        strava_activity_id=strava_activity_id,
+        activity_source=activity_source,
+        external_activity_id=external_activity_id,
+        activity_date=activity_date,
+        sport_type=sport_type,
+        activity_name=activity_name,
+        activity_start_datetime=activity_start_datetime,
+        duration_seconds=duration_seconds,
     )
-    if exact_existing is not None:
-        _assign_ride_metric_values(exact_existing, values)
+    if stored is not None and found_by == _FOUND_BY_ID:
+        _assign_ride_metric_values(stored, values)
         await db.flush()
-        return exact_existing
+        return stored
 
     # The same ride under the number a browser made of its id, or the reverse
     # (ai-trainer-ops#404). A stored id that is real stays; a rounded one is
@@ -295,36 +414,21 @@ async def upsert_ride_metric(
             strava_activity_id, normalized_external_id
         )
     )
-    same_number = await get_ride_metric_by_browser_number(
-        db, user_id, strava_activity_id
-    )
-    if same_number is not None:
+    if stored is not None and found_by == _FOUND_BY_NUMBER:
         if not rounded:
-            _assign_ride_metric_values(same_number, values)
+            _assign_ride_metric_values(stored, values)
             await db.flush()
-        return same_number
+        return stored
 
-    near_duplicate = await get_near_duplicate_ride_metric(
-        db,
-        user_id,
-        activity_date=activity_date,
-        sport_type=sport_type,
-        activity_name=activity_name,
-        activity_start_datetime=activity_start_datetime,
-        duration_seconds=duration_seconds,
-        exclude_strava_activity_id=strava_activity_id,
-        exclude_activity_source=normalized_source,
-        exclude_external_activity_id=normalized_external_id,
-    )
-    if near_duplicate is not None:
+    if stored is not None:
         if rounded or _should_preserve_existing_near_duplicate(
-            near_duplicate,
+            stored,
             duration_seconds,
         ):
-            return near_duplicate
-        _assign_ride_metric_values(near_duplicate, values)
+            return stored
+        _assign_ride_metric_values(stored, values)
         await db.flush()
-        return near_duplicate
+        return stored
 
     conn = await db.connection()
     if conn.dialect.name == "postgresql":

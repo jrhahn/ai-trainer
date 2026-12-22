@@ -134,7 +134,7 @@ function German({ name, address, email, review }: Who) {
   return (
     <article>
       <h1 className="mt-6 text-2xl font-bold text-gray-900">Datenschutzerklärung</h1>
-      <p className="mt-2 text-sm text-gray-500">Stand: November 2026</p>
+      <p className="mt-2 text-sm text-gray-500">Stand: Dezember 2026</p>
 
       <Section title="Wer verantwortlich ist">
         <p>
@@ -162,7 +162,8 @@ function German({ name, address, email, review }: Who) {
           <li>
             Training: deine Aktivitäten mit Datum, Dauer, Distanz, Höhenmetern, Leistung und Herzfrequenz, aus
             intervals.icu oder Strava, aus hochgeladenen FIT-, GPX- oder TCX-Dateien oder von dir eingetragen,
-            mit dem Startpunkt (GPS-Koordinate) jeder Fahrt.
+            mit dem Startpunkt (GPS-Koordinate) jeder Fahrt. Nennt intervals.icu Rad, Powermeter und Radcomputer,
+            werden auch diese gespeichert, einschließlich der Seriennummer des Powermeters.
           </li>
           <li>
             Rückmeldungen: empfundene Anstrengung, Notizen, und was du über deinen Zustand sagst, etwa krank, müde
@@ -273,7 +274,7 @@ function English({ name, address, email, review }: Who) {
   return (
     <article>
       <h1 className="mt-6 text-2xl font-bold text-gray-900">Privacy policy</h1>
-      <p className="mt-2 text-sm text-gray-500">As of November 2026</p>
+      <p className="mt-2 text-sm text-gray-500">As of December 2026</p>
 
       <Section title="Who is responsible">
         <p>
@@ -301,7 +302,8 @@ function English({ name, address, email, review }: Who) {
           <li>
             Training: your activities with date, duration, distance, elevation, power and heart rate, from
             intervals.icu or Strava, from uploaded FIT, GPX or TCX files, or entered by you, with the start point
-            (GPS coordinate) of each ride.
+            (GPS coordinate) of each ride. Where intervals.icu names your bike, power meter and bike computer, these
+            are stored too, including the power meter's serial number.
           </li>
           <li>
             Feedback: perceived effort, notes, and what you say about how you are, such as ill, tired or injured,

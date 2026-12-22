@@ -13,7 +13,12 @@ import crud
 import models
 from config import settings
 from domain.ride_summary import build_rule_based_summary
-from services import power_correction, ride_ingest, rides_pipeline
+from services import (
+    power_correction,
+    ride_equipment,
+    ride_ingest,
+    rides_pipeline,
+)
 from services.analysis import (
     classify_from_provider_intervals,
     classify_ride_confidence_and_reason,
@@ -358,6 +363,7 @@ async def _reclassify_unknown_intervals_rides(
                 await crud.mark_ride_metric_unfetchable(row)
                 retired += 1
                 continue
+            ride_equipment.fill_row(row, detail)
             provider_intervals = normalize_provider_intervals(detail)
             if not provider_intervals:
                 continue
@@ -445,6 +451,8 @@ async def sync_intervals_for_user(
         oldest=today - timedelta(days=30),
         newest=today + timedelta(days=1),
     )
+    # The list names the bike and the power meter of stored rides too (#403).
+    await ride_equipment.store_listed(db, user.id, activities)
     valid = [
         (activity, intervals_activity_id(activity.get("id")))
         for activity in activities

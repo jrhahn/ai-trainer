@@ -202,8 +202,10 @@ async def ingest_rides(
     # measured figures were kept (ai-trainer-ops#399). The ride's watts are
     # replaced in place, so what reads the rides after the ingest (the history
     # import's FTP estimate, the review of a matched ride) reads them corrected.
+    # What the athlete chose on a stored ride wins over the periods (#403).
     periods = await power_correction.load_periods(db, user.id)
-    if periods:
+    chosen = await power_correction.annotate_ride_choices(db, user.id, rides)
+    if periods or chosen:
         power_correction.prepare_ride_inputs(
             rides,
             periods,
@@ -229,7 +231,12 @@ async def ingest_rides(
         metric["power_correction"] = (
             ride.get(power_correction.RIDE_INPUT_KEY) if ride is not None else None
         )
-        await crud.upsert_ride_metric(db, user.id, **metric)
+        metric["equipment"] = ride.get("equipment") if ride is not None else None
+        row = await crud.upsert_ride_metric(db, user.id, **metric)
+        choice = ride.get(power_correction.RIDE_CHOICE_KEY) if ride else None
+        if choice is not None:
+            # Already there, unless an import replaced the rows (routers.strava).
+            row.power_deviation_choice_pct = choice
 
     # The chain was seeded from the newest stored row. A ride dated on or before
     # that row was chained as if it came after it, and the rows after it never

@@ -20,6 +20,8 @@ from domain import (
     power_correction,
     ride_purpose_question,
 )
+from domain.activity_identity import is_bike_ride
+from domain.ride_equipment import shown_equipment
 from schemas.base import CamelModel
 from schemas.plan_day import PlanDayUpdateSchema, _normalise_strava_sport_type
 from schemas.profile import (
@@ -142,6 +144,9 @@ class MovedSessionOffer(CamelModel):
     swapped_title: Optional[str] = None
 
 
+_DEVIATION_BOUNDS = "The deviation must be above -50 % and at most 100 %, and not 0."
+
+
 class PowerCorrectionApplied(CamelModel):
     """What a power-meter correction did to a ride (ai-trainer-ops#399).
 
@@ -165,6 +170,17 @@ def _applied_correction(stored: Any) -> Optional[PowerCorrectionApplied]:
     )
 
 
+class RideEquipment(CamelModel):
+    """The bike and the power meter as intervals.icu names them (ai-trainer-ops#403).
+
+    The meter's serial number is stored too and is left out here: the app shows
+    it nowhere, so the browser does not get it.
+    """
+
+    bike: Optional[str] = None
+    power_meter: Optional[str] = None
+
+
 class PowerMeterCorrectionInput(CamelModel):
     """A period of wrong power readings, as the athlete enters it (ai-trainer-ops#399).
 
@@ -184,9 +200,7 @@ class PowerMeterCorrectionInput(CamelModel):
         if self.start_date is not None and self.start_date > self.end_date:
             raise ValueError("The start date must not be after the end date.")
         if not power_correction.deviation_is_valid(self.deviation_pct):
-            raise ValueError(
-                "The deviation must be above -50 % and at most 100 %, and not 0."
-            )
+            raise ValueError(_DEVIATION_BOUNDS)
         return self
 
 
@@ -284,6 +298,48 @@ class RideMetricSchema(CamelModel):
     # Set when a power-meter correction covers this ride: its power fields above
     # are corrected, and this carries what was measured (ai-trainer-ops#399).
     power_correction: Optional[PowerCorrectionApplied] = None
+    # What the athlete chose for this ride alone; read by the two fields below,
+    # which are what the browser needs (ai-trainer-ops#403).
+    power_deviation_choice_pct: Optional[float] = Field(default=None, exclude=True)
+    equipment: Optional[RideEquipment] = None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def power_correctable(self) -> bool:
+        """A recorded bike ride with power: the only kind a correction is for."""
+        return (
+            self.avg_power_w is not None or self.normalized_power_w is not None
+        ) and power_correction.is_metered_bike_ride(
+            self.sport_type, self.activity_source
+        )
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def power_correction_rule(self) -> Optional[Literal["period", "ride", "off"]]:
+        """Which rule this ride's power follows: a period, the deviation chosen on
+        the ride, or the choice not to correct it. None: as measured, no rule."""
+        if not self.power_correctable:
+            return None
+        if self.power_deviation_choice_pct is not None:
+            as_measured = (
+                self.power_deviation_choice_pct == power_correction.NOT_CORRECTED
+            )
+            return "off" if as_measured else "ride"
+        return "period" if self.power_correction is not None else None
+
+    @field_validator("equipment", mode="before")
+    @classmethod
+    def _read_equipment(cls, value: Any) -> Any:
+        if isinstance(value, RideEquipment):
+            return value
+        return shown_equipment(value)
+
+    @model_validator(mode="after")
+    def _only_a_bike_ride_has_a_bike(self) -> "RideMetricSchema":
+        """intervals.icu's gear on a run is a pair of shoes."""
+        if self.equipment is not None and not is_bike_ride(self.sport_type):
+            self.equipment = None
+        return self
 
     @field_validator("source_metadata")
     @classmethod
@@ -367,6 +423,36 @@ class RideFeedbackResponse(CamelModel):
 
     strava_activity_id: int
     ride: Optional[RideMetricSchema] = None
+
+
+class RidePowerCorrectionRequest(RideIdentityRequest):
+    """The athlete's choice of a power correction on one ride (ai-trainer-ops#403).
+
+    ``ride``: the meter was off by ``deviation_pct`` on it, signed and bounded as
+    in :class:`PowerMeterCorrectionInput`. ``off``: it counts as measured, also
+    inside a period. ``period``: no choice, the periods decide again.
+    """
+
+    rule: Literal["period", "ride", "off"]
+    deviation_pct: Optional[float] = None
+
+    @model_validator(mode="after")
+    def _check(self) -> "RidePowerCorrectionRequest":
+        if (self.rule == "ride") != (self.deviation_pct is not None):
+            raise ValueError("A deviation belongs to the rule 'ride', and only to it.")
+        if self.deviation_pct is not None and not power_correction.deviation_is_valid(
+            self.deviation_pct
+        ):
+            raise ValueError(_DEVIATION_BOUNDS)
+        return self
+
+
+class RidePowerCorrectionResponse(CamelModel):
+    """The ride as it counts now, and how many rides were derived again."""
+
+    strava_activity_id: int
+    ride: RideMetricSchema
+    recomputed_rides: int = 0
 
 
 class RidePurposeAnswerRequest(RideIdentityRequest):

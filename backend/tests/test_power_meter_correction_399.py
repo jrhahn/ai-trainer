@@ -665,6 +665,7 @@ def test_the_efficiency_factor_reads_the_corrected_row():
         ride_purpose="endurance",
         summary=None,
         power_correction=None,
+        power_deviation_choice_pct=None,
         activity_source="strava",
     )
     measured = ef.comparable_ride_ef(row)

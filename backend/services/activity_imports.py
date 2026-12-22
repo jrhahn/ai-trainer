@@ -79,6 +79,8 @@ class ImportedActivity:
     # the raw power stream is missing or unusable.
     provider_intervals: list[dict[str, Any]] | None = None
     legacy_activity_id: int | None = None
+    # Bike, power meter and head unit, where the provider names them (#403).
+    equipment: dict[str, str] | None = None
 
     @property
     def source_key(self) -> str:
@@ -125,6 +127,7 @@ class ImportedActivity:
             "_summary_tss": self.summary_tss,
             "_summary_avg_hr_bpm": self.summary_avg_hr_bpm,
             "_provider_intervals": self.provider_intervals,
+            "equipment": self.equipment,
             **self.weather,
         }
 

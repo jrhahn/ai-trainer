@@ -1,12 +1,14 @@
 """Applying the athlete's power-meter corrections to their rides (ai-trainer-ops#399).
 
-Two ways a ride meets a correction:
+The athlete enters it for a period, or on one ride, where it wins over every
+period (ai-trainer-ops#403). Two ways a ride meets a correction:
 
 - on its way in (:func:`prepare_ride_inputs`, called by the ride ingest): the
   ride is priced once as measured, to keep the measured figures, and then at
   true power, so its NP, load, purpose, intervals, summary and power-duration
   envelope are all made from true watts;
-- when the athlete creates, edits or deletes a correction
+- when the athlete creates, edits or deletes a correction, or changes the choice
+  on a ride
   (:func:`apply_power_corrections`): each stored ride whose deviation changed
   is derived again from its measured figures, and the steps that follow a
   changed load run as they do elsewhere. The load chain is replayed
@@ -38,6 +40,8 @@ logger = logging.getLogger(__name__)
 # The key a ride input carries once :func:`prepare_ride_inputs` looked at it:
 # the block to store on ``RideMetric.power_correction``, or ``None``.
 RIDE_INPUT_KEY = "_power_correction"
+# The choice the athlete made on the stored ride this input is, if any.
+RIDE_CHOICE_KEY = "_power_deviation_choice_pct"
 
 
 def period_from_row(row: models.PowerMeterCorrection) -> pc.CorrectionPeriod:
@@ -65,6 +69,25 @@ def stored_block(deviation_pct: float, raw: Mapping[str, Any]) -> dict:
 # ---------------------------------------------------------------------------
 
 
+async def annotate_ride_choices(
+    db: AsyncSession, user_id: str, rides: Iterable[dict]
+) -> bool:
+    """Put the athlete's choice on each ride that is stored already (#403).
+
+    A ride is imported and analysed again, and has to be priced by the choice
+    made on the row it will be written to. Returns whether any ride has one.
+    """
+    rides = list(rides)
+    if await crud.has_ride_power_choices(db, user_id):
+        for ride in rides:
+            if ride.get(RIDE_CHOICE_KEY) is not None:
+                continue
+            row = await crud.find_stored_ride(db, user_id, ride)
+            if row is not None:
+                ride[RIDE_CHOICE_KEY] = row.power_deviation_choice_pct
+    return any(ride.get(RIDE_CHOICE_KEY) is not None for ride in rides)
+
+
 def prepare_ride_inputs(
     rides: Iterable[dict],
     periods: list[pc.CorrectionPeriod],
@@ -88,6 +111,7 @@ def prepare_ride_inputs(
             sport_type=ride.get("sport_type"),
             activity_date=ride.get("activity_date"),
             activity_source=ride.get("activity_source"),
+            ride_choice=ride.get(RIDE_CHOICE_KEY),
         )
         if deviation is None or not pc.ride_input_has_power(ride):
             continue
@@ -186,6 +210,7 @@ def reapply_to_row(
             sport_type=row.sport_type,
             activity_date=row.activity_date,
             activity_source=row.activity_source,
+            ride_choice=row.power_deviation_choice_pct,
         )
         if pc.raw_has_power(raw)
         else None
@@ -206,7 +231,7 @@ async def apply_power_corrections(
     """Derive every stored ride again whose correction changed, and what follows.
 
     Returns how many rides changed. Called after a correction was created,
-    edited or deleted, and after stored rides were given their real sport type
+    edited or deleted, after the choice on a ride changed, and after stored rides were given their real sport type
     (:mod:`services.ride_type_repair`); the caller commits.
 
     ``quiet`` leaves out the two steps the athlete would notice: the last-ride
