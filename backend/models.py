@@ -2182,6 +2182,14 @@ class RideMetric(Base):
     # persisted so the cross-workout inference engine (#476) can aggregate them
     # without re-fetching streams. NULL when no usable stream was available.
     perf_signals: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # The heart-rate stream quality the Efficiency Factor needs, measured by the
+    # background backfill for a ride analysed before ai-trainer-ops#389, or the
+    # backfill's marker when there was nothing to measure. Its own column, not
+    # ``perf_signals``: the performance-model inference reads any non-empty
+    # ``perf_signals`` as a ride with a power envelope, and a ride analysed
+    # without one must stay invisible to it. A fresh analysis stores the same
+    # figures on ``perf_signals``; the EF reads either.
+    hr_quality: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     coach_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     user_note: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -18,6 +18,7 @@ import models
 from domain import efficiency_factor as ef
 from services import ef_hr_quality_backfill as backfill
 from services import intervals_service
+from services.athlete_model_inference import infer_performance_attributes
 from services.dates import app_today
 from services.intervals_service import IntervalsAuthError, IntervalsDataUnavailable
 from tests.conftest import TestSessionLocal
@@ -56,7 +57,8 @@ def _row(**fields):
         normalized_power_w=200,
         avg_power_w=196,
         intensity_factor=0.7,
-        perf_signals=dict(LEGACY_SIGNALS),
+        perf_signals=None,
+        hr_quality=None,
         activity_source="intervals",
         external_activity_id="i100",
         provider_unfetchable_at=None,
@@ -89,14 +91,26 @@ def test_the_stored_average_heart_rate_does_not_decide():
         {"intensity_factor": 0.9},
         {"intensity_factor": 0.5},
         {"intensity_factor": None},
-        {"perf_signals": None},
-        {"perf_signals": {}},
         {"perf_signals": dict(LEGACY_SIGNALS, **{ef.HR_COVERAGE_KEY: 1.0})},
+        {"hr_quality": {ef.HR_COVERAGE_KEY: 1.0}},
+        {"hr_quality": {ef.HR_QUALITY_BACKFILL_KEY: "x"}},
+        # Marked by the first backfill, which wrote onto ``perf_signals``.
         {"perf_signals": dict(LEGACY_SIGNALS, **{ef.HR_QUALITY_BACKFILL_KEY: "x"})},
     ],
 )
 def test_a_ride_that_could_not_count_or_is_done_is_left_alone(fields):
     assert not ef.needs_hr_quality_backfill(_row(**fields))
+
+
+@pytest.mark.parametrize("signals", [None, {}, dict(LEGACY_SIGNALS)])
+def test_the_stored_signals_do_not_decide(signals):
+    # Most older rides were analysed without any: the stream decides.
+    assert ef.needs_hr_quality_backfill(_row(perf_signals=signals))
+
+
+def test_a_failed_attempt_alone_does_not_end_the_backfill():
+    row = _row(hr_quality={ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY: 1})
+    assert ef.needs_hr_quality_backfill(row)
 
 
 def test_the_ride_just_inside_the_limits_still_needs_it():
@@ -128,20 +142,57 @@ def test_candidates_are_recent_intervals_rides_newest_first_and_bounded():
 # -- Measuring ----------------------------------------------------------------
 
 
-def test_a_measured_stream_adds_the_analysis_figures_and_keeps_the_rest():
-    row = _row(avg_heart_rate_bpm=None)
+@pytest.mark.parametrize("signals", [None, {}, dict(LEGACY_SIGNALS)])
+def test_a_measured_stream_goes_on_its_own_column_and_the_ride_counts(signals):
+    row = _row(avg_heart_rate_bpm=None, perf_signals=signals)
     outcome = backfill.apply_stream_quality(
         row, intervals_service.sanitize_intervals_streams(_streams())
     )
     assert outcome == backfill.MEASURED
-    assert row.perf_signals[ef.HR_COVERAGE_KEY] == 1.0
-    assert row.perf_signals[ef.HR_SPIKE_SHARE_KEY] == 0.0
-    assert row.perf_signals[ef.HR_VALID_AVG_KEY] == 131.0
-    assert row.perf_signals["power_curve"] == {"20": 200}
-    assert ef.HR_QUALITY_BACKFILL_KEY not in row.perf_signals
+    assert row.hr_quality == {
+        ef.HR_COVERAGE_KEY: 1.0,
+        ef.HR_SPIKE_SHARE_KEY: 0.0,
+        ef.HR_VALID_AVG_KEY: 131.0,
+    }
+    assert row.perf_signals == signals  # what the inference reads is untouched
     assert row.avg_heart_rate_bpm == 131
     # And now the ride counts.
     assert ef.comparable_ride_ef(row) == round(200 / 131.0, 3)
+    assert not ef.needs_hr_quality_backfill(row)
+
+
+def test_the_figures_of_a_fresh_analysis_win_over_the_backfill():
+    row = _row(
+        perf_signals={
+            ef.HR_COVERAGE_KEY: 1.0,
+            ef.HR_SPIKE_SHARE_KEY: 0.0,
+            ef.HR_VALID_AVG_KEY: 125.0,
+        },
+        hr_quality={
+            ef.HR_COVERAGE_KEY: 1.0,
+            ef.HR_SPIKE_SHARE_KEY: 0.0,
+            ef.HR_VALID_AVG_KEY: 131.0,
+        },
+    )
+    assert ef.comparable_ride_ef(row) == round(200 / 125.0, 3)
+
+
+def test_a_noisy_backfilled_stream_does_not_count():
+    row = _row(
+        hr_quality={
+            ef.HR_COVERAGE_KEY: 0.5,
+            ef.HR_SPIKE_SHARE_KEY: 0.0,
+            ef.HR_VALID_AVG_KEY: 131.0,
+        }
+    )
+    assert ef.comparable_ride_ef(row) is None
+    assert not ef.needs_hr_quality_backfill(row)
+
+
+def test_a_marker_is_not_a_measurement():
+    row = _row(hr_quality={ef.HR_QUALITY_BACKFILL_KEY: ef.BACKFILL_NO_HEART_RATE})
+    assert ef.stored_hr_quality(row) is None
+    assert ef.comparable_ride_ef(row) is None
 
 
 def test_a_stored_average_heart_rate_is_kept():
@@ -158,7 +209,8 @@ def test_a_stream_without_heart_rate_marks_the_ride():
         row, intervals_service.sanitize_intervals_streams(_streams(hr=False))
     )
     assert outcome == ef.BACKFILL_NO_HEART_RATE
-    assert row.perf_signals[ef.HR_QUALITY_BACKFILL_KEY] == ef.BACKFILL_NO_HEART_RATE
+    assert row.hr_quality == {ef.HR_QUALITY_BACKFILL_KEY: ef.BACKFILL_NO_HEART_RATE}
+    assert row.perf_signals is None
     assert row.avg_heart_rate_bpm is None
     assert not ef.needs_hr_quality_backfill(row)
 
@@ -166,8 +218,22 @@ def test_a_stream_without_heart_rate_marks_the_ride():
 def test_no_stream_at_all_marks_the_ride():
     row = _row(avg_heart_rate_bpm=None)
     assert backfill.apply_stream_quality(row, {}) == ef.BACKFILL_NO_STREAM
-    assert row.perf_signals[ef.HR_QUALITY_BACKFILL_KEY] == ef.BACKFILL_NO_STREAM
-    assert row.perf_signals["power_curve"] == {"20": 200}
+    assert row.hr_quality == {ef.HR_QUALITY_BACKFILL_KEY: ef.BACKFILL_NO_STREAM}
+    assert row.perf_signals is None
+
+
+def test_a_heart_rate_out_of_step_with_the_time_marks_the_ride():
+    streams = intervals_service.sanitize_intervals_streams(_streams())
+    streams["heartrate"]["data"] = streams["heartrate"]["data"][:-1]
+    row = _row()
+    assert backfill.apply_stream_quality(row, streams) == ef.BACKFILL_NO_HEART_RATE
+
+
+def test_a_marker_after_failed_attempts_drops_the_count():
+    row = _row()
+    backfill.record_transient_failure(row, TODAY)
+    backfill.apply_stream_quality(row, {})
+    assert row.hr_quality == {ef.HR_QUALITY_BACKFILL_KEY: ef.BACKFILL_NO_STREAM}
 
 
 def test_transient_failures_on_separate_days_are_counted_then_marked():
@@ -179,9 +245,9 @@ def test_transient_failures_on_separate_days_are_counted_then_marked():
     assert outcomes == [backfill.DEFERRED] * (
         ef.HR_QUALITY_BACKFILL_MAX_ATTEMPTS - 1
     ) + [ef.BACKFILL_FAILED]
-    assert row.perf_signals[ef.HR_QUALITY_BACKFILL_KEY] == ef.BACKFILL_FAILED
-    assert ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY not in row.perf_signals
-    assert ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY not in row.perf_signals
+    assert row.hr_quality[ef.HR_QUALITY_BACKFILL_KEY] == ef.BACKFILL_FAILED
+    assert ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY not in row.hr_quality
+    assert ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY not in row.hr_quality
     assert not ef.needs_hr_quality_backfill(row)
 
 
@@ -189,8 +255,8 @@ def test_an_outage_of_a_few_hours_costs_a_ride_one_attempt():
     row = _row()
     for _ in range(ef.HR_QUALITY_BACKFILL_MAX_ATTEMPTS + 2):
         assert backfill.record_transient_failure(row, TODAY) == backfill.DEFERRED
-    assert row.perf_signals[ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY] == 1
-    assert row.perf_signals[ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY] == (
+    assert row.hr_quality[ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY] == 1
+    assert row.hr_quality[ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY] == (
         TODAY.isoformat()
     )
     assert ef.needs_hr_quality_backfill(row)
@@ -199,12 +265,12 @@ def test_an_outage_of_a_few_hours_costs_a_ride_one_attempt():
 def test_a_measurement_after_a_failed_attempt_clears_the_count():
     row = _row()
     backfill.record_transient_failure(row, TODAY)
-    assert row.perf_signals[ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY] == 1
+    assert row.hr_quality[ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY] == 1
     backfill.apply_stream_quality(
         row, intervals_service.sanitize_intervals_streams(_streams())
     )
-    assert ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY not in row.perf_signals
-    assert ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY not in row.perf_signals
+    assert ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY not in row.hr_quality
+    assert ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY not in row.hr_quality
 
 
 def test_a_stored_zero_average_heart_rate_counts_as_empty():
@@ -247,7 +313,9 @@ async def test_a_transient_stream_failure_says_which_status(monkeypatch, status)
 # -- The job against the database --------------------------------------------
 
 
-async def _athlete(email: str, *, rides: int = 1, auto_sync: bool = True) -> str:
+async def _athlete(
+    email: str, *, rides: int = 1, auto_sync: bool = True, signals: dict | None = None
+) -> str:
     user_id = await create_user_row(
         email, [], is_onboarded=True, intervals_auto_sync_enabled=auto_sync
     )
@@ -269,7 +337,7 @@ async def _athlete(email: str, *, rides: int = 1, auto_sync: bool = True) -> str
                 normalized_power_w=200,
                 avg_power_w=196,
                 intensity_factor=0.7,
-                perf_signals=dict(LEGACY_SIGNALS),
+                perf_signals=signals,
             )
         await db.commit()
     return user_id
@@ -282,7 +350,7 @@ async def _signals(user_id: str) -> list[dict]:
             .where(models.RideMetric.user_id == user_id)
             .order_by(models.RideMetric.activity_date.desc())
         )
-        return [row.perf_signals for row in rows]
+        return [row.hr_quality for row in rows]
 
 
 class _Provider:
@@ -395,7 +463,7 @@ async def test_a_429_does_not_mark_the_ride(monkeypatch):
     await _run(
         monkeypatch, _Provider([IntervalsDataUnavailable("429", status_code=429)])
     )
-    assert await _signals(user_id) == [LEGACY_SIGNALS]
+    assert await _signals(user_id) == [None]
 
 
 def test_the_pause_doubles_on_each_429_in_a_row_up_to_a_day():
@@ -461,7 +529,7 @@ async def test_an_athlete_whose_key_is_rejected_does_not_stop_the_others(
     result = await _run(monkeypatch, provider)
 
     assert (result.failed, result.measured) == (1, 1)
-    assert (await _signals(ids[0])) == [LEGACY_SIGNALS]
+    assert (await _signals(ids[0])) == [None]
     assert ef.HR_COVERAGE_KEY in (await _signals(ids[1]))[0]
 
 
@@ -498,7 +566,7 @@ async def test_a_ride_measured_meanwhile_is_not_overwritten(monkeypatch):
         TestSessionLocal, now=NOW, sleep=_Sleep()
     )
     assert result.measured == 0
-    assert await _signals(user_id) == [fresh]
+    assert await _signals(user_id) == [None]
 
 
 def test_the_job_first_runs_soon_after_start_then_hourly():
@@ -556,3 +624,63 @@ async def test_an_outage_after_a_pause_keeps_the_doubling(monkeypatch):
         now=later,
     )
     assert backfill.BACKOFF.until == later + timedelta(seconds=2 * hour)
+
+
+async def _history(user_id: str) -> list:
+    async with TestSessionLocal() as db:
+        return await crud.get_ride_metrics_history(
+            db, user_id, limit=ef.EFFICIENCY_HISTORY_ROW_LIMIT
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("signals", [None, {}])
+async def test_a_ride_without_stored_signals_is_measured_and_counts(
+    monkeypatch, signals
+):
+    user_id = await _athlete("ef-empty@example.com", rides=1, signals=signals)
+    assert ef.efficiency_trend(await _history(user_id), TODAY).points == []
+    provider = _Provider([_streams()])
+
+    result = await _run(monkeypatch, provider)
+
+    assert result.measured == 1
+    assert provider.asked == ["ef-empty@example.com-0"]
+    [row] = await _history(user_id)
+    assert row.perf_signals == signals
+    assert row.hr_quality[ef.HR_COVERAGE_KEY] == 1.0
+    [point] = ef.efficiency_trend([row], TODAY).points
+    assert point.ef == round(200 / 131.0, 3)
+
+
+@pytest.mark.asyncio
+async def test_the_inference_input_is_unchanged_by_the_backfill(monkeypatch):
+    user_id = await _athlete("ef-inference@example.com", rides=3)
+    async with TestSessionLocal() as db:
+        # One ride analysed with a power stream, so the inference has input.
+        await crud.upsert_ride_metric(
+            db,
+            user_id,
+            strava_activity_id=777,
+            activity_source="intervals",
+            external_activity_id="powered",
+            activity_date=(TODAY - timedelta(days=5)).isoformat(),
+            duration_seconds=3600,
+            normalized_power_w=260,
+            avg_power_w=200,  # VI 1.3: not a candidate
+            intensity_factor=0.9,
+            perf_signals={"power_curve": {"1": 600, "5": 330, "20": 270}},
+        )
+        await db.commit()
+    before = await _history(user_id)
+    attributes_before = infer_performance_attributes(before, now=NOW)
+    signals_before = [(row.id, row.perf_signals) for row in before]
+
+    result = await _run(monkeypatch, _Provider([]))
+
+    assert result.measured == 3
+    after = await _history(user_id)
+    assert [(row.id, row.perf_signals) for row in after] == signals_before
+    assert sum(1 for row in after if row.perf_signals) == 1
+    assert infer_performance_attributes(after, now=NOW) == attributes_before
+    assert sum(1 for row in after if ef.comparable_ride_ef(row) is not None) == 3

@@ -25,8 +25,11 @@ The stream quality is measured when the ride is analysed and stored with the
 other per-ride signals (``RideMetric.perf_signals``); the streams themselves are
 not kept, so a ride analysed before this existed carries no quality figures and
 does not count until the background backfill has fetched its stream once more
-(``services.ef_hr_quality_backfill``); :func:`needs_hr_quality_backfill` says
-which rides it fetches. Nothing here re-fetches anything.
+(``services.ef_hr_quality_backfill``). The backfill stores its figures on
+``RideMetric.hr_quality``, not on ``perf_signals``, which the performance-model
+inference reads; :func:`stored_hr_quality` reads either, and
+:func:`needs_hr_quality_backfill` says which rides it fetches. Nothing here
+re-fetches anything.
 
 The trend compares the median EF of the last :data:`EF_WINDOW_DAYS` days with
 the median of the window before, and says nothing until each window holds
@@ -104,12 +107,14 @@ HR_VALID_AVG_KEY = "hr_valid_avg"
 
 # -- The backfill for rides analysed before the quality figures existed -------
 
-# Set on ``perf_signals`` when the backfill fetched a ride's stream and could not
+# Set on ``hr_quality`` when the backfill fetched a ride's stream and could not
 # measure it, so the ride is not fetched again on every run. The value says why.
+# (The first backfill, ai-trainer-ops#389's follow-up, set it on
+# ``perf_signals``; a ride marked there stays marked.)
 HR_QUALITY_BACKFILL_KEY = "hr_quality_backfill"
-# The stream came back without a usable power and time series.
+# The stream came back without any series to measure.
 BACKFILL_NO_STREAM = "no_stream"
-# The stream came back without a heart-rate series lined up with the power.
+# The stream came back without a heart-rate series lined up with the time.
 BACKFILL_NO_HEART_RATE = "no_heart_rate"
 # The provider failed transiently on every one of the allowed attempts.
 BACKFILL_FAILED = "failed"
@@ -201,25 +206,43 @@ def _steady_endurance_np(row: object) -> float | None:
     return np_w
 
 
+def _dict(value: object) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def stored_hr_quality(row: object) -> dict | None:
+    """The ride's heart-rate quality figures, wherever they were stored.
+
+    A fresh analysis stores them on ``perf_signals``; the backfill on
+    ``hr_quality``. The analysis's figures win when both are there: they are the
+    later measurement of the same stream. ``None`` when neither holds any.
+    """
+    for blob in (
+        _dict(getattr(row, "perf_signals", None)),
+        _dict(getattr(row, "hr_quality", None)),
+    ):
+        if HR_COVERAGE_KEY in blob:
+            return blob
+    return None
+
+
 def needs_hr_quality_backfill(row: object) -> bool:
     """Whether the backfill should fetch this ride's stream to measure its HR.
 
     Only a ride that would count once measured: everything but the heart rate
-    fits (:func:`_steady_endurance_np`), its stored signals hold no quality
-    figures yet, and no earlier fetch marked it. The stored average heart rate
-    is not asked: older rides often lack it while the stream has one, so the
-    stream decides.
-
-    Only rides whose analysis stored signals at all (a power stream was there):
-    a blob written onto a ride without one would read as a ride with a power
-    envelope to everything else that reads ``perf_signals``.
+    fits (:func:`_steady_endurance_np`), neither place holds quality figures
+    yet, and no earlier fetch marked it. Neither the stored average heart rate
+    nor the stored signals are asked: older rides often lack both while the
+    stream has a heart rate, so the stream decides.
     """
     if _steady_endurance_np(row) is None:
         return False
-    signals = getattr(row, "perf_signals", None)
-    if not isinstance(signals, dict) or not signals:
+    if stored_hr_quality(row) is not None:
         return False
-    return HR_COVERAGE_KEY not in signals and HR_QUALITY_BACKFILL_KEY not in signals
+    return not any(
+        HR_QUALITY_BACKFILL_KEY in _dict(getattr(row, name, None))
+        for name in ("hr_quality", "perf_signals")
+    )
 
 
 def comparable_ride_ef(row: object) -> float | None:
@@ -227,8 +250,8 @@ def comparable_ride_ef(row: object) -> float | None:
     np_w = _steady_endurance_np(row)
     if np_w is None:
         return None
-    signals = getattr(row, "perf_signals", None)
-    if not isinstance(signals, dict):
+    signals = stored_hr_quality(row)
+    if signals is None:
         return None
     coverage = _number(signals.get(HR_COVERAGE_KEY))
     spikes = _number(signals.get(HR_SPIKE_SHARE_KEY))
