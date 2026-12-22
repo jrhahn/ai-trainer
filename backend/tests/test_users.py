@@ -148,7 +148,7 @@ async def test_metrics_history_after_analyse_activities(
     assert len(body["rides"]) == 1
     ride = body["rides"][0]
     assert ride["activityDate"] == "2026-04-18"
-    assert ride["sportType"] == "cycling"
+    assert ride["sportType"] == "Ride"  # as the provider names it (ai-trainer-ops#402)
 
 
 @pytest.mark.asyncio

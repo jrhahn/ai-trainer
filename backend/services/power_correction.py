@@ -200,11 +200,19 @@ def reapply_to_row(
     return True
 
 
-async def apply_power_corrections(db: AsyncSession, user: models.User) -> int:
+async def apply_power_corrections(
+    db: AsyncSession, user: models.User, *, quiet: bool = False
+) -> int:
     """Derive every stored ride again whose correction changed, and what follows.
 
     Returns how many rides changed. Called after a correction was created,
-    edited or deleted; the caller commits.
+    edited or deleted, and after stored rides were given their real sport type
+    (:mod:`services.ride_type_repair`); the caller commits.
+
+    ``quiet`` leaves out the two steps the athlete would notice: the last-ride
+    feedback, and the rides node, which clears the summary and the status badge
+    so that the next visit has the model write them again. For a repair nobody
+    asked for; the figures themselves are derived the same.
     """
     periods = await load_periods(db, user.id)
     all_metrics = await crud.get_all_ride_metrics_ordered(db, user.id)
@@ -219,11 +227,12 @@ async def apply_power_corrections(db: AsyncSession, user: models.User) -> int:
     await db.flush()
 
     newest = all_metrics[-1]
-    if any(row is newest for row in changed):
+    if not quiet and any(row is newest for row in changed):
         await metrics_service.refresh_rider_assessment_feedback(
             db, user, newest, int(newest.ftp_used or ftp or 0)
         )
-    await rides_pipeline.notify_changed(db, user)
+    if not quiet:
+        await rides_pipeline.notify_changed(db, user)
 
     # The FTP estimate is the performance model's, read from the power-duration
     # envelope the rides now carry at true power. Best-effort: the corrected

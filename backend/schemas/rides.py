@@ -8,6 +8,7 @@ from typing import Any, Literal, Optional
 from pydantic import (
     BaseModel,
     Field,
+    PrivateAttr,
     computed_field,
     field_validator,
     model_validator,
@@ -48,11 +49,21 @@ class StravaActivitySchema(CamelModel):
     max_watts: Optional[float] = None
     average_heartrate: Optional[float] = None
     max_heartrate: Optional[float] = None
+    _provider_sport_type: str = PrivateAttr(default="")
 
     @model_validator(mode="after")
     def normalise_sport_type(self) -> "StravaActivitySchema":
+        self._provider_sport_type = (self.sport_type or self.type).strip()
         self.sport_type = _normalise_strava_sport_type(self.sport_type or self.type)
         return self
+
+    @property
+    def provider_sport_type(self) -> str:
+        """The type as the provider names it ("MountainBikeRide"), which is what a
+        stored ride keeps. ``sport_type`` is the general sport the prompts read,
+        "cycling" for every bike; stored, it hid which bike it was
+        (ai-trainer-ops#402). Not a field, so it reaches no prompt and no client."""
+        return self._provider_sport_type
 
 
 # ---------------------------------------------------------------------------
