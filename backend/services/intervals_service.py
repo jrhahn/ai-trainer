@@ -29,7 +29,14 @@ class IntervalsAuthError(Exception):
 
 
 class IntervalsAPIError(Exception):
-    """Raised when Intervals.icu returns an unexpected API failure."""
+    """Raised when Intervals.icu returns an unexpected API failure.
+
+    ``status_code`` as on :class:`IntervalsDataUnavailable`.
+    """
+
+    def __init__(self, message: str = "", *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 class IntervalsDataUnavailable(Exception):
@@ -180,7 +187,10 @@ async def _fetch_activity_list(
     if resp.status_code in (401, 403):
         raise IntervalsAuthError("Intervals.icu credentials were rejected")
     if not resp.is_success:
-        raise IntervalsAPIError(f"Intervals.icu list error {resp.status_code}")
+        raise IntervalsAPIError(
+            f"Intervals.icu list error {resp.status_code}",
+            status_code=resp.status_code,
+        )
     data = resp.json()
     return data if isinstance(data, list) else []
 
@@ -360,6 +370,21 @@ def normalize_provider_intervals(source: dict[str, Any]) -> list[dict[str, Any]]
     return normalized or None
 
 
+def reported_sport_type(source: dict[str, Any]) -> str | None:
+    """The activity's type as intervals.icu names it, or ``None`` without one."""
+    return _first_str(source, "type", "sport")
+
+
+def reported_average_power(source: dict[str, Any]) -> int | None:
+    """The activity's average power, never its normalized power.
+
+    Average power must come from an *average* field — never fall back to
+    ``icu_weighted_avg_watts`` (that is Normalized Power). Conflating them
+    made avg == NP for intervals rides (#466).
+    """
+    return _first_int(source, "icu_average_watts", "average_watts")
+
+
 def map_activity_to_imported_activity(
     activity: dict[str, Any],
     detail: dict[str, Any] | None,
@@ -387,7 +412,7 @@ def map_activity_to_imported_activity(
         name=_first_str(source, "name", "title"),
         start_datetime=start_datetime,
         activity_date=activity_date,
-        sport_type=_first_str(source, "type", "sport", default="cycling") or "cycling",
+        sport_type=reported_sport_type(source) or "cycling",
         duration_seconds=_first_int(
             source, "moving_time", "elapsed_time", "duration", default=0
         ),
@@ -402,10 +427,7 @@ def map_activity_to_imported_activity(
         start_lat=_start_latlng(source)[0],
         start_lng=_start_latlng(source)[1],
         streams=streams,
-        # Average power must come from an *average* field — never fall back to
-        # ``icu_weighted_avg_watts`` (that is Normalized Power). Conflating them
-        # made avg == NP for intervals rides (#466).
-        summary_avg_power_w=_first_int(source, "icu_average_watts", "average_watts"),
+        summary_avg_power_w=reported_average_power(source),
         summary_normalized_power_w=_first_int(
             source, "icu_weighted_avg_watts", "weighted_average_watts"
         ),

@@ -570,12 +570,9 @@ async def analyse_activities(
                         activity.name,
                     )
                 continue
-            sport_type = (
-                a_dict.get("sportType")
-                or a_dict.get("sport_type")
-                or a_dict.get("type")
-                or "cycling"
-            )
+            # The provider's own type, as the sync and the importer store it: the
+            # schema's ``sport_type`` calls every bike "cycling".
+            sport_type = activity.provider_sport_type or "cycling"
             duration_seconds = int(
                 a_dict.get("movingTime")
                 or a_dict.get("moving_time")

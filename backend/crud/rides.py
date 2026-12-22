@@ -649,6 +649,27 @@ async def get_unclassified_intervals_ride_metrics(
     return list(result)
 
 
+async def get_intervals_rides_typed_cycling(
+    db: AsyncSession, user_id: str
+) -> list[models.RideMetric]:
+    """The intervals.icu rides stored as plain "cycling", newest first.
+
+    intervals.icu itself names no activity that, so the type was lost on the way
+    in (:mod:`services.ride_type_repair`).
+    """
+    return list(
+        await db.scalars(
+            select(models.RideMetric)
+            .where(
+                models.RideMetric.user_id == user_id,
+                models.RideMetric.activity_source == "intervals",
+                models.RideMetric.sport_type == "cycling",
+            )
+            .order_by(models.RideMetric.activity_date.desc(), models.RideMetric.id)
+        )
+    )
+
+
 async def update_ride_metric_classification(
     row: models.RideMetric,
     *,

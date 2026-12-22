@@ -19,6 +19,7 @@ from domain import efficiency_factor as ef
 from domain.power_correction import STREAM_AVG_KEY, STREAM_NP_KEY
 from services import ef_hr_quality_backfill as backfill
 from services import intervals_service
+from services.backfill_pacing import RATE_LIMIT_BACKOFF_S, Backoff
 from services.athlete_model_inference import infer_performance_attributes
 from services.dates import app_today
 from services.intervals_service import IntervalsAuthError, IntervalsDataUnavailable
@@ -460,17 +461,15 @@ async def test_a_429_stops_the_run_and_pauses_the_job(monkeypatch):
 
     assert result.rate_limited
     assert len(provider.asked) == 1  # nothing after the 429, not even the next athlete
-    assert backfill.BACKOFF.until == NOW + timedelta(
-        seconds=backfill.RATE_LIMIT_BACKOFF_S
-    )
+    assert backfill.BACKOFF.until == NOW + timedelta(seconds=RATE_LIMIT_BACKOFF_S)
 
     paused = _Provider([])
-    later = NOW + timedelta(seconds=backfill.RATE_LIMIT_BACKOFF_S - 1)
+    later = NOW + timedelta(seconds=RATE_LIMIT_BACKOFF_S - 1)
     result = await _run(monkeypatch, paused, now=later)
     assert result.skipped_for_backoff
     assert paused.asked == []
 
-    after = NOW + timedelta(seconds=backfill.RATE_LIMIT_BACKOFF_S)
+    after = NOW + timedelta(seconds=RATE_LIMIT_BACKOFF_S)
     resumed = _Provider([])
     result = await _run(monkeypatch, resumed, now=after)
     assert len(resumed.asked) == 4
@@ -487,12 +486,12 @@ async def test_a_429_does_not_mark_the_ride(monkeypatch):
 
 
 def test_the_pause_doubles_on_each_429_in_a_row_up_to_a_day():
-    pause = backfill._Backoff()
+    pause = Backoff()
     waits = []
     for _ in range(7):
         pause.hit(NOW)
         waits.append((pause.until - NOW).total_seconds())
-    hour = backfill.RATE_LIMIT_BACKOFF_S
+    hour = RATE_LIMIT_BACKOFF_S
     assert waits == [
         hour,
         2 * hour,
@@ -631,7 +630,7 @@ async def test_rides_done_before_a_stop_are_still_counted(monkeypatch):
 @pytest.mark.asyncio
 async def test_an_outage_after_a_pause_keeps_the_doubling(monkeypatch):
     await _athlete("ef-alternate@example.com", rides=2)
-    hour = backfill.RATE_LIMIT_BACKOFF_S
+    hour = RATE_LIMIT_BACKOFF_S
     await _run(monkeypatch, _Provider([IntervalsDataUnavailable("x", status_code=429)]))
     later = NOW + timedelta(seconds=hour)
     await _run(

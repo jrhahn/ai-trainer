@@ -28,7 +28,7 @@ competes with the normal sync:
   would fail every further request; it counts against the ride at most once a
   day;
 - a 429 ends the run and pauses the job, doubling the pause on each 429 in a
-  row (:data:`RATE_LIMIT_BACKOFF_S` up to :data:`RATE_LIMIT_BACKOFF_MAX_S`);
+  row (:mod:`services.backfill_pacing`);
 - a ride whose stream holds nothing to measure, or that failed transiently
   :data:`~domain.efficiency_factor.HR_QUALITY_BACKFILL_MAX_ATTEMPTS` times, is
   marked on ``hr_quality`` and never fetched again. The client raises every
@@ -43,7 +43,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from typing import Awaitable, Callable
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -52,6 +52,7 @@ import crud
 import models
 from domain import efficiency_factor as ef
 from services.analysis import stream_avg_hr, stream_power_figures
+from services.backfill_pacing import Backoff, Pace, pacer
 from services.dates import app_today
 from services.intervals_service import (
     IntervalsDataUnavailable,
@@ -71,14 +72,8 @@ PAUSE_BETWEEN_FETCHES_S = 3.0
 # deploy does not add provider requests to its own start-up.
 RUN_INTERVAL_S = 60 * 60
 FIRST_RUN_DELAY_S = 10 * 60
-# After a 429 the job pauses this long, doubled for each 429 in a row.
-RATE_LIMIT_BACKOFF_S = 60 * 60
-RATE_LIMIT_BACKOFF_MAX_S = 24 * 60 * 60
-
 MEASURED = "measured"
 DEFERRED = "deferred"
-
-Pace = Callable[[], Awaitable[None]]
 
 
 class RateLimited(Exception):
@@ -103,43 +98,7 @@ class BackfillResult:
     skipped_for_backoff: bool = False
 
 
-class _Backoff:
-    """When the job may next ask intervals.icu, after a 429.
-
-    In the process, like the scheduler itself: one backend replica.
-    """
-
-    def __init__(self) -> None:
-        self.until: datetime | None = None
-        self.streak = 0
-
-    def active(self, now: datetime) -> bool:
-        return self.until is not None and now < self.until
-
-    def hit(self, now: datetime) -> None:
-        seconds = min(RATE_LIMIT_BACKOFF_S * 2**self.streak, RATE_LIMIT_BACKOFF_MAX_S)
-        self.streak += 1
-        self.until = now + timedelta(seconds=seconds)
-
-    def clear(self) -> None:
-        self.until = None
-        self.streak = 0
-
-
-BACKOFF = _Backoff()
-
-
-def _pacer(pause_s: float, sleep: Callable[[float], Awaitable[None]]) -> Pace:
-    """Sleep ``pause_s`` before every request but the first of a run."""
-    first = True
-
-    async def pace() -> None:
-        nonlocal first
-        if not first:
-            await sleep(pause_s)
-        first = False
-
-    return pace
+BACKOFF = Backoff()
 
 
 def backfill_candidates(rows: list, today: date, limit: int) -> list:
@@ -322,7 +281,7 @@ async def run_ef_hr_quality_backfill(
             if user.intervals_token is not None and user.intervals_auto_sync_enabled
         ]
 
-    pace = _pacer(pause_s, sleep)
+    pace = pacer(pause_s, sleep)
     for user_id in user_ids:
         # One session per athlete: a failure rolls back that athlete only.
         async with session_factory() as db:
