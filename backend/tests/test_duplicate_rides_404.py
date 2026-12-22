@@ -627,6 +627,26 @@ async def test_the_removed_row_can_be_restored_and_outlives_a_reimport():
 
 
 @pytest.mark.asyncio
+async def test_a_row_with_every_column_filled_can_be_kept_and_removed():
+    """A column of a type JSON cannot hold would fail here, a new one included."""
+    user_id = await _athlete()
+    copy = _row(user_id, ROUNDED)
+    samples = {bool: True, int: 1, float: 1.5, str: "x", dict: {"x": 1}}
+    for column in models.RideMetric.__table__.columns:
+        if getattr(copy, column.key) is None:
+            kind = column.type.python_type
+            setattr(copy, column.key, REVIEWED if kind is datetime else samples[kind])
+    await _add(_row(user_id, STRAVA_ID), copy)
+
+    result = await _repair()
+
+    assert (result.merged, result.failed) == (1, 0)
+    [ride] = await _rides(user_id)
+    [removed] = ride.source_metadata[dup.MERGED_KEY]
+    assert set(removed) == set(models.RideMetric.__table__.columns.keys())
+
+
+@pytest.mark.asyncio
 async def test_the_merge_is_quiet_and_infers_the_ftp_once(monkeypatch):
     calls: list[str] = []
 
