@@ -231,8 +231,9 @@ async def apply_power_corrections(
     """Derive every stored ride again whose correction changed, and what follows.
 
     Returns how many rides changed. Called after a correction was created,
-    edited or deleted, after the choice on a ride changed, and after stored rides were given their real sport type
-    (:mod:`services.ride_type_repair`); the caller commits.
+    edited or deleted, after the choice on a ride changed, and after stored rides
+    were given their real sport type (:mod:`services.ride_type_repair`); the
+    caller commits.
 
     ``quiet`` leaves out the two steps the athlete would notice: the last-ride
     feedback, and the rides node, which clears the summary and the status badge
