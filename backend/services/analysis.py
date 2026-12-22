@@ -2045,7 +2045,7 @@ def compute_ftp_from_streams(
 PERF_SIGNAL_DURATIONS_MIN: tuple[float, ...] = (1, 3, 4, 5, 8, 10, 12, 20, 30, 40, 60)
 
 
-def _stream_avg_hr(streams: dict) -> float | None:
+def stream_avg_hr(streams: dict) -> float | None:
     """Average heart rate from the stream, for the load ladder's HR rung.
 
     Read from the time stream rather than from ``perf_signals``, for two
@@ -2570,7 +2570,7 @@ def build_ride_metrics_chain(
         # because this is the call site #712 predicted would have to grow with
         # every sport: the pace rung needs two more fields than the wrapper
         # carries, and the next sport will need others again.
-        avg_hr_bpm = ride.get("_summary_avg_hr_bpm") or _stream_avg_hr(streams)
+        avg_hr_bpm = ride.get("_summary_avg_hr_bpm") or stream_avg_hr(streams)
         load = session_load(
             LoadSignals(
                 sport_type=ride.get("sport_type"),

@@ -18,6 +18,7 @@ from routers import ai, admin, auth_router, intervals, strava, tools, users
 from services import authelia_store, email_verification, import_jobs
 from services.activity_sync import activity_sync_job
 from services.duration_refresh import duration_refresh_job
+from services.ef_hr_quality_backfill import ef_hr_quality_backfill_job
 from services import contradiction_detection
 from services.dates import TIMEZONE_HEADER as _TIMEZONE_HEADER
 from services.athlete_language import LANGUAGE_HEADER
@@ -96,6 +97,7 @@ async def lifespan(_: FastAPI):
     scheduler.register(plan_maintenance.JOB.scheduled(async_session_maker))
     scheduler.register(activity_sync_job(async_session_maker))
     scheduler.register(duration_refresh_job(async_session_maker))
+    scheduler.register(ef_hr_quality_backfill_job(async_session_maker))
     scheduler.register(insight_generation.JOB.scheduled(async_session_maker))
     scheduler.register(contradiction_detection.JOB.scheduled(async_session_maker))
     scheduler.register(hypothesis_generation.JOB.scheduled(async_session_maker))
