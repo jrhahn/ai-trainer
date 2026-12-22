@@ -1,15 +1,18 @@
 """Measure the heart-rate stream quality of rides analysed before it existed.
 
 The Efficiency Factor (:mod:`domain.efficiency_factor`, ai-trainer-ops#389)
-counts a ride only when ``RideMetric.perf_signals`` carries the heart-rate
-coverage and spike share. The analysis measures them from the stream, and
-streams are not kept, so every ride analysed before #389 carries none and the
-expert EF chart stays empty for an athlete with a history.
+counts a ride only when it carries the heart-rate coverage and spike share. The
+analysis measures them from the stream, and streams are not kept, so every ride
+analysed before #389 carries none and the expert EF chart stays empty for an
+athlete with a history.
 
 This job fetches those rides' streams from intervals.icu once more, the same
-way the activity sync does, and measures them with the analysis's own code
-(:func:`services.analysis.compute_ride_performance_signals`). It is bounded so
-it never competes with the normal sync:
+way the activity sync does, and measures them with the measurement the analysis
+uses (:func:`domain.efficiency_factor.hr_stream_quality`). The figures go on
+``RideMetric.hr_quality``, never on ``perf_signals``: the performance-model
+inference reads any non-empty ``perf_signals`` as a ride with a power envelope,
+and many of these rides were analysed without one. It is bounded so it never
+competes with the normal sync:
 
 - only rides that would count once measured
   (:func:`domain.efficiency_factor.needs_hr_quality_backfill`), on the chart's
@@ -25,7 +28,7 @@ it never competes with the normal sync:
   row (:data:`RATE_LIMIT_BACKOFF_S` up to :data:`RATE_LIMIT_BACKOFF_MAX_S`);
 - a ride whose stream holds nothing to measure, or that failed transiently
   :data:`~domain.efficiency_factor.HR_QUALITY_BACKFILL_MAX_ATTEMPTS` times, is
-  marked on ``perf_signals`` and never fetched again. The client raises every
+  marked on ``hr_quality`` and never fetched again. The client raises every
   transient status, so the empty stream it returns for any other non-success
   (a 404, say) is an answer that would come back the same on every retry.
 
@@ -45,7 +48,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 import crud
 import models
 from domain import efficiency_factor as ef
-from services.analysis import compute_ride_performance_signals, stream_avg_hr
+from services.analysis import stream_avg_hr
 from services.dates import app_today
 from services.intervals_service import (
     IntervalsDataUnavailable,
@@ -156,37 +159,43 @@ def backfill_candidates(rows: list, today: date, limit: int) -> list:
     return picked
 
 
+def _series(streams: dict, key: str) -> list:
+    return (streams.get(key) or {}).get("data") or []
+
+
 def apply_stream_quality(row: models.RideMetric, streams: dict) -> str:
     """Measure the fetched stream onto the ride; return what happened.
 
-    The figures come from the analysis's own measurement, so a backfilled ride
-    carries exactly what it would carry had it been analysed today. A stream
-    with nothing to measure marks the ride instead. The stored average heart
-    rate is filled where it is empty, the way the analysis fills it.
+    The figures come from the analysis's own measurement of the heart-rate and
+    time series, so a backfilled ride carries what it would carry had it been
+    analysed today. The power series is not needed: the ride's NP is already
+    stored. A stream with nothing to measure marks the ride instead. The stored
+    average heart rate is filled where it is empty, the way the analysis fills
+    it. ``perf_signals`` is never touched.
     """
-    signals = dict(row.perf_signals or {})
-    measured = compute_ride_performance_signals(streams)
-    if measured is None:
-        outcome = ef.BACKFILL_NO_STREAM
-    elif ef.HR_COVERAGE_KEY not in measured:
-        outcome = ef.BACKFILL_NO_HEART_RATE
-    else:
+    record = dict(row.hr_quality or {})
+    hr = _series(streams, "heartrate")
+    time = _series(streams, "time")
+    quality = ef.hr_stream_quality(hr, time) if hr and time else None
+    if quality is not None:
         outcome = MEASURED
-    if outcome == MEASURED:
-        for key in (ef.HR_COVERAGE_KEY, ef.HR_SPIKE_SHARE_KEY, ef.HR_VALID_AVG_KEY):
-            if key in measured:
-                signals[key] = measured[key]
-        signals.pop(ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY, None)
-        signals.pop(ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY, None)
+    elif not streams:
+        outcome = ef.BACKFILL_NO_STREAM
+    else:
+        outcome = ef.BACKFILL_NO_HEART_RATE
+    if quality is not None:
+        record = dict(quality)
         # Empty the way the analysis reads it: a stored 0 is no heart rate.
         if not row.avg_heart_rate_bpm:
             avg = stream_avg_hr(streams)
             if avg:
                 row.avg_heart_rate_bpm = round(avg)
     else:
-        signals[ef.HR_QUALITY_BACKFILL_KEY] = outcome
+        record.pop(ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY, None)
+        record.pop(ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY, None)
+        record[ef.HR_QUALITY_BACKFILL_KEY] = outcome
     # A new dict, not an edit in place: the JSON column only sees assignment.
-    row.perf_signals = signals
+    row.hr_quality = record
     return outcome
 
 
@@ -197,21 +206,21 @@ def record_transient_failure(row: models.RideMetric, today: date) -> str:
     one attempt, not all of them: a ride is given up only after failing on
     :data:`~domain.efficiency_factor.HR_QUALITY_BACKFILL_MAX_ATTEMPTS` days.
     """
-    signals = dict(row.perf_signals or {})
-    if signals.get(ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY) == today.isoformat():
+    record = dict(row.hr_quality or {})
+    if record.get(ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY) == today.isoformat():
         return DEFERRED
-    raw = signals.get(ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY)
+    raw = record.get(ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY)
     attempts = (raw if isinstance(raw, int) else 0) + 1
     if attempts >= ef.HR_QUALITY_BACKFILL_MAX_ATTEMPTS:
-        signals.pop(ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY, None)
-        signals.pop(ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY, None)
-        signals[ef.HR_QUALITY_BACKFILL_KEY] = ef.BACKFILL_FAILED
+        record.pop(ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY, None)
+        record.pop(ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY, None)
+        record[ef.HR_QUALITY_BACKFILL_KEY] = ef.BACKFILL_FAILED
         outcome = ef.BACKFILL_FAILED
     else:
-        signals[ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY] = attempts
-        signals[ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY] = today.isoformat()
+        record[ef.HR_QUALITY_BACKFILL_ATTEMPTS_KEY] = attempts
+        record[ef.HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY] = today.isoformat()
         outcome = DEFERRED
-    row.perf_signals = signals
+    row.hr_quality = record
     return outcome
 
 
@@ -248,14 +257,16 @@ async def backfill_user(
         except IntervalsDataUnavailable as exc:
             if exc.status_code == 429:
                 raise RateLimited(str(exc)) from exc
-            await db.refresh(row, attribute_names=["perf_signals"])
+            await db.refresh(row, attribute_names=["perf_signals", "hr_quality"])
             if ef.needs_hr_quality_backfill(row):
                 record_transient_failure(row, today)
                 await db.commit()
             raise ProviderUnavailable(str(exc)) from exc
         # The fetch took a while: read the row again, so a re-analysis that
         # landed meanwhile is neither overwritten nor measured twice.
-        await db.refresh(row, attribute_names=["perf_signals", "avg_heart_rate_bpm"])
+        await db.refresh(
+            row, attribute_names=["perf_signals", "hr_quality", "avg_heart_rate_bpm"]
+        )
         if not ef.needs_hr_quality_backfill(row):
             continue
         outcome = apply_stream_quality(row, sanitize_intervals_streams(raw))
