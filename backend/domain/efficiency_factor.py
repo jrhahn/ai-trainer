@@ -11,6 +11,7 @@ Everything therefore hinges on *comparable* rides. A ride counts only when it is
 
 - a bike ride the power model describes (``power_model_applies``);
 - at least :data:`EF_MIN_DURATION_S` long, so the heart rate has settled;
+- measured with a real normalized power (see below);
 - steady: normalized power at most :data:`EF_MAX_VARIABILITY_INDEX` times the
   average power. Intervals and surges raise NP faster than heart rate follows;
 - endurance intensity: an intensity factor between
@@ -20,6 +21,13 @@ Everything therefore hinges on *comparable* rides. A ride counts only when it is
   of the samples plausible, and at most :data:`EF_MAX_HR_SPIKE_SHARE` of the
   steps a jump no heart makes in a second (an optical sensor locking onto the
   cadence, a strap losing contact).
+
+NP, average power and heart rate all come from the ride's own stream where it
+was measured (:func:`stream_power`). The headline figures stored on the row are
+the provider's, and a ride stored from a summary alone could carry its NP as its
+average too: perfectly steady on paper, whatever the ride was. So without stream
+figures the headline ones are used only when NP is above the average; equal, one
+of the two is a copy of the other.
 
 The stream quality is measured when the ride is analysed and stored with the
 other per-ride signals (``RideMetric.perf_signals``); the streams themselves are
@@ -47,6 +55,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from domain.activity_identity import power_model_applies
+from domain.power_correction import STREAM_AVG_KEY, STREAM_NP_KEY, true_power
 
 # -- Which rides are comparable ----------------------------------------------
 
@@ -57,6 +66,9 @@ EF_MIN_DURATION_S = 45 * 60
 # on flat roads or a trainer sits at about 1.02-1.05. Above, the ride held
 # surges, and NP overstates what the heart answered to.
 EF_MAX_VARIABILITY_INDEX = 1.05
+# The backfill measures rides up to this variability index as well. They do not
+# count; their stream figures are there to judge the limit above by.
+EF_BACKFILL_MAX_VARIABILITY_INDEX = 1.30
 # Intensity factor (NP / FTP) of an endurance ride, Coggan's zones 1-2 with a
 # little room at the top. EF rises with intensity, so only rides in one band
 # are compared with each other.
@@ -126,6 +138,10 @@ HR_QUALITY_BACKFILL_ATTEMPTS_KEY = "hr_quality_backfill_attempts"
 HR_QUALITY_BACKFILL_MAX_ATTEMPTS = 3
 # The day of the last counted attempt: at most one counts per day.
 HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY = "hr_quality_backfill_last_attempt"
+# Set on ``hr_quality`` beside the heart-rate figures when the stream had a heart
+# rate but no usable power, so the ride is not fetched again for it.
+STREAM_POWER_BACKFILL_KEY = "stream_power_backfill"
+BACKFILL_NO_POWER = "no_power"
 # Rows the EF endpoint and the backfill read at most. Both select by date, from
 # :func:`chart_start` on; this only bounds the memory of an absurd history. It
 # counts every activity, not only rides: more than five a day, every day of the
@@ -189,75 +205,132 @@ def ride_date(row: object) -> date | None:
         return None
 
 
-def _steady_endurance_np(row: object) -> float | None:
-    """The ride's normalized power when everything but its heart rate fits.
-
-    A bike ride the power model describes, long enough, steady and at endurance
-    intensity (see the module); ``None`` otherwise.
-    """
-    if not power_model_applies(getattr(row, "sport_type", None)):
-        return None
-    duration = _number(getattr(row, "duration_seconds", None))
-    if duration is None or duration < EF_MIN_DURATION_S:
-        return None
+def _header_power(row: object) -> tuple[float, float] | None:
+    """The stored NP and average power, the provider's where it reported them."""
     np_w = _number(getattr(row, "normalized_power_w", None))
     avg_w = _number(getattr(row, "avg_power_w", None))
     if not np_w or not avg_w or np_w <= 0 or avg_w <= 0:
         return None
-    if np_w / avg_w > EF_MAX_VARIABILITY_INDEX:
-        return None
+    return np_w, avg_w
+
+
+def _is_steady_endurance(
+    row: object, np_w: float, avg_w: float, max_variability_index: float
+) -> bool:
+    """Whether everything but the heart rate fits at this NP and average power.
+
+    A bike ride the power model describes, long enough, steady and at endurance
+    intensity (see the module). The stored intensity factor belongs to the
+    stored NP, so it is scaled to ``np_w``.
+    """
+    if not power_model_applies(getattr(row, "sport_type", None)):
+        return False
+    duration = _number(getattr(row, "duration_seconds", None))
+    if duration is None or duration < EF_MIN_DURATION_S:
+        return False
+    if np_w / avg_w > max_variability_index:
+        return False
     intensity = _number(getattr(row, "intensity_factor", None))
-    if intensity is None or not (
-        EF_MIN_INTENSITY_FACTOR <= intensity <= EF_MAX_INTENSITY_FACTOR
-    ):
-        return None
-    return np_w
+    header = _header_power(row)
+    if intensity is None or header is None:
+        return False
+    intensity = round(intensity * np_w / header[0], 3)
+    return EF_MIN_INTENSITY_FACTOR <= intensity <= EF_MAX_INTENSITY_FACTOR
 
 
 def _dict(value: object) -> dict:
     return value if isinstance(value, dict) else {}
 
 
+def _measurements(row: object) -> tuple[dict, dict]:
+    """The analysis's stored figures and the backfill's, in that order."""
+    return (
+        _dict(getattr(row, "perf_signals", None)),
+        _dict(getattr(row, "hr_quality", None)),
+    )
+
+
+def _has_stream_power(blob: dict) -> bool:
+    return bool(_number(blob.get(STREAM_NP_KEY)) and _number(blob.get(STREAM_AVG_KEY)))
+
+
 def stored_hr_quality(row: object) -> dict | None:
     """The ride's heart-rate quality figures, wherever they were stored.
 
     A fresh analysis stores them on ``perf_signals``; the backfill on
-    ``hr_quality``. The analysis's figures win when both are there: they are the
-    later measurement of the same stream. ``None`` when neither holds any.
+    ``hr_quality``. A measurement that holds the stream's power too wins, so
+    power and heart rate come from one stream; between equals the analysis's
+    figures win, the later measurement. ``None`` when neither holds any.
     """
-    for blob in (
-        _dict(getattr(row, "perf_signals", None)),
-        _dict(getattr(row, "hr_quality", None)),
-    ):
-        if HR_COVERAGE_KEY in blob:
-            return blob
-    return None
+    measured = [blob for blob in _measurements(row) if HR_COVERAGE_KEY in blob]
+    return next(
+        (blob for blob in measured if _has_stream_power(blob)),
+        measured[0] if measured else None,
+    )
+
+
+def stream_power(row: object) -> tuple[float, float] | None:
+    """NP and average power from the ride's stream, at true power.
+
+    ``perf_signals`` is corrected with the row when a power-meter correction
+    applies (:mod:`domain.power_correction`), so its figures are read as they
+    are. ``hr_quality`` holds what the meter measured, so the row's correction
+    is applied here, at the one place that reads it: exactly once, whether the
+    correction came before the measurement, after it, or was changed since.
+    """
+    blob = stored_hr_quality(row)
+    if blob is None or not _has_stream_power(blob):
+        return None
+    np_w, avg_w = float(blob[STREAM_NP_KEY]), float(blob[STREAM_AVG_KEY])
+    if blob is getattr(row, "hr_quality", None):
+        deviation = _number(
+            _dict(getattr(row, "power_correction", None)).get("deviation_pct")
+        )
+        np_w, avg_w = true_power(np_w, deviation), true_power(avg_w, deviation)
+    return np_w, avg_w
+
+
+def _ride_power(row: object) -> tuple[float, float] | None:
+    """The NP and average power EF is computed from; ``None`` without a real NP."""
+    measured = stream_power(row)
+    if measured is not None:
+        return measured
+    header = _header_power(row)
+    if header is None or header[0] <= header[1]:
+        return None
+    return header
 
 
 def needs_hr_quality_backfill(row: object) -> bool:
-    """Whether the backfill should fetch this ride's stream to measure its HR.
+    """Whether the backfill should fetch this ride's stream to measure it.
 
-    Only a ride that would count once measured: everything but the heart rate
-    fits (:func:`_steady_endurance_np`), neither place holds quality figures
-    yet, and no earlier fetch marked it. Neither the stored average heart rate
-    nor the stored signals are asked: older rides often lack both while the
-    stream has a heart rate, so the stream decides.
+    A ride whose stored figures fit, up to the wider
+    :data:`EF_BACKFILL_MAX_VARIABILITY_INDEX`, that has no heart-rate quality
+    with the stream's power yet and that no earlier fetch marked. An NP equal to
+    the average is no reason to skip it: the stream settles what it was. Neither
+    the stored average heart rate nor the stored signals are asked: older rides
+    often lack both while the stream has a heart rate.
     """
-    if _steady_endurance_np(row) is None:
+    header = _header_power(row)
+    if header is None or not _is_steady_endurance(
+        row, *header, EF_BACKFILL_MAX_VARIABILITY_INDEX
+    ):
         return False
-    if stored_hr_quality(row) is not None:
+    if stream_power(row) is not None:
         return False
     return not any(
-        HR_QUALITY_BACKFILL_KEY in _dict(getattr(row, name, None))
-        for name in ("hr_quality", "perf_signals")
+        key in blob
+        for blob in _measurements(row)
+        for key in (HR_QUALITY_BACKFILL_KEY, STREAM_POWER_BACKFILL_KEY)
     )
 
 
 def comparable_ride_ef(row: object) -> float | None:
     """The ride's EF when it is comparable (see the module), else ``None``."""
-    np_w = _steady_endurance_np(row)
-    if np_w is None:
+    power = _ride_power(row)
+    if power is None or not _is_steady_endurance(row, *power, EF_MAX_VARIABILITY_INDEX):
         return None
+    np_w = power[0]
     signals = stored_hr_quality(row)
     if signals is None:
         return None

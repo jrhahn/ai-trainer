@@ -2199,7 +2199,8 @@ class RideMetric(Base):
     # ``perf_signals``: the performance-model inference reads any non-empty
     # ``perf_signals`` as a ride with a power envelope, and a ride analysed
     # without one must stay invisible to it. A fresh analysis stores the same
-    # figures on ``perf_signals``; the EF reads either.
+    # figures on ``perf_signals``; the EF reads either. The stream's NP and average
+    # power are here too, as measured: ``power_correction`` is not applied to them.
     hr_quality: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     coach_note: Mapped[str | None] = mapped_column(Text, nullable=True)
