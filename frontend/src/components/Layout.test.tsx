@@ -27,7 +27,9 @@ const mockLogout = vi.hoisted(() => vi.fn())
 const mockToggleSidebar = vi.hoisted(() => vi.fn())
 let expertMode = false
 let rail = false
+let uiLanguage: 'en' | 'de' = 'en'
 type StoreShape = {
+  uiLanguage: 'en' | 'de'
   isExpertMode: boolean
   toggleExpertMode: () => void
   sidebarCollapsed: boolean
@@ -37,6 +39,7 @@ type StoreShape = {
 vi.mock('../store/useAppStore', () => ({
   useAppStore: (selector: (s: StoreShape) => unknown) =>
     selector({
+      uiLanguage,
       isExpertMode: expertMode,
       toggleExpertMode: mockToggleExpertMode,
       sidebarCollapsed: rail,
@@ -63,6 +66,7 @@ beforeEach(() => {
   setProfile({ name: 'Jane Rider' } as UserProfile)
   expertMode = false
   rail = false
+  uiLanguage = 'en'
   mockUseImportProgress.mockReturnValue({ status: 'idle', imported: 0, skipped: 0 })
 })
 
@@ -110,6 +114,25 @@ describe('Layout', () => {
     expect(expert).toHaveAttribute('aria-pressed', 'true')
     await userEvent.click(expert)
     expect(mockToggleExpertMode).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['en', 'Progress'],
+    ['de', 'Fortschritt'],
+  ] as const)('lists the progress page in expert mode, in both menus (%s) (ai-trainer-ops#400)', async (language, label) => {
+    expertMode = true
+    uiLanguage = language
+    renderLayout()
+    expect(screen.getByRole('link', { name: label })).toHaveAttribute('href', '/progress')
+
+    await userEvent.click(screen.getByRole('button', { name: language === 'de' ? 'Menü umschalten' : 'Toggle menu' }))
+    expect(within(screen.getByRole('dialog')).getByRole('link', { name: label })).toHaveAttribute('href', '/progress')
+  })
+
+  it('does not list the progress page without expert mode', async () => {
+    renderLayout()
+    await userEvent.click(screen.getByRole('button', { name: 'Toggle menu' }))
+    expect(screen.queryByRole('link', { name: 'Progress' })).not.toBeInTheDocument()
   })
 
   it('exposes the mobile drawer as an accessible dialog and closes it on Escape', async () => {

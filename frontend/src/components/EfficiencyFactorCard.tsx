@@ -8,10 +8,13 @@ import { EFFICIENCY_FACTOR_QUERY_KEY } from '../queries/keys'
 import { formatDecimal, useLanguage, useT } from '../i18n'
 import type { EfficiencyFactorResponse } from '../types/api.gen'
 import { LineChart } from './charts/LineChart'
+import { formatLocalDate, parseLocalDate } from '../utils/workout'
 
 // Power per heartbeat on comparable steady endurance rides, across weeks
 // (ai-trainer-ops#389). Expert mode only: the rules that pick the rides and
 // the trend are in backend/domain/efficiency_factor.py; this only shows them.
+
+const DAY_MS = 24 * 60 * 60 * 1000
 
 const VERDICT: Record<EfficiencyFactorResponse['direction'], string | null> = {
   rising: 'Rising: a sign of aerobic progress.',
@@ -30,8 +33,9 @@ export default function EfficiencyFactorCard() {
     enabled: !!authToken,
   })
   const data = query.data
-  const shortDate = (iso: string) =>
-    language === 'de' ? format(new Date(iso), 'd. MMM', { locale: germanDates }) : format(new Date(iso), 'MMM d')
+  // With the year: the axis reaches 12 months back, so both ends can be the same day.
+  const axisDate = (time: number) =>
+    language === 'de' ? format(time, 'd. MMM yyyy', { locale: germanDates }) : format(time, 'MMM d, yyyy')
   const decimal = (value: number) => formatDecimal(value, 2, language)
 
   return (
@@ -44,7 +48,7 @@ export default function EfficiencyFactorCard() {
       </div>
       <p className="text-xs text-gray-500 mb-3">
         {t(
-          'Normalized power per heartbeat on comparable steady endurance rides. Higher means more power for the same heart rate.',
+          'Normalized power per heartbeat on comparable steady endurance rides of the last 12 months. Higher means more power for the same heart rate.',
         )}
       </p>
 
@@ -56,9 +60,16 @@ export default function EfficiencyFactorCard() {
           {data.points.length >= 2 && (
             <LineChart
               data={data.points.map((point) => point.ef)}
-              labels={data.points.map((point) => shortDate(point.date))}
+              // By date up to today, so weeks without a comparable ride show as
+              // a gap (ai-trainer-ops#400): more than one trend window breaks the line.
+              timeAxis={{
+                times: data.points.map((point) => parseLocalDate(point.date).getTime()),
+                end: parseLocalDate(formatLocalDate(new Date())).getTime(),
+                breakAfter: data.windowDays * DAY_MS,
+                formatTick: axisDate,
+              }}
               color="#e11d48"
-              height={90}
+              height={110}
               yLabel={t('Efficiency Factor per comparable ride')}
               formatValue={decimal}
             />

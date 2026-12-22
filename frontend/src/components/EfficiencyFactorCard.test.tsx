@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import EfficiencyFactorCard from './EfficiencyFactorCard'
@@ -63,6 +63,49 @@ describe('EfficiencyFactorCard', () => {
     expect(screen.getByText('1.61')).toBeInTheDocument()
     expect(screen.getByText(/caffeine and wrist-optical heart rate distort EF/)).toBeInTheDocument()
     expect(mockFetch).toHaveBeenCalledWith('tok')
+  })
+
+  describe('with a fixed today', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ now: new Date('2026-12-20T09:00:00'), toFake: ['Date'] })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('shows a break without comparable rides as a gap in time (ai-trainer-ops#400)', async () => {
+      const { container } = renderCard(
+        response({
+          points: [
+            { date: '2025-12-21', ef: 1.4 },
+            { date: '2026-01-04', ef: 1.42 },
+            // Ten months without one; the last is three weeks before today.
+            { date: '2026-11-15', ef: 1.5 },
+            { date: '2026-11-29', ef: 1.52 },
+          ],
+        }),
+      )
+
+      const chart = await screen.findByLabelText('Efficiency Factor per comparable ride')
+      const x = Array.from(chart.querySelectorAll('circle')).map((c) => Number(c.getAttribute('cx')))
+      const perDay = 364 / 364 // units per day: the plot is 364 wide, the span 364 days
+      expect(x[0]).toBeCloseTo(28, 0)
+      expect(x[1] - x[0]).toBeCloseTo(14 * perDay, 0)
+      expect(x[2] - x[1]).toBeCloseTo(315 * perDay, 0)
+      expect(392 - x[3]).toBeCloseTo(21 * perDay, 0)
+      expect(container.querySelectorAll('polyline')).toHaveLength(2)
+      // The year, since both ends can be the same day.
+      expect(screen.getByText('Dec 21, 2025')).toBeInTheDocument()
+      expect(screen.getByText('Dec 20, 2026')).toBeInTheDocument()
+    })
+
+    it('writes the axis dates in German', async () => {
+      useAppStore.setState({ uiLanguage: 'de' })
+      renderCard(response())
+
+      expect(await screen.findByText('20. Dez. 2026')).toBeInTheDocument()
+      expect(screen.getByText('2. Nov. 2026')).toBeInTheDocument()
+    })
   })
 
   it('says there are too few comparable rides until both windows hold enough', async () => {

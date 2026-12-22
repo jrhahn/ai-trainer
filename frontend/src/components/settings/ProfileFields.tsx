@@ -267,7 +267,7 @@ export default function ProfileFields({ pipeline }: { pipeline: ReturnType<typeo
           <div className="border-t border-gray-100 pt-4">
             <p className="text-sm text-gray-500 mb-3">
               <strong className="text-gray-700">{t('Recalculate metrics')}</strong> —{' '}
-              {t('rebuilds TSS, CTL, ATL, and TSB for stored activities using the FTP entered above (or your current FTP if no value is entered). FTP estimates derived automatically from activity data are shown in the Athlete Progression chart on your dashboard.')}
+              {t('rebuilds TSS, CTL, ATL, and TSB for stored activities using the FTP entered above (or your current FTP if no value is entered). FTP estimates derived automatically from activity data are shown in the Athlete Progression chart on the Progress page (expert mode).')}
             </p>
             <p className="mb-3 text-sm text-gray-700">
               {slots(

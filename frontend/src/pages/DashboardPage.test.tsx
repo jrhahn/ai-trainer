@@ -89,10 +89,6 @@ const idleImportProgress = {
 
 const stravaConnection = { athleteId: 123, athleteName: 'Test Athlete' }
 
-vi.mock('../components/ProgressionChart', () => ({
-  default: () => <div data-testid="progression-chart" />,
-}))
-
 vi.mock('../components/PlanChangesPanel', () => ({
   default: () => <div data-testid="plan-changes-panel" />,
 }))
@@ -1131,28 +1127,16 @@ describe('DashboardPage — the coach first, the rest one tap away', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
-// ProgressionChart visibility
-// ---------------------------------------------------------------------------
-
-describe('DashboardPage — ProgressionChart', () => {
-  // A diagnostic, not a daily read.  #619 promoted it onto the front page and
-  // #621 put it back: the default view answers what is on, how it has gone and
-  // how to reach the coach, and form curves are none of those.
-  it('does not render ProgressionChart in normal mode', async () => {
-    setupStore({ isExpertMode: false })
-    renderDashboard()
-    await openOverview()
-    await waitFor(() => {
-      expect(screen.queryByTestId('progression-chart')).not.toBeInTheDocument()
-    })
-  })
-
-  it('renders ProgressionChart when expert mode is on', async () => {
+// The fitness curve and the Efficiency Factor have their own page
+// (ai-trainer-ops#400); the rest of the expert's diagnostics stay here.
+describe('DashboardPage — the progress cards', () => {
+  it('are not in "Calendar & season", in expert mode either', async () => {
     setupStore({ isExpertMode: true })
     renderDashboard()
     const overview = await openOverview()
-    expect(await within(overview).findByTestId('progression-chart')).toBeInTheDocument()
+    expect(await within(overview).findByTestId('plan-changes-panel')).toBeInTheDocument()
+    expect(within(overview).queryByText('Athlete Progression')).not.toBeInTheDocument()
+    expect(within(overview).queryByText('Efficiency Factor (EF)')).not.toBeInTheDocument()
   })
 })
 

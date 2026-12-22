@@ -126,7 +126,7 @@ describe('ProgressionChart in German (ai-trainer-ops#104)', () => {
     }
     renderChart()
 
-    expect(screen.getByRole('heading', { name: 'Fortschritt' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Fitnessverlauf' })).toBeInTheDocument()
     expect(screen.getByText('Ermüdung (ATL)')).toBeInTheDocument()
     const loadChart = vi.mocked(LineChart).mock.calls.find(([props]) => props.data3)
     expect(loadChart?.[0].labels).toEqual(['1. Mai', '8. Mai'])

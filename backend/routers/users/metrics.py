@@ -81,7 +81,7 @@ async def get_metrics_history(
     )
 
 
-# Rows read for the Efficiency Factor chart; the backfill reads the same.
+# Most rows read for the Efficiency Factor chart; the backfill reads the same.
 EFFICIENCY_HISTORY_ROW_LIMIT = efficiency_factor.EFFICIENCY_HISTORY_ROW_LIMIT
 
 
@@ -93,11 +93,15 @@ async def get_efficiency_factor(
 ) -> schemas.EfficiencyFactorResponse:
     """Power per heartbeat on comparable rides, for the expert chart (ai-trainer-ops#389).
 
+    The points cover the last 12 months, selected by date (ai-trainer-ops#400).
     Reads the stored rides only; no stream is fetched.
     """
     today = app_today(None, current_user.timezone_name)
     rows = await crud.get_ride_metrics_history(
-        db, current_user.id, limit=EFFICIENCY_HISTORY_ROW_LIMIT
+        db,
+        current_user.id,
+        limit=EFFICIENCY_HISTORY_ROW_LIMIT,
+        since=efficiency_factor.chart_start(today),
     )
     trend = efficiency_factor.efficiency_trend(rows, today)
     after_illness = False

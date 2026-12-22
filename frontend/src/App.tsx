@@ -28,6 +28,7 @@ const StravaCallbackPage = lazy(() => import('./pages/StravaCallbackPage'))
 const OnboardingPage = lazy(() => import('./pages/OnboardingPage'))
 const WorkoutPage = lazy(() => import('./pages/WorkoutPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+const ProgressPage = lazy(() => import('./pages/ProgressPage'))
 const AdminPage = lazy(() => import('./pages/AdminPage'))
 const SetupGuidePage = lazy(() => import('./pages/SetupGuidePage'))
 const MethodPage = lazy(() => import('./pages/MethodPage'))
@@ -44,6 +45,7 @@ export default function App() {
   const isLoadingUserData = useAppStore((s) => s.isLoadingUserData)
   const loadingStep = useAppStore((s) => s.loadingStep)
   const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed)
+  const isExpertMode = useAppStore((s) => s.isExpertMode)
   const loadUserData = useAppStore((s) => s.loadUserData)
   const logout = useAppStore((s) => s.logout)
   const setAuthToken = useAppStore((s) => s.setAuthToken)
@@ -266,6 +268,9 @@ export default function App() {
           <Route element={<Layout />}>
             <Route path="/" element={<DashboardPage />} />
             <Route path="/workout/:date" element={<WorkoutPage />} />
+            {/* Expert mode only (ai-trainer-ops#400): without it, a bookmark opens
+                the coach, and so does switching it off on the page. */}
+            <Route path="/progress" element={isExpertMode ? <ProgressPage /> : <Navigate to="/" replace />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
