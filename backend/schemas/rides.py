@@ -14,7 +14,12 @@ from pydantic import (
     model_validator,
 )
 
-from domain import plan_compliance, power_correction, ride_purpose_question
+from domain import (
+    duplicate_rides,
+    plan_compliance,
+    power_correction,
+    ride_purpose_question,
+)
 from schemas.base import CamelModel
 from schemas.plan_day import PlanDayUpdateSchema, _normalise_strava_sport_type
 from schemas.profile import (
@@ -279,6 +284,14 @@ class RideMetricSchema(CamelModel):
     # Set when a power-meter correction covers this ride: its power fields above
     # are corrected, and this carries what was measured (ai-trainer-ops#399).
     power_correction: Optional[PowerCorrectionApplied] = None
+
+    @field_validator("source_metadata")
+    @classmethod
+    def _leave_out_merged_rows(cls, value: Any) -> Any:
+        """The row a merge removed is kept for a restore, not for the browser."""
+        if not value or duplicate_rides.MERGED_KEY not in value:
+            return value
+        return {k: v for k, v in value.items() if k != duplicate_rides.MERGED_KEY}
 
     @field_validator("power_correction", mode="before")
     @classmethod

@@ -3,14 +3,20 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import String, case, cast, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import models
-from domain import plan_compliance, ride_purpose_question
-from domain.activity_identity import are_near_duplicate_activities
+from config import settings
+from domain import duplicate_rides, plan_compliance, ride_purpose_question
+from domain.activity_identity import (
+    are_near_duplicate_activities,
+    clock_start,
+    recordings_started_together,
+)
 from domain.ride_summary import build_rule_based_summary
 
 
@@ -130,6 +136,16 @@ def _assign_ride_metric_values(row: models.RideMetric, values: dict) -> None:
     protected = (
         row.classification_confidence == ride_purpose_question.ATHLETE_STATED_CONFIDENCE
     )
+    merged = (row.source_metadata or {}).get(duplicate_rides.MERGED_KEY)
+    if merged is not None and "source_metadata" in values:
+        # The only copy of the row a merge removed: it outlives a re-import.
+        values = {
+            **values,
+            "source_metadata": {
+                **(values["source_metadata"] or {}),
+                duplicate_rides.MERGED_KEY: merged,
+            },
+        }
     for attr, val in values.items():
         if protected and attr in _ATHLETE_OWNED_RIDE_METRIC_FIELDS:
             continue
@@ -270,6 +286,24 @@ async def upsert_ride_metric(
         await db.flush()
         return exact_existing
 
+    # The same ride under the number a browser made of its id, or the reverse
+    # (ai-trainer-ops#404). A stored id that is real stays; a rounded one is
+    # replaced by the real one that comes in.
+    rounded = (
+        normalized_source not in duplicate_rides.NEVER_MERGED_SOURCES
+        and duplicate_rides.has_only_a_rounded_id(
+            strava_activity_id, normalized_external_id
+        )
+    )
+    same_number = await get_ride_metric_by_browser_number(
+        db, user_id, strava_activity_id
+    )
+    if same_number is not None:
+        if not rounded:
+            _assign_ride_metric_values(same_number, values)
+            await db.flush()
+        return same_number
+
     near_duplicate = await get_near_duplicate_ride_metric(
         db,
         user_id,
@@ -283,7 +317,7 @@ async def upsert_ride_metric(
         exclude_external_activity_id=normalized_external_id,
     )
     if near_duplicate is not None:
-        if _should_preserve_existing_near_duplicate(
+        if rounded or _should_preserve_existing_near_duplicate(
             near_duplicate,
             duration_seconds,
         ):
@@ -844,6 +878,65 @@ async def get_ride_metric_by_strava_id(
     )
 
 
+async def get_ride_metric_by_browser_number(
+    db: AsyncSession, user_id: str, activity_id: int
+) -> models.RideMetric | None:
+    """The ride whose large number is this one once a browser has read both.
+
+    An intervals.icu ride's number is a 63-bit hash, which JavaScript rounds
+    (ai-trainer-ops#404). ``None`` for an id a browser keeps exactly, so for
+    every id of Strava's.
+    """
+    if activity_id <= duplicate_rides.MAX_SAFE_INTEGER:
+        return None
+    rows = await db.scalars(
+        select(models.RideMetric)
+        .where(
+            models.RideMetric.user_id == user_id,
+            models.RideMetric.strava_activity_id.between(
+                activity_id - duplicate_rides.ROUNDING_SPAN,
+                # BIGINT's end: beyond it the parameter itself is refused.
+                min(activity_id + duplicate_rides.ROUNDING_SPAN, 2**63 - 1),
+            ),
+        )
+        .order_by(models.RideMetric.created_at.desc(), models.RideMetric.id)
+    )
+    same = [
+        row
+        for row in rows
+        if duplicate_rides.same_number_in_a_browser(row.strava_activity_id, activity_id)
+    ]
+    # Where both are stored, the one with the real id.
+    same.sort(
+        key=lambda row: duplicate_rides.has_only_a_rounded_id(
+            row.strava_activity_id, row.external_activity_id
+        )
+    )
+    return same[0] if same else None
+
+
+async def get_user_ids_with_rounded_activity_ids(db: AsyncSession) -> list[str]:
+    """Athletes with a ride whose only id is a number a browser may have rounded."""
+    return list(
+        await db.scalars(
+            select(models.RideMetric.user_id)
+            .where(
+                models.RideMetric.strava_activity_id > duplicate_rides.MAX_SAFE_INTEGER,
+                models.RideMetric.activity_source.not_in(
+                    duplicate_rides.NEVER_MERGED_SOURCES
+                ),
+                func.coalesce(
+                    models.RideMetric.external_activity_id,
+                    cast(models.RideMetric.strava_activity_id, String),
+                )
+                == cast(models.RideMetric.strava_activity_id, String),
+            )
+            .distinct()
+            .order_by(models.RideMetric.user_id)
+        )
+    )
+
+
 async def get_ride_metric_by_source(
     db: AsyncSession,
     user_id: str,
@@ -861,6 +954,36 @@ async def get_ride_metric_by_source(
     return await db.scalar(query)
 
 
+# An uploaded file states its start in UTC, every provider the local time.
+_UTC_START_SOURCE = "fit"
+
+
+def _days_around(activity_date: str) -> list[str]:
+    """The day and its neighbours: an uploaded file's day is the UTC one."""
+    try:
+        day = date.fromisoformat(activity_date)
+    except ValueError:
+        return [activity_date]
+    return [(day + timedelta(days=offset)).isoformat() for offset in (-1, 0, 1)]
+
+
+async def _athlete_zone(db: AsyncSession, user_id: str) -> ZoneInfo:
+    name = await db.scalar(
+        select(models.User.timezone_name).where(models.User.id == user_id)
+    )
+    try:
+        return ZoneInfo(name or settings.app_timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo("UTC")
+
+
+def _local_start(source: str | None, value: str | None, zone: ZoneInfo):
+    start = clock_start(value)
+    if start is None or source != _UTC_START_SOURCE:
+        return start
+    return start.replace(tzinfo=timezone.utc).astimezone(zone).replace(tzinfo=None)
+
+
 async def get_near_duplicate_ride_metric(
     db: AsyncSession,
     user_id: str,
@@ -875,11 +998,12 @@ async def get_near_duplicate_ride_metric(
     exclude_external_activity_id: str | None = None,
 ) -> models.RideMetric | None:
     """Return a likely duplicate imported activity for the same user/date."""
+    zone = await _athlete_zone(db, user_id)
     result = await db.scalars(
         select(models.RideMetric)
         .where(
             models.RideMetric.user_id == user_id,
-            models.RideMetric.activity_date == activity_date,
+            models.RideMetric.activity_date.in_(_days_around(activity_date)),
         )
         .order_by(
             models.RideMetric.created_at.desc(),
@@ -922,6 +1046,23 @@ async def get_near_duplicate_ride_metric(
             other_activity_name=ride.activity_name,
             other_activity_start_datetime=ride.activity_start_datetime,
             other_duration_seconds=ride.duration_seconds,
+        ):
+            return ride
+        if (
+            exclude_activity_source is not None
+            and ride.activity_source != exclude_activity_source
+            and recordings_started_together(
+                sport_type=sport_type,
+                start=_local_start(
+                    exclude_activity_source, activity_start_datetime, zone
+                ),
+                duration_seconds=duration_seconds,
+                other_sport_type=ride.sport_type,
+                other_start=_local_start(
+                    ride.activity_source, ride.activity_start_datetime, zone
+                ),
+                other_duration_seconds=ride.duration_seconds,
+            )
         ):
             return ride
     return None

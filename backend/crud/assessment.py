@@ -220,6 +220,25 @@ async def get_athlete_metric_history(
     return list(result)
 
 
+async def get_recalculated_metric_snapshots(
+    db: AsyncSession, user_id: str
+) -> list[models.AthleteMetricSnapshot]:
+    """The snapshots the last recalculation wrote, one per ride, oldest first."""
+    return list(
+        await db.scalars(
+            select(models.AthleteMetricSnapshot)
+            .where(
+                models.AthleteMetricSnapshot.user_id == user_id,
+                models.AthleteMetricSnapshot.source == "manual_recalculate",
+            )
+            .order_by(
+                models.AthleteMetricSnapshot.recorded_at,
+                models.AthleteMetricSnapshot.id,
+            )
+        )
+    )
+
+
 async def get_latest_map_5min(db: AsyncSession, user_id: str) -> int | None:
     """Return the most recently recorded best 5-minute power, if any.
 

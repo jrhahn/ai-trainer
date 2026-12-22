@@ -406,6 +406,51 @@ def are_near_duplicate_activities(
     return abs((start - other_start).total_seconds()) <= 30 * 60
 
 
+def clock_start(value: str | None) -> datetime | None:
+    """The start as the clock on the spot showed it, without a zone.
+
+    Providers send the local time, Strava with a "Z" that is not true. ``None``
+    for a date without a time: midnight on the second is a placeholder.
+    """
+    start = _parse_activity_datetime(value)
+    if start is None or (start.hour, start.minute, start.second) == (0, 0, 0):
+        return None
+    return start.replace(tzinfo=None)
+
+
+# Two devices, or a device and a file, started for the same session.
+SAME_START_TOLERANCE_SECONDS = 120
+
+
+def recordings_started_together(
+    *,
+    sport_type: str | None,
+    start: datetime | None,
+    duration_seconds: int | float | None,
+    other_sport_type: str | None,
+    other_start: datetime | None,
+    other_duration_seconds: int | float | None,
+) -> bool:
+    """Whether two sources recorded one session, whatever each calls it.
+
+    Strava's "Morning Ride" is the device's "Town Road Cycling" in intervals.icu,
+    so the names say nothing here (ai-trainer-ops#404). Nobody is in two sessions
+    at once: starts within two minutes, both running well past them, are one.
+    Only for recordings from different sources. One source with two ids says
+    itself that these are two activities, entered by hand with one start perhaps.
+    """
+    if start is None or other_start is None:
+        return False
+    if activity_family(sport_type) != activity_family(other_sport_type):
+        return False
+    if (
+        min(duration_seconds or 0, other_duration_seconds or 0)
+        <= 2 * SAME_START_TOLERANCE_SECONDS
+    ):
+        return False
+    return abs((start - other_start).total_seconds()) <= SAME_START_TOLERANCE_SECONDS
+
+
 def activities_form_one_session(
     activities: list[tuple[str | None, str | None, int | float | None]],
     *,
