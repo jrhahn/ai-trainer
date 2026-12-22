@@ -683,23 +683,40 @@ async def get_unclassified_intervals_ride_metrics(
     return list(result)
 
 
-async def get_intervals_rides_typed_cycling(
-    db: AsyncSession, user_id: str
+async def get_rides_typed_cycling(
+    db: AsyncSession, user_id: str, activity_source: str
 ) -> list[models.RideMetric]:
-    """The intervals.icu rides stored as plain "cycling", newest first.
+    """The rides of one source stored as plain "cycling", newest first.
 
-    intervals.icu itself names no activity that, so the type was lost on the way
-    in (:mod:`services.ride_type_repair`).
+    Neither intervals.icu nor Strava names an activity that, so the type was lost
+    on the way in (:mod:`services.ride_type_repair`).
     """
     return list(
         await db.scalars(
             select(models.RideMetric)
             .where(
                 models.RideMetric.user_id == user_id,
-                models.RideMetric.activity_source == "intervals",
+                models.RideMetric.activity_source == activity_source,
                 models.RideMetric.sport_type == "cycling",
             )
             .order_by(models.RideMetric.activity_date.desc(), models.RideMetric.id)
+        )
+    )
+
+
+async def get_user_ids_with_rides_typed_cycling(
+    db: AsyncSession, activity_source: str
+) -> list[str]:
+    """The athletes :func:`get_rides_typed_cycling` finds a ride for."""
+    return list(
+        await db.scalars(
+            select(models.RideMetric.user_id)
+            .where(
+                models.RideMetric.activity_source == activity_source,
+                models.RideMetric.sport_type == "cycling",
+            )
+            .distinct()
+            .order_by(models.RideMetric.user_id)
         )
     )
 

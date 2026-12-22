@@ -89,6 +89,24 @@ def is_mountain_bike_ride(sport_type: str | None) -> bool:
     return _sport_key(sport_type) in MOUNTAIN_BIKE_SPORT_TYPES
 
 
+# The names Strava itself gives a mountain-bike ride nobody named: the part of the
+# day and the type. Only the English ones, and only this type: no other wording is
+# known to be Strava's own.
+_STRAVA_DEFAULT_MTB_NAMES = frozenset(
+    f"{part} Mountain Bike Ride"
+    for part in ("Morning", "Lunch", "Afternoon", "Evening", "Night")
+)
+
+
+def bike_type_in_strava_default_name(name: str | None) -> str | None:
+    """The bike type Strava wrote into the name it made up, or ``None``.
+
+    The whole name, letter for letter: a title the athlete wrote is no proof of
+    which bike they rode (ai-trainer-ops#405).
+    """
+    return "MountainBikeRide" if name in _STRAVA_DEFAULT_MTB_NAMES else None
+
+
 def activity_sport_type(activity: Mapping[str, Any]) -> str | None:
     """The sport an activity payload claims, or ``None`` when it claims none.
 

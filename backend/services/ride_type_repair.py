@@ -23,6 +23,17 @@ decided again from the new type through the path a changed correction takes
 run's rides, so load, fitness and the FTP estimate follow. It runs ``quiet``:
 nobody asked for this, so no feedback is rewritten and no model is called.
 
+**Strava rides** (ai-trainer-ops#405). The same door took their type. Strava is
+not asked: a server may keep its direct connection switched off
+(``STRAVA_ENABLED``), and most athletes have none. The stored row holds no other
+word of Strava's than the name, so only a name Strava made up itself counts, and
+only one that says which bike
+(:func:`domain.activity_identity.bike_type_in_strava_default_name`). Every other
+ride stays "cycling", is marked :data:`NO_TYPE_IN_NAME` and counted in the log.
+The average power is left alone. Rows stored before 2026-06-11 carried no source
+and were all labelled Strava, uploaded .fit files among them; those are named
+"FIT …", so their name never matches.
+
 **Bounds.** One list request covers :data:`WINDOW_DAYS` days, at most
 :data:`WINDOWS_PER_USER` per athlete per run, one run every
 :data:`RUN_INTERVAL_S`, paced and backing off on a 429 as
@@ -45,7 +56,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 import crud
 import models
 from domain import power_correction as pc
-from domain.activity_identity import is_bike_ride
+from domain.activity_identity import bike_type_in_strava_default_name, is_bike_ride
 from domain.training_load import LOAD_SOURCE_PROVIDER
 from services import metrics_service, power_correction
 from services.backfill_pacing import Backoff, Pace, pacer
@@ -82,6 +93,7 @@ LAST_ATTEMPT_KEY = "type_repair_last_attempt"
 MAX_ATTEMPTS = 3
 NO_BIKE_TYPE = "no_bike_type"
 GAVE_UP = "gave_up"
+NO_TYPE_IN_NAME = "no_type_in_name"
 
 BACKOFF = Backoff()
 
@@ -95,6 +107,10 @@ class RepairResult:
     rate_limited: bool = False
     provider_unavailable: bool = False
     skipped_for_backoff: bool = False
+    # Strava rides, by their name (:func:`_repair_strava_rides`).
+    strava_repaired: int = 0
+    strava_left: int = 0
+    strava_failed: int = 0
 
 
 @dataclass(slots=True)
@@ -210,18 +226,22 @@ def repair_row(row: models.RideMetric, activity: dict) -> bool:
         _mark(row, NO_BIKE_TYPE)
         return False
     _repair_average(row, reported_average_power(activity))
+    _set_type(row, sport_type)
+    return True
+
+
+def _set_type(row: models.RideMetric, sport_type: str) -> None:
     row.sport_type = sport_type
     metadata = dict(row.source_metadata or {})
     metadata.pop(ATTEMPTS_KEY, None)
     metadata.pop(LAST_ATTEMPT_KEY, None)
     row.source_metadata = metadata or None
-    return True
 
 
 async def _candidates(db: AsyncSession, user_id: str) -> list[models.RideMetric]:
     return [
         row
-        for row in await crud.get_intervals_rides_typed_cycling(db, user_id)
+        for row in await crud.get_rides_typed_cycling(db, user_id, "intervals")
         if needs_repair(row)
     ]
 
@@ -288,12 +308,104 @@ async def _apply(
                 marked += 1
         elif any(oldest <= day <= newest for oldest, newest in listing.asked):
             marked += count_attempt(row, today)
-    if repaired:
-        await db.flush()
-        await power_correction.apply_power_corrections(db, user, quiet=True)
-        # A ride off the road is scored without its watts.
-        metrics_service.rescore_compliance_badges(repaired)
+    await _derive(db, user, repaired)
     return len(repaired), marked
+
+
+async def _derive(
+    db: AsyncSession, user: models.User, repaired: list[models.RideMetric]
+) -> None:
+    """What follows new types, once for all of them and without a word to anyone."""
+    if not repaired:
+        return
+    await db.flush()
+    await power_correction.apply_power_corrections(db, user, quiet=True)
+    # A ride off the road is scored without its watts.
+    metrics_service.rescore_compliance_badges(repaired)
+
+
+async def _strava_candidates(
+    db: AsyncSession, user_id: str, today: date
+) -> list[models.RideMetric]:
+    """The rides whose name is still to be read; one that failed today waits."""
+    return [
+        row
+        for row in await crud.get_rides_typed_cycling(db, user_id, "strava")
+        if REPAIR_KEY not in (row.source_metadata or {})
+        and (row.source_metadata or {}).get(LAST_ATTEMPT_KEY) != today.isoformat()
+    ]
+
+
+async def _name_strava_rides(
+    db: AsyncSession, user: models.User, today: date
+) -> tuple[int, int]:
+    """Give one athlete's rides the type their name states. ``(repaired, left)``."""
+    repaired: list[models.RideMetric] = []
+    left = 0
+    for row in await _strava_candidates(db, user.id, today):
+        sport_type = bike_type_in_strava_default_name(row.activity_name)
+        if sport_type is None:
+            _mark(row, NO_TYPE_IN_NAME)
+            left += 1
+        else:
+            _set_type(row, sport_type)
+            repaired.append(row)
+    await _derive(db, user, repaired)
+    return len(repaired), left
+
+
+async def _repair_strava_user(
+    session_factory: async_sessionmaker[AsyncSession],
+    user_id: str,
+    now: datetime,
+    result: RepairResult,
+) -> None:
+    async with session_factory() as db:
+        user = await crud.get_user_by_id(db, user_id)
+        if user is None:
+            return
+        today = app_today(now, user.timezone_name)
+    try:
+        async with session_factory() as db:
+            user = await crud.get_user_by_id(db, user_id)
+            if user is None:
+                return
+            repaired, left = await _name_strava_rides(db, user, today)
+            await db.commit()
+    except Exception:
+        # As in :func:`_repair_user`: tried on three days, then given up.
+        async with session_factory() as db:
+            for row in await _strava_candidates(db, user_id, today):
+                result.strava_left += count_attempt(row, today)
+            await db.commit()
+        raise
+    result.strava_repaired += repaired
+    result.strava_left += left
+
+
+async def _repair_strava_rides(
+    session_factory: async_sessionmaker[AsyncSession],
+    now: datetime,
+    result: RepairResult,
+) -> None:
+    """Read the type off the names of the stored Strava rides (see the module)."""
+    async with session_factory() as db:
+        user_ids = await crud.get_user_ids_with_rides_typed_cycling(db, "strava")
+    for user_id in user_ids:
+        try:
+            await _repair_strava_user(session_factory, user_id, now, result)
+        except Exception:
+            result.strava_failed += 1
+            logger.warning(
+                "Ride type repair by name failed user=%s", user_id, exc_info=True
+            )
+    if result.strava_repaired or result.strava_left or result.strava_failed:
+        logger.info(
+            "Ride type repair by name finished repaired=%s left=%s failed=%s",
+            result.strava_repaired,
+            result.strava_left,
+            result.strava_failed,
+        )
 
 
 async def _repair_user(
@@ -351,9 +463,14 @@ async def run_ride_type_repair(
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     pause_s: float = PAUSE_BETWEEN_FETCHES_S,
 ) -> RepairResult:
-    """One run over every athlete with an intervals.icu connection that syncs."""
+    """One run: the Strava rides by their name, then intervals.icu's by its list.
+
+    The list is asked for every athlete with a connection that syncs. The names
+    are in the database, so neither a connection nor a backoff matters to them.
+    """
     current = now or datetime.now(timezone.utc)
     result = RepairResult()
+    await _repair_strava_rides(session_factory, current, result)
     if BACKOFF.active(current):
         result.skipped_for_backoff = True
         return result
