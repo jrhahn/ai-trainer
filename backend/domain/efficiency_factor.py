@@ -24,7 +24,12 @@ Everything therefore hinges on *comparable* rides. A ride counts only when it is
 The stream quality is measured when the ride is analysed and stored with the
 other per-ride signals (``RideMetric.perf_signals``); the streams themselves are
 not kept, so a ride analysed before this existed carries no quality figures and
-does not count. Nothing here re-fetches anything.
+does not count until the background backfill has fetched its stream once more
+(``services.ef_hr_quality_backfill``). The backfill stores its figures on
+``RideMetric.hr_quality``, not on ``perf_signals``, which the performance-model
+inference reads; :func:`stored_hr_quality` reads either, and
+:func:`needs_hr_quality_backfill` says which rides it fetches. Nothing here
+re-fetches anything.
 
 The trend compares the median EF of the last :data:`EF_WINDOW_DAYS` days with
 the median of the window before, and says nothing until each window holds
@@ -100,6 +105,30 @@ HR_COVERAGE_KEY = "hr_coverage"
 HR_SPIKE_SHARE_KEY = "hr_spike_share"
 HR_VALID_AVG_KEY = "hr_valid_avg"
 
+# -- The backfill for rides analysed before the quality figures existed -------
+
+# Set on ``hr_quality`` when the backfill fetched a ride's stream and could not
+# measure it, so the ride is not fetched again on every run. The value says why.
+# (The first backfill, ai-trainer-ops#389's follow-up, set it on
+# ``perf_signals``; a ride marked there stays marked.)
+HR_QUALITY_BACKFILL_KEY = "hr_quality_backfill"
+# The stream came back without any series to measure.
+BACKFILL_NO_STREAM = "no_stream"
+# The stream came back without a heart-rate series lined up with the time.
+BACKFILL_NO_HEART_RATE = "no_heart_rate"
+# The provider failed transiently on every one of the allowed attempts.
+BACKFILL_FAILED = "failed"
+# Transient failures (an outage, a timeout) counted per ride and day, so one bad
+# night does not mark a ride for good and a ride that always fails is not retried
+# forever.
+HR_QUALITY_BACKFILL_ATTEMPTS_KEY = "hr_quality_backfill_attempts"
+HR_QUALITY_BACKFILL_MAX_ATTEMPTS = 3
+# The day of the last counted attempt: at most one counts per day.
+HR_QUALITY_BACKFILL_LAST_ATTEMPT_KEY = "hr_quality_backfill_last_attempt"
+# Rows the EF endpoint reads at most: its 16 weeks hold far fewer activities
+# than this for anyone short of a professional. The backfill reads the same.
+EFFICIENCY_HISTORY_ROW_LIMIT = 500
+
 
 def hr_stream_quality(hr: list, time: list) -> dict | None:
     """How usable a heart-rate stream is, as the keys stored on ``perf_signals``.
@@ -152,8 +181,12 @@ def ride_date(row: object) -> date | None:
         return None
 
 
-def comparable_ride_ef(row: object) -> float | None:
-    """The ride's EF when it is comparable (see the module), else ``None``."""
+def _steady_endurance_np(row: object) -> float | None:
+    """The ride's normalized power when everything but its heart rate fits.
+
+    A bike ride the power model describes, long enough, steady and at endurance
+    intensity (see the module); ``None`` otherwise.
+    """
     if not power_model_applies(getattr(row, "sport_type", None)):
         return None
     duration = _number(getattr(row, "duration_seconds", None))
@@ -170,8 +203,55 @@ def comparable_ride_ef(row: object) -> float | None:
         EF_MIN_INTENSITY_FACTOR <= intensity <= EF_MAX_INTENSITY_FACTOR
     ):
         return None
-    signals = getattr(row, "perf_signals", None)
-    if not isinstance(signals, dict):
+    return np_w
+
+
+def _dict(value: object) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def stored_hr_quality(row: object) -> dict | None:
+    """The ride's heart-rate quality figures, wherever they were stored.
+
+    A fresh analysis stores them on ``perf_signals``; the backfill on
+    ``hr_quality``. The analysis's figures win when both are there: they are the
+    later measurement of the same stream. ``None`` when neither holds any.
+    """
+    for blob in (
+        _dict(getattr(row, "perf_signals", None)),
+        _dict(getattr(row, "hr_quality", None)),
+    ):
+        if HR_COVERAGE_KEY in blob:
+            return blob
+    return None
+
+
+def needs_hr_quality_backfill(row: object) -> bool:
+    """Whether the backfill should fetch this ride's stream to measure its HR.
+
+    Only a ride that would count once measured: everything but the heart rate
+    fits (:func:`_steady_endurance_np`), neither place holds quality figures
+    yet, and no earlier fetch marked it. Neither the stored average heart rate
+    nor the stored signals are asked: older rides often lack both while the
+    stream has a heart rate, so the stream decides.
+    """
+    if _steady_endurance_np(row) is None:
+        return False
+    if stored_hr_quality(row) is not None:
+        return False
+    return not any(
+        HR_QUALITY_BACKFILL_KEY in _dict(getattr(row, name, None))
+        for name in ("hr_quality", "perf_signals")
+    )
+
+
+def comparable_ride_ef(row: object) -> float | None:
+    """The ride's EF when it is comparable (see the module), else ``None``."""
+    np_w = _steady_endurance_np(row)
+    if np_w is None:
+        return None
+    signals = stored_hr_quality(row)
+    if signals is None:
         return None
     coverage = _number(signals.get(HR_COVERAGE_KEY))
     spikes = _number(signals.get(HR_SPIKE_SHARE_KEY))

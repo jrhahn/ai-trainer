@@ -40,7 +40,14 @@ class IntervalsDataUnavailable(Exception):
     genuine empty/absent response (permanent non-success) still returns ``{}``.
     Standalone (not an ``IntervalsAPIError``) so it does not trip the fatal
     import-level handler. See #352 (parallels #325).
+
+    ``status_code`` is the provider's answer when there was one (``None`` for a
+    network failure), so a caller can tell a rate limit (429) from an outage.
     """
+
+    def __init__(self, message: str = "", *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 class IntervalsActivityNotFound(Exception):
@@ -197,7 +204,8 @@ async def fetch_activity_detail(api_key: str, activity_id: Any) -> dict[str, Any
         raise IntervalsAuthError("Intervals.icu credentials were rejected")
     if _is_transient_intervals_status(resp.status_code):
         raise IntervalsDataUnavailable(
-            f"transient Intervals.icu status {resp.status_code} for activity {activity_id}"
+            f"transient Intervals.icu status {resp.status_code} for activity {activity_id}",
+            status_code=resp.status_code,
         )
     if resp.status_code == 404:
         raise IntervalsActivityNotFound(f"Intervals.icu has no activity {activity_id}")
@@ -223,7 +231,8 @@ async def fetch_activity_streams(api_key: str, activity_id: Any) -> dict[str, An
         raise IntervalsAuthError("Intervals.icu credentials were rejected")
     if _is_transient_intervals_status(resp.status_code):
         raise IntervalsDataUnavailable(
-            f"transient Intervals.icu status {resp.status_code} for activity {activity_id}"
+            f"transient Intervals.icu status {resp.status_code} for activity {activity_id}",
+            status_code=resp.status_code,
         )
     if not resp.is_success:
         return {}
