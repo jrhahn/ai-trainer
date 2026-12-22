@@ -24,7 +24,9 @@ Everything therefore hinges on *comparable* rides. A ride counts only when it is
 The stream quality is measured when the ride is analysed and stored with the
 other per-ride signals (``RideMetric.perf_signals``); the streams themselves are
 not kept, so a ride analysed before this existed carries no quality figures and
-does not count. Nothing here re-fetches anything.
+does not count until the background backfill has fetched its stream once more
+(``services.ef_hr_quality_backfill``); :func:`needs_hr_quality_backfill` says
+which rides it fetches. Nothing here re-fetches anything.
 
 The trend compares the median EF of the last :data:`EF_WINDOW_DAYS` days with
 the median of the window before, and says nothing until each window holds
@@ -100,6 +102,26 @@ HR_COVERAGE_KEY = "hr_coverage"
 HR_SPIKE_SHARE_KEY = "hr_spike_share"
 HR_VALID_AVG_KEY = "hr_valid_avg"
 
+# -- The backfill for rides analysed before the quality figures existed -------
+
+# Set on ``perf_signals`` when the backfill fetched a ride's stream and could not
+# measure it, so the ride is not fetched again on every run. The value says why.
+HR_QUALITY_BACKFILL_KEY = "hr_quality_backfill"
+# The stream came back without a usable power and time series.
+BACKFILL_NO_STREAM = "no_stream"
+# The stream came back without a heart-rate series lined up with the power.
+BACKFILL_NO_HEART_RATE = "no_heart_rate"
+# The provider failed transiently on every one of the allowed attempts.
+BACKFILL_FAILED = "failed"
+# Transient failures (an outage, a timeout) counted per ride, so one bad night
+# does not mark a ride for good and a ride that always fails is not retried
+# forever.
+HR_QUALITY_BACKFILL_ATTEMPTS_KEY = "hr_quality_backfill_attempts"
+HR_QUALITY_BACKFILL_MAX_ATTEMPTS = 3
+# Rows the EF endpoint reads at most: its 16 weeks hold far fewer activities
+# than this for anyone short of a professional. The backfill reads the same.
+EFFICIENCY_HISTORY_ROW_LIMIT = 500
+
 
 def hr_stream_quality(hr: list, time: list) -> dict | None:
     """How usable a heart-rate stream is, as the keys stored on ``perf_signals``.
@@ -152,8 +174,12 @@ def ride_date(row: object) -> date | None:
         return None
 
 
-def comparable_ride_ef(row: object) -> float | None:
-    """The ride's EF when it is comparable (see the module), else ``None``."""
+def _steady_endurance_np(row: object) -> float | None:
+    """The ride's normalized power when everything but its heart rate fits.
+
+    A bike ride the power model describes, long enough, steady and at endurance
+    intensity (see the module); ``None`` otherwise.
+    """
     if not power_model_applies(getattr(row, "sport_type", None)):
         return None
     duration = _number(getattr(row, "duration_seconds", None))
@@ -169,6 +195,35 @@ def comparable_ride_ef(row: object) -> float | None:
     if intensity is None or not (
         EF_MIN_INTENSITY_FACTOR <= intensity <= EF_MAX_INTENSITY_FACTOR
     ):
+        return None
+    return np_w
+
+
+def needs_hr_quality_backfill(row: object) -> bool:
+    """Whether the backfill should fetch this ride's stream to measure its HR.
+
+    Only a ride that would count once measured: everything but the heart rate
+    fits (:func:`_steady_endurance_np`), its stored signals hold no quality
+    figures yet, and no earlier fetch marked it. The stored average heart rate
+    is not asked: older rides often lack it while the stream has one, so the
+    stream decides.
+
+    Only rides whose analysis stored signals at all (a power stream was there):
+    a blob written onto a ride without one would read as a ride with a power
+    envelope to everything else that reads ``perf_signals``.
+    """
+    if _steady_endurance_np(row) is None:
+        return False
+    signals = getattr(row, "perf_signals", None)
+    if not isinstance(signals, dict) or not signals:
+        return False
+    return HR_COVERAGE_KEY not in signals and HR_QUALITY_BACKFILL_KEY not in signals
+
+
+def comparable_ride_ef(row: object) -> float | None:
+    """The ride's EF when it is comparable (see the module), else ``None``."""
+    np_w = _steady_endurance_np(row)
+    if np_w is None:
         return None
     signals = getattr(row, "perf_signals", None)
     if not isinstance(signals, dict):

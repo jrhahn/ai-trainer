@@ -81,9 +81,8 @@ async def get_metrics_history(
     )
 
 
-# Rows read for the Efficiency Factor chart: its 16 weeks hold far fewer
-# activities than this for anyone short of a professional.
-EFFICIENCY_HISTORY_ROW_LIMIT = 500
+# Rows read for the Efficiency Factor chart; the backfill reads the same.
+EFFICIENCY_HISTORY_ROW_LIMIT = efficiency_factor.EFFICIENCY_HISTORY_ROW_LIMIT
 
 
 @router.get("/efficiency-factor", response_model=schemas.EfficiencyFactorResponse)
