@@ -52,6 +52,7 @@ from services.backfill_pacing import Backoff, Pace, pacer
 from services.dates import app_today
 from services.intervals_service import (
     IntervalsAPIError,
+    IntervalsAuthError,
     fetch_recent_activities,
     intervals_activity_id,
     reported_average_power,
@@ -253,6 +254,16 @@ async def _list_windows(
                 result.provider_unavailable = True
             logger.warning("Ride type repair stopped by intervals.icu: %s", exc)
             break
+        except IntervalsAuthError:
+            # The athlete's to fix, and it says nothing about the rides: no
+            # attempt is counted, so they are repaired once the key works again.
+            # Until then it costs the one request an hour the sync costs too.
+            raise
+        except Exception:
+            # An answer nobody can read is about this athlete's rides only.
+            listing.asked.append((oldest, newest))
+            logger.warning("Ride type repair could not read the list", exc_info=True)
+            break
         listing.activities.extend(activities)
         listing.asked.append((oldest, newest))
     return listing
@@ -366,7 +377,9 @@ async def run_ride_type_repair(
             continue
         result.users += 1
         if result.rate_limited or result.provider_unavailable:
-            # It would fail every further request too.
+            # It would fail every further request too. An outage that is one
+            # athlete's alone holds the others up for this run only: that
+            # athlete's rides were tried and are not asked about again today.
             break
 
     if not result.rate_limited and not result.provider_unavailable:

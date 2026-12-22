@@ -671,3 +671,56 @@ async def test_a_second_request_on_one_day_costs_no_second_attempt(monkeypatch):
     rows = await _rows(user_id)
     assert rows["i11"].sport_type == "MountainBikeRide"
     assert rows["i10"].source_metadata[repair.ATTEMPTS_KEY] == 1
+
+
+@pytest.mark.asyncio
+async def test_a_rejected_key_costs_no_attempt_so_a_new_key_still_repairs(monkeypatch):
+    user_id = await _athlete("type-rekey@example.com")
+    await _ride(user_id, "i10")
+    rejected = _Provider(IntervalsAuthError("rejected"))
+    for day in range(5):
+        await _run(monkeypatch, rejected, now=NOW + timedelta(days=day))
+    assert len(rejected.asked) == 5
+    later = NOW + timedelta(days=6)
+    result = await _run(monkeypatch, _Provider([_listed("i10")]), now=later)
+    assert result.repaired == 1
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_answer_is_given_up_and_stops_nobody_else(monkeypatch):
+    ids = sorted(
+        [
+            await _athlete("type-odd-a@example.com"),
+            await _athlete("type-odd-b@example.com"),
+        ]
+    )
+    for user_id in ids:
+        await _ride(user_id, "i10")
+    provider = _Provider(ValueError("no JSON"), [_listed("i10")])
+    result = await _run(monkeypatch, provider)
+    assert (result.repaired, result.provider_unavailable) == (1, False)
+    broken = _Provider(ValueError("no JSON"))
+    for day in range(1, 5):
+        await _run(monkeypatch, broken, now=NOW + timedelta(days=day))
+    row = (await _rows(ids[0]))["i10"]
+    assert row.source_metadata[repair.REPAIR_KEY] == repair.GAVE_UP
+    assert len(broken.asked) == 2  # with the first run's, three days
+
+
+@pytest.mark.asyncio
+async def test_an_outage_of_one_athlete_holds_the_next_up_for_one_run(monkeypatch):
+    ids = sorted(
+        [
+            await _athlete("type-out-a@example.com"),
+            await _athlete("type-out-b@example.com"),
+        ]
+    )
+    for user_id in ids:
+        await _ride(user_id, "i10")
+    down = IntervalsAPIError("x", status_code=503)
+    first = await _run(monkeypatch, _Provider(down))
+    assert first.provider_unavailable and first.repaired == 0
+    provider = _Provider([_listed("i10")])
+    second = await _run(monkeypatch, provider, now=NOW + timedelta(minutes=1))
+    assert (len(provider.asked), second.repaired) == (1, 1)
+    assert (await _rows(ids[1]))["i10"].sport_type == "MountainBikeRide"
