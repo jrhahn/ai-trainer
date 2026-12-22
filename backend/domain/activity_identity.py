@@ -63,6 +63,31 @@ CYCLING_SPORT_TYPES = frozenset(
     }
 )
 
+# The provider sport types that name a mountain bike. Strava and intervals.icu
+# both say "MountainBikeRide" (and "EMountainBikeRide" for the assisted one).
+MOUNTAIN_BIKE_SPORT_TYPES = frozenset({"mountainbikeride", "emountainbikeride", "mtb"})
+
+
+def _sport_key(sport_type: str | None) -> str:
+    return re.sub(r"[^a-z0-9]", "", normalize_activity_text(sport_type))
+
+
+def is_bike_ride(sport_type: str | None) -> bool:
+    """Whether the stored sport type affirmatively names a bike ride.
+
+    Stricter than :func:`power_model_applies`: a missing or catch-all label is
+    no evidence of which bike a power meter sat on (ai-trainer-ops#399).
+    """
+    key = _sport_key(sport_type)
+    return bool(key) and (
+        key in CYCLING_SPORT_TYPES or activity_family(sport_type) == "cycling"
+    )
+
+
+def is_mountain_bike_ride(sport_type: str | None) -> bool:
+    """Whether the stored sport type names a mountain-bike ride (ai-trainer-ops#399)."""
+    return _sport_key(sport_type) in MOUNTAIN_BIKE_SPORT_TYPES
+
 
 def activity_sport_type(activity: Mapping[str, Any]) -> str | None:
     """The sport an activity payload claims, or ``None`` when it claims none.

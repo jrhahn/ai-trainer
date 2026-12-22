@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, Field, computed_field, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    computed_field,
+    field_validator,
+    model_validator,
+)
 
-from domain import plan_compliance, ride_purpose_question
+from domain import plan_compliance, power_correction, ride_purpose_question
 from schemas.base import CamelModel
 from schemas.plan_day import PlanDayUpdateSchema, _normalise_strava_sport_type
 from schemas.profile import (
@@ -120,6 +126,68 @@ class MovedSessionOffer(CamelModel):
     swapped_title: Optional[str] = None
 
 
+class PowerCorrectionApplied(CamelModel):
+    """What a power-meter correction did to a ride (ai-trainer-ops#399).
+
+    The ride's own power fields are the corrected ones; these are what the
+    meter measured, for expert mode to show beside them.
+    """
+
+    deviation_pct: float
+    raw_avg_power_w: Optional[int] = None
+    raw_normalized_power_w: Optional[int] = None
+
+
+def _applied_correction(stored: Any) -> Optional[PowerCorrectionApplied]:
+    if not isinstance(stored, dict) or stored.get("deviation_pct") is None:
+        return None
+    raw = stored.get("raw") if isinstance(stored.get("raw"), dict) else {}
+    return PowerCorrectionApplied(
+        deviation_pct=stored["deviation_pct"],
+        raw_avg_power_w=raw.get(power_correction.RAW_AVG),
+        raw_normalized_power_w=raw.get(power_correction.RAW_NP),
+    )
+
+
+class PowerMeterCorrectionInput(CamelModel):
+    """A period of wrong power readings, as the athlete enters it (ai-trainer-ops#399).
+
+    ``deviation_pct`` is how much the meter showed too much: 18 means it showed
+    18 % more than the truth, so true power = measured / 1.18. Negative when it
+    showed too little. Both dates are inclusive; no ``start_date`` reaches back
+    to the first ride.
+    """
+
+    ride_kind: Literal["mountain_bike", "other_bike"]
+    start_date: Optional[date] = None
+    end_date: date
+    deviation_pct: float
+
+    @model_validator(mode="after")
+    def _check(self) -> "PowerMeterCorrectionInput":
+        if self.start_date is not None and self.start_date > self.end_date:
+            raise ValueError("The start date must not be after the end date.")
+        if not power_correction.deviation_is_valid(self.deviation_pct):
+            raise ValueError(
+                "The deviation must be above -50 % and at most 100 %, and not 0."
+            )
+        return self
+
+
+class PowerMeterCorrectionSchema(CamelModel):
+    id: str
+    ride_kind: str
+    start_date: Optional[str] = None
+    end_date: str
+    deviation_pct: float
+
+
+class PowerMeterCorrectionsResponse(CamelModel):
+    corrections: list[PowerMeterCorrectionSchema]
+    # How many stored rides a create, edit or delete derived again.
+    recomputed_rides: int = 0
+
+
 class RideMetricSchema(CamelModel):
     strava_activity_id: int
     activity_source: str = "strava"
@@ -197,6 +265,18 @@ class RideMetricSchema(CamelModel):
     matched_plan_snapshot: Optional[Any] = None
     matched_at: Optional[datetime] = None
     moved_session_offer: Optional[MovedSessionOffer] = None
+    # Set when a power-meter correction covers this ride: its power fields above
+    # are corrected, and this carries what was measured (ai-trainer-ops#399).
+    power_correction: Optional[PowerCorrectionApplied] = None
+
+    @field_validator("power_correction", mode="before")
+    @classmethod
+    def _read_power_correction(cls, value: Any) -> Any:
+        if isinstance(value, PowerCorrectionApplied) or value is None:
+            return value
+        if isinstance(value, dict) and "raw" not in value:
+            return value
+        return _applied_correction(value)
 
     @computed_field  # type: ignore[prop-decorator]
     @property

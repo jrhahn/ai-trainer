@@ -3460,7 +3460,7 @@ def weather_section(scenario: Scenario, today: date) -> str:
 def _matched(ride: dict, day: dict) -> dict:
     """``ride`` as the matcher stores it once linked to the plan's ``day``:
     the link, the day's snapshot, and the badge ``score_and_label`` gives it
-    (``ride_matching``, ``metrics_service._rescore_compliance_badges``)."""
+    (``ride_matching``, ``metrics_service.rescore_compliance_badges``)."""
     score, label = plan_compliance.score_and_label(SimpleNamespace(**ride), day)
     return {
         **ride,

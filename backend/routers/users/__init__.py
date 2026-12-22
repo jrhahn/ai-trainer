@@ -18,6 +18,7 @@ from . import (
     memory,
     metrics,
     plan,
+    power_corrections,
     profile,
     races,
     strength,
@@ -38,5 +39,6 @@ for _module in (
     metrics,
     location,
     fit,
+    power_corrections,
 ):
     router.include_router(_module.router)

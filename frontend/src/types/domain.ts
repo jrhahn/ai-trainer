@@ -366,6 +366,14 @@ export interface RideMetricPoint {
    *  the card's "why this rating" reads these (ai-trainer-ops#390). Null when
    *  the backend has not scored the ride. */
   matchComponents?: MatchComponent[] | null
+  /** Set when a power-meter correction covers this ride (ai-trainer-ops#399):
+   *  the power fields above are corrected, and this carries what the meter
+   *  measured. Expert mode shows it beside the ride. */
+  powerCorrection?: {
+    deviationPct: number
+    rawAvgPowerW?: number | null
+    rawNormalizedPowerW?: number | null
+  } | null
   planMatchStatus?: 'unmatched' | 'auto_matched' | 'ambiguous' | 'manual_matched'
   matchedPlanDate?: string | null
   matchedPlanSnapshot?: Partial<TrainingDay> | null

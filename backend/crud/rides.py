@@ -195,6 +195,7 @@ async def upsert_ride_metric(
     classification_confidence: str | None = None,
     classification_reason: str | None = None,
     perf_signals: dict | None = None,
+    power_correction: dict | None = None,
     summary: str | None = None,
 ) -> models.RideMetric:
     """Insert or update a RideMetric row by stable activity identity."""
@@ -240,6 +241,10 @@ async def upsert_ride_metric(
         classification_confidence=classification_confidence,
         classification_reason=classification_reason,
         perf_signals=perf_signals,
+        # Written with the power columns on every store, so a ride stored again
+        # never pairs corrected watts with no record of what was measured, or
+        # the reverse (ai-trainer-ops#399).
+        power_correction=power_correction,
         summary=summary,
     )
     # Only what was reported. Every import path re-runs on every sync, and not

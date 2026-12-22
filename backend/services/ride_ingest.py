@@ -31,6 +31,7 @@ from services import (
     logged_sessions,
     metrics_service,
     plan_pipeline,
+    power_correction,
     reported_effort,
     rides_pipeline,
 )
@@ -141,6 +142,15 @@ def _price(
     return metrics, unpriced
 
 
+def _price_as_measured(ride: dict, ftp: float, athlete: dict) -> dict | None:
+    """One ride priced as it came in, for the figures its meter measured (#399)."""
+    try:
+        priced = build_ride_metrics_chain([ride], ftp, **athlete)
+    except Exception:  # noqa: BLE001 - the main pricing reports the ride
+        return None
+    return priced[0] if priced else None
+
+
 async def replay_load_chain(db: AsyncSession, user_id: str) -> None:
     """Rewrite every stored ride's fitness and fatigue in date order (#156, #278)."""
     metrics_service.replay_load_chain(
@@ -178,6 +188,28 @@ async def ingest_rides(
 
     await reported_effort.annotate_from_logs(db, user.id, rides)
 
+    athlete = dict(
+        max_heart_rate=heart_rate_caution.analysis_max_heart_rate(
+            user.max_heart_rate, user.heart_rate_targets_off
+        ),
+        resting_heart_rate=user.resting_heart_rate,
+        threshold_pace_seconds_per_km=await metrics_service.get_effective_threshold_pace(
+            db, user
+        ),
+    )
+
+    # A ride a power-meter correction covers is priced at true power, after its
+    # measured figures were kept (ai-trainer-ops#399). The ride's watts are
+    # replaced in place, so what reads the rides after the ingest (the history
+    # import's FTP estimate, the review of a matched ride) reads them corrected.
+    periods = await power_correction.load_periods(db, user.id)
+    if periods:
+        power_correction.prepare_ride_inputs(
+            rides,
+            periods,
+            lambda ride: _price_as_measured(ride, ftp, athlete),
+        )
+
     latest = await crud.get_latest_ride_metric(db, user.id)
     metrics, unpriced = _price(
         rides,
@@ -187,19 +219,16 @@ async def ingest_rides(
         # since then decay it (ai-trainer-ops#342).
         ledger_date=str(latest.activity_date)[:10] if latest is not None else None,
         one_at_a_time=policy.price_each_ride_alone,
-        max_heart_rate=heart_rate_caution.analysis_max_heart_rate(
-            user.max_heart_rate, user.heart_rate_targets_off
-        ),
-        resting_heart_rate=user.resting_heart_rate,
-        threshold_pace_seconds_per_km=await metrics_service.get_effective_threshold_pace(
-            db, user
-        ),
+        **athlete,
     )
     rides_by_id = {ride["strava_activity_id"]: ride for ride in rides}
     for metric in metrics:
         ride = rides_by_id.get(metric["strava_activity_id"])
         if ride is not None:
             apply_summary_fallback(metric, ride)
+        metric["power_correction"] = (
+            ride.get(power_correction.RIDE_INPUT_KEY) if ride is not None else None
+        )
         await crud.upsert_ride_metric(db, user.id, **metric)
 
     # The chain was seeded from the newest stored row. A ride dated on or before

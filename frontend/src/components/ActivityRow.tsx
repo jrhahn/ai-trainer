@@ -13,6 +13,7 @@ import RatingExplanation from './RatingExplanation'
 import SessionPurposeQuestion from './SessionPurposeQuestion'
 import { WeatherIcon } from './WeatherBadge'
 import { RideLoadInRow } from './RideLoad'
+import { PowerCorrectionInRow } from './PowerCorrectionNote'
 import { setRideLegs } from '../services/user'
 import { sportTypeText } from '../utils/activityType'
 import { enteredActivitySlot } from '../utils/enteredActivity'
@@ -133,6 +134,7 @@ export default function ActivityRow({
           <span className="shrink-0 text-gray-500">{formatDuration(ride.durationSeconds)}</span>
         )}
         <RideLoadInRow ride={ride} />
+        <PowerCorrectionInRow ride={ride} />
         {enteredActivitySlot(ride) != null && (
           <button
             type="button"

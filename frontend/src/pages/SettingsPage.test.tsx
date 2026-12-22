@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -55,6 +55,7 @@ vi.mock('../hooks/useImportProgress', () => ({
 
 // What the athlete trains for, as a marker: the card itself has its own tests.
 vi.mock('../components/MotivationModelSettings', () => ({ default: () => <p>motivation-card</p> }))
+vi.mock('../components/settings/PowerCorrectionCard', () => ({ default: () => <p>power-correction-card</p> }))
 
 vi.mock('../components/AIKeySettings', () => ({
   default: () => <div data-testid="ai-key-settings-stub" />,
@@ -200,6 +201,15 @@ describe('SettingsPage', () => {
     useAppStore.setState({ isExpertMode: true })
     setup()
     expect(screen.getByText('motivation-card')).toBeInTheDocument()
+  })
+
+  it('offers the power meter correction under Activities in expert mode only (ai-trainer-ops#399)', () => {
+    setup()
+    expect(screen.queryByText('power-correction-card')).not.toBeInTheDocument()
+    cleanup()
+    useAppStore.setState({ isExpertMode: true })
+    setup()
+    expect(document.querySelector('#settings-activities')).toContainElement(screen.getByText('power-correction-card'))
   })
 
   it('renders the AI provider section', () => {

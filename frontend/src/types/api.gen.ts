@@ -1042,6 +1042,12 @@ export type PlanTranslationsResponse = {
   translations?: Record<string, string>
 }
 
+export type PowerCorrectionApplied = {
+  deviationPct: number
+  rawAvgPowerW?: number | null
+  rawNormalizedPowerW?: number | null
+}
+
 export type PowerCurveBandSchema = {
   high: number
   low: number
@@ -1059,6 +1065,26 @@ export type PowerCurveResponse = {
 export type PowerDurationPointSchema = {
   seconds: number
   watts: number
+}
+
+export type PowerMeterCorrectionInput = {
+  deviationPct: number
+  endDate: string
+  rideKind: "mountain_bike" | "other_bike"
+  startDate?: string | null
+}
+
+export type PowerMeterCorrectionSchema = {
+  deviationPct: number
+  endDate: string
+  id: string
+  rideKind: string
+  startDate?: string | null
+}
+
+export type PowerMeterCorrectionsResponse = {
+  corrections: PowerMeterCorrectionSchema[]
+  recomputedRides?: number
 }
 
 export type PowerRange = {
@@ -1266,6 +1292,7 @@ export type RideMetricSchema = {
   movedSessionOffer?: MovedSessionOffer | null
   normalizedPowerW?: number | null
   planMatchStatus?: string
+  powerCorrection?: PowerCorrectionApplied | null
   purposeQuestionOpen: boolean
   purposeQuestionStatus?: string | null
   ridePurpose?: string | null
