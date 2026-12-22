@@ -17,6 +17,7 @@ import TrainingAnswersSettings from '../components/TrainingAnswersSettings'
 import ProfileFields from '../components/settings/ProfileFields'
 import HeartRateFields from '../components/settings/HeartRateFields'
 import DataSources from '../components/settings/DataSources'
+import PowerCorrectionCard from '../components/settings/PowerCorrectionCard'
 import AiProviderCard from '../components/settings/AiProviderCard'
 import { ExportCard } from '../components/settings/AccountData'
 import AccountCard from '../components/settings/AccountCard'
@@ -171,6 +172,10 @@ export default function SettingsPage() {
 
         <Section id="activities">
           <DataSources />
+
+          {/* Periods in which the power meter read wrong (ai-trainer-ops#399):
+              expert mode, like the other figures power is made into. */}
+          {isExpertMode && <PowerCorrectionCard />}
         </Section>
 
         <Section id="coach">

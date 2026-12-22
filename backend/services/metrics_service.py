@@ -324,7 +324,7 @@ def _recalculate_metric_chain(
     return updated
 
 
-def _rescore_compliance_badges(all_metrics: list[models.RideMetric]) -> None:
+def rescore_compliance_badges(all_metrics: list[models.RideMetric]) -> None:
     """Re-derive each matched ride's badge from its freshly recomputed metrics.
 
     An FTP change or a duration correction moves TSS and intensity factor, which
@@ -376,7 +376,7 @@ async def recalculate_metrics_for_user(
 
     threshold_pace = await get_effective_threshold_pace(db, user)
     updated = _recalculate_metric_chain(all_metrics, ftp_value, threshold_pace)
-    _rescore_compliance_badges(all_metrics)
+    rescore_compliance_badges(all_metrics)
 
     await _rebuild_metric_snapshots(db, user, all_metrics, ftp_value)
     await refresh_rider_assessment_feedback(db, user, all_metrics[-1], ftp_value)

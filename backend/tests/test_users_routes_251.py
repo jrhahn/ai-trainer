@@ -35,6 +35,7 @@ ROUTES = (
     "DELETE /api/v1/users/me/inquiries/{inquiry_id} delete_athlete_inquiry_api_v1_users_me_inquiries__inquiry_id__delete",
     "DELETE /api/v1/users/me/memory clear_all_memory_api_v1_users_me_memory_delete",
     "DELETE /api/v1/users/me/open-questions/{question_id} delete_athlete_open_question_api_v1_users_me_open_questions__question_id__delete",
+    "DELETE /api/v1/users/me/power-corrections/{correction_id} delete_power_correction_api_v1_users_me_power_corrections__correction_id__delete",
     "DELETE /api/v1/users/me/predictions/{prediction_id} delete_athlete_prediction_api_v1_users_me_predictions__prediction_id__delete",
     "DELETE /api/v1/users/me/race-events/{event_id} delete_race_event_api_v1_users_me_race_events__event_id__delete",
     "DELETE /api/v1/users/me/states/{state_id} remove_state_api_v1_users_me_states__state_id__delete",
@@ -63,6 +64,7 @@ ROUTES = (
     "GET /api/v1/users/me/plan get_plan_api_v1_users_me_plan_get",
     "GET /api/v1/users/me/plan-history get_plan_history_api_v1_users_me_plan_history_get",
     "GET /api/v1/users/me/plan-history/stats get_plan_history_stats_api_v1_users_me_plan_history_stats_get",
+    "GET /api/v1/users/me/power-corrections list_power_corrections_api_v1_users_me_power_corrections_get",
     "GET /api/v1/users/me/predictions list_athlete_predictions_api_v1_users_me_predictions_get",
     "GET /api/v1/users/me/race-events get_race_events_api_v1_users_me_race_events_get",
     "GET /api/v1/users/me/ride-metrics-history get_ride_metrics_history_api_v1_users_me_ride_metrics_history_get",
@@ -91,6 +93,7 @@ ROUTES = (
     "POST /api/v1/users/me/inquiries/{inquiry_id}/answer answer_athlete_inquiry_api_v1_users_me_inquiries__inquiry_id__answer_post",
     "POST /api/v1/users/me/inquiries/{inquiry_id}/dismiss dismiss_athlete_inquiry_api_v1_users_me_inquiries__inquiry_id__dismiss_post",
     "POST /api/v1/users/me/moved-session/{strava_activity_id} answer_moved_session_api_v1_users_me_moved_session__strava_activity_id__post",
+    "POST /api/v1/users/me/power-corrections create_power_correction_api_v1_users_me_power_corrections_post",
     "POST /api/v1/users/me/race-events create_race_event_api_v1_users_me_race_events_post",
     "POST /api/v1/users/me/race/clear clear_profile_race_api_v1_users_me_race_clear_post",
     "POST /api/v1/users/me/recalculate-metrics recalculate_metrics_api_v1_users_me_recalculate_metrics_post",
@@ -109,6 +112,7 @@ ROUTES = (
     "PUT /api/v1/users/me/memory-privacy update_memory_privacy_settings_api_v1_users_me_memory_privacy_put",
     "PUT /api/v1/users/me/motivation-model save_motivation_model_api_v1_users_me_motivation_model_put",
     "PUT /api/v1/users/me/plan save_plan_api_v1_users_me_plan_put",
+    "PUT /api/v1/users/me/power-corrections/{correction_id} update_power_correction_api_v1_users_me_power_corrections__correction_id__put",
     "PUT /api/v1/users/me/race-events/{event_id} update_race_event_api_v1_users_me_race_events__event_id__put",
 )
 

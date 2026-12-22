@@ -22,6 +22,7 @@ export const WEIGHT_HISTORY_QUERY_KEY = 'motivation-weight-history'
 
 // Settings cards
 export const HOME_LOCATION_QUERY_KEY = 'athlete-home-location'
+export const POWER_CORRECTIONS_QUERY_KEY = 'power-corrections'
 export const COACH_REVIEW_CONSENT_QUERY_KEY = 'coach-review-consent'
 export const AI_KEY_QUERY_KEY = 'ai-key-status'
 export const TOTP_QUERY_KEY = 'totp-status'

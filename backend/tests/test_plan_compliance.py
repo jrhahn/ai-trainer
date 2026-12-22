@@ -305,7 +305,7 @@ def test_recalculating_metrics_rescores_the_badge():
     """
     from services.metrics_service import (
         _recalculate_metric_chain,
-        _rescore_compliance_badges,
+        rescore_compliance_badges,
     )
 
     ride = models.RideMetric(
@@ -321,17 +321,17 @@ def test_recalculating_metrics_rescores_the_badge():
 
     # At 320 W FTP those 160 W are IF 0.50 — a genuine recovery spin.
     _recalculate_metric_chain([ride], 320)
-    _rescore_compliance_badges([ride])
+    rescore_compliance_badges([ride])
     assert ride.match_label == "Close to plan"
 
     # At 200 W FTP the same watts are IF 0.80, which is no longer recovery.
     _recalculate_metric_chain([ride], 200)
-    _rescore_compliance_badges([ride])
+    rescore_compliance_badges([ride])
     assert ride.match_label == "Very different"
 
 
 def test_rescoring_leaves_unmatched_rides_alone():
-    from services.metrics_service import _rescore_compliance_badges
+    from services.metrics_service import rescore_compliance_badges
 
     ride = models.RideMetric(
         user_id="u",
@@ -341,5 +341,5 @@ def test_rescoring_leaves_unmatched_rides_alone():
         duration_seconds=4539,
         matched_plan_snapshot=None,
     )
-    _rescore_compliance_badges([ride])
+    rescore_compliance_badges([ride])
     assert ride.match_label is None

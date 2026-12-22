@@ -372,6 +372,9 @@ class User(Base):
     home_location: Mapped["AthleteHomeLocation | None"] = relationship(
         back_populates="user", uselist=False, cascade="all, delete-orphan"
     )
+    power_meter_corrections: Mapped[list["PowerMeterCorrection"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
     strava_token: Mapped["StravaToken | None"] = relationship(
         back_populates="user", uselist=False, cascade="all, delete-orphan"
     )
@@ -2182,6 +2185,14 @@ class RideMetric(Base):
     # persisted so the cross-workout inference engine (#476) can aggregate them
     # without re-fetching streams. NULL when no usable stream was available.
     perf_signals: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # A power-meter correction applied to this ride (ai-trainer-ops#399):
+    # ``{"deviation_pct": 18.0, "raw": {...}}``, the raw block holding what the
+    # meter measured (average and normalized power, the provider's load, the
+    # power keys of ``perf_signals`` and the summary). The power columns above
+    # then hold the corrected figures, so every reader gets true power without
+    # knowing about corrections, and a changed or deleted correction derives
+    # them again from the raw block. NULL means the columns are as measured.
+    power_correction: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     coach_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     user_note: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -2230,6 +2241,36 @@ class RideMetric(Base):
     )
 
     user: Mapped["User"] = relationship(back_populates="ride_metrics")
+
+
+class PowerMeterCorrection(Base):
+    """A period in which the athlete's power meter read wrong (ai-trainer-ops#399).
+
+    "On the mountain bike, until this date, the meter showed 18 % too much."
+    ``ride_kind`` is one of ``domain.power_correction.RIDE_KINDS``, matched
+    against a ride's stored sport type. Both dates are inclusive ISO dates; an
+    empty ``start_date`` reaches back to the first ride. The rides it covers
+    carry the measured figures in ``RideMetric.power_correction``.
+    """
+
+    __tablename__ = "power_meter_corrections"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id"), nullable=False, index=True
+    )
+    ride_kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    start_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    end_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    deviation_pct: Mapped[float] = mapped_column(Float, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+    user: Mapped["User"] = relationship(back_populates="power_meter_corrections")
 
 
 class LlmCall(Base):

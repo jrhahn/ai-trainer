@@ -13,7 +13,7 @@ import crud
 import models
 from config import settings
 from domain.ride_summary import build_rule_based_summary
-from services import ride_ingest, rides_pipeline
+from services import power_correction, ride_ingest, rides_pipeline
 from services.analysis import (
     classify_from_provider_intervals,
     classify_ride_confidence_and_reason,
@@ -361,6 +361,11 @@ async def _reclassify_unknown_intervals_rides(
             provider_intervals = normalize_provider_intervals(detail)
             if not provider_intervals:
                 continue
+            # The provider's intervals are as measured; a ride a power-meter
+            # correction covers is classified at true power (ai-trainer-ops#399).
+            provider_intervals = power_correction.intervals_at_true_power(
+                provider_intervals, row.power_correction
+            )
             purpose, work = classify_from_provider_intervals(provider_intervals, ftp)
             if purpose == "unknown":
                 continue

@@ -67,6 +67,12 @@ from .experiments import (
     suggest_athlete_experiment,
     update_athlete_experiment,
 )
+from .power_corrections import (
+    create_power_meter_correction,
+    delete_power_meter_correction,
+    get_power_meter_correction,
+    list_power_meter_corrections,
+)
 from .home_location import (
     get_athlete_home_location,
     upsert_athlete_home_location,
@@ -370,6 +376,10 @@ __all__ = [
     "get_athlete_context",
     "get_athlete_experiment",
     "get_athlete_home_location",
+    "create_power_meter_correction",
+    "delete_power_meter_correction",
+    "get_power_meter_correction",
+    "list_power_meter_corrections",
     "get_athlete_hypothesis",
     "get_athlete_inquiry",
     "get_athlete_memory_fact",
