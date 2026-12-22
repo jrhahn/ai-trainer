@@ -525,3 +525,34 @@ def test_the_job_is_registered_with_the_app():
 
     source = inspect.getsource(main.lifespan)
     assert "register(ef_hr_quality_backfill_job(async_session_maker))" in source
+
+
+@pytest.mark.asyncio
+async def test_rides_done_before_a_stop_are_still_counted(monkeypatch):
+    await _athlete("ef-partial@example.com", rides=3)
+    provider = _Provider(
+        [_streams(), _streams(hr=False), IntervalsDataUnavailable("x", status_code=429)]
+    )
+    result = await _run(monkeypatch, provider)
+    assert result.rate_limited
+    assert (result.measured, result.marked) == (1, 1)
+
+
+@pytest.mark.asyncio
+async def test_an_outage_after_a_pause_keeps_the_doubling(monkeypatch):
+    await _athlete("ef-alternate@example.com", rides=2)
+    hour = backfill.RATE_LIMIT_BACKOFF_S
+    await _run(monkeypatch, _Provider([IntervalsDataUnavailable("x", status_code=429)]))
+    later = NOW + timedelta(seconds=hour)
+    await _run(
+        monkeypatch,
+        _Provider([IntervalsDataUnavailable("x", status_code=502)]),
+        now=later,
+    )
+    assert backfill.BACKOFF.streak == 1
+    await _run(
+        monkeypatch,
+        _Provider([IntervalsDataUnavailable("x", status_code=429)]),
+        now=later,
+    )
+    assert backfill.BACKOFF.until == later + timedelta(seconds=2 * hour)

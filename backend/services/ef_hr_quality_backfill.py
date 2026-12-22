@@ -222,15 +222,19 @@ async def backfill_user(
     pace: Pace,
     today: date,
     limit: int = RIDES_PER_USER,
+    result: BackfillResult | None = None,
 ) -> BackfillResult:
     """Fetch and measure up to ``limit`` of one athlete's rides.
+
+    Counts into ``result`` when given, so the rides done before a raise are
+    still counted by the caller.
 
     Commits after every ride, so a later failure cannot undo a mark. Raises
     :class:`RateLimited` on a 429 and :class:`ProviderUnavailable` on any other
     transient failure, after counting it on the ride; an auth error from the
     provider propagates and ends this athlete's turn.
     """
-    result = BackfillResult()
+    result = result if result is not None else BackfillResult()
     token = user.intervals_token
     if token is None:
         return result
@@ -261,6 +265,11 @@ async def backfill_user(
         else:
             result.marked += 1
     return result
+
+
+def _tally(total: BackfillResult, user: BackfillResult) -> None:
+    total.measured += user.measured
+    total.marked += user.marked
 
 
 async def run_ef_hr_quality_backfill(
@@ -296,16 +305,19 @@ async def run_ef_hr_quality_backfill(
             user = await crud.get_user_by_id(db, user_id)
             if user is None:
                 continue
+            user_result = BackfillResult()
             try:
-                user_result = await backfill_user(
+                await backfill_user(
                     db,
                     user,
                     pace=pace,
                     today=app_today(current, user.timezone_name),
                     limit=rides_per_user,
+                    result=user_result,
                 )
             except RateLimited:
                 await db.rollback()
+                _tally(result, user_result)
                 BACKOFF.hit(current)
                 result.rate_limited = True
                 logger.warning(
@@ -315,6 +327,7 @@ async def run_ef_hr_quality_backfill(
                 )
                 break
             except ProviderUnavailable:
+                _tally(result, user_result)
                 result.provider_unavailable = True
                 logger.warning(
                     "EF HR-quality backfill stopped: intervals.icu unavailable",
@@ -324,15 +337,17 @@ async def run_ef_hr_quality_backfill(
             except Exception:
                 await db.rollback()
                 result.failed += 1
+                _tally(result, user_result)
                 logger.warning(
                     "EF HR-quality backfill failed user=%s", user_id, exc_info=True
                 )
                 continue
         result.users += 1
-        result.measured += user_result.measured
-        result.marked += user_result.marked
+        _tally(result, user_result)
 
-    if not result.rate_limited:
+    # Only a run that met neither a 429 nor an outage ends the pause, so a
+    # provider that alternates between the two keeps the doubling.
+    if not result.rate_limited and not result.provider_unavailable:
         BACKOFF.clear()
     logger.info(
         "EF HR-quality backfill finished users=%s measured=%s marked=%s "
