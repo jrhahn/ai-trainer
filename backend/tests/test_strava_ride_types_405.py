@@ -13,7 +13,7 @@ import pytest
 import crud
 import models
 from domain import power_correction as pc
-from domain.activity_identity import bike_type_in_strava_default_name
+from domain.activity_identity import sport_type_in_strava_default_name
 from routers import strava as strava_router
 from services import (
     activity_sync,
@@ -110,7 +110,7 @@ def _counts(result: repair.RepairResult) -> tuple[int, int, int]:
 @pytest.mark.parametrize("part", ["Morning", "Lunch", "Afternoon", "Evening", "Night"])
 def test_stravas_own_name_states_the_type(part):
     name = f"{part} Mountain Bike Ride"
-    assert bike_type_in_strava_default_name(name) == "MountainBikeRide"
+    assert sport_type_in_strava_default_name(name) == "MountainBikeRide"
 
 
 @pytest.mark.parametrize(
@@ -130,7 +130,7 @@ def test_stravas_own_name_states_the_type(part):
     ],
 )
 def test_any_other_name_states_nothing(name):
-    assert bike_type_in_strava_default_name(name) is None
+    assert sport_type_in_strava_default_name(name) is None
 
 
 # -- Stored rides -------------------------------------------------------------

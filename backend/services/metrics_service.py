@@ -7,6 +7,8 @@ can be tested and reused independently of the HTTP layer.
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
+from collections.abc import Iterable
 from datetime import date as _date
 from datetime import datetime, timezone
 
@@ -202,6 +204,34 @@ async def _rebuild_metric_snapshots(
     if newest_snapshot is not None and preserved_map_5min is not None:
         newest_snapshot.map_5min = preserved_map_5min
         await db.flush()
+
+
+async def refresh_fitness_chart(
+    db: AsyncSession, user_id: str, rides: Iterable[models.RideMetric], since: str
+) -> None:
+    """Bring the chart's stored fitness values from ``since`` on up to the chain.
+
+    A recalculation writes one snapshot per ride, on the ride's day. A day that
+    has more of them than rides now loses the surplus.
+    """
+    by_day: dict[_date, list[models.RideMetric]] = defaultdict(list)
+    for ride in rides:
+        if ride.activity_date >= since:
+            by_day[_date.fromisoformat(ride.activity_date[:10])].append(ride)
+    snapshots: dict[_date, list[models.AthleteMetricSnapshot]] = defaultdict(list)
+    for snapshot in await crud.get_recalculated_metric_snapshots(db, user_id):
+        snapshots[snapshot.recorded_at.date()].append(snapshot)
+    for day, day_rides in by_day.items():
+        stored = snapshots.get(day, [])
+        for snapshot, ride in zip(stored, day_rides):
+            snapshot.ctl = round(ride.ctl_after, 1)
+            snapshot.atl = round(ride.atl_after, 1)
+            snapshot.tsb = round(ride.tsb_after, 1)
+            snapshot.ctl_by_sport = ride.ctl_by_sport
+        for surplus in stored[len(day_rides) :]:
+            # The 5-minute power the plausibility check reads is on one of them.
+            if surplus.map_5min is None:
+                await db.delete(surplus)
 
 
 async def refresh_rider_assessment_feedback(

@@ -25,10 +25,8 @@ database, runs once a day, and finds nothing once the pairs are merged.
 from __future__ import annotations
 
 import logging
-from collections import defaultdict
-from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import inspect as sa_inspect
@@ -181,34 +179,6 @@ async def merge_into(
     await db.delete(copy)
 
 
-async def _refresh_chart(
-    db: AsyncSession, user_id: str, rides: Iterable[models.RideMetric], since: str
-) -> None:
-    """Bring the chart's stored fitness values from ``since`` on up to the chain.
-
-    A recalculation writes one snapshot per ride, on the ride's day. A day that
-    has more of them than rides now loses the surplus.
-    """
-    by_day: dict[date, list[models.RideMetric]] = defaultdict(list)
-    for ride in rides:
-        if ride.activity_date >= since:
-            by_day[date.fromisoformat(ride.activity_date[:10])].append(ride)
-    snapshots: dict[date, list[models.AthleteMetricSnapshot]] = defaultdict(list)
-    for snapshot in await crud.get_recalculated_metric_snapshots(db, user_id):
-        snapshots[snapshot.recorded_at.date()].append(snapshot)
-    for day, day_rides in by_day.items():
-        stored = snapshots.get(day, [])
-        for snapshot, ride in zip(stored, day_rides):
-            snapshot.ctl = round(ride.ctl_after, 1)
-            snapshot.atl = round(ride.atl_after, 1)
-            snapshot.tsb = round(ride.tsb_after, 1)
-            snapshot.ctl_by_sport = ride.ctl_by_sport
-        for surplus in stored[len(day_rides) :]:
-            # The 5-minute power the plausibility check reads is on one of them.
-            if surplus.map_5min is None:
-                await db.delete(surplus)
-
-
 async def merge_duplicates_for_user(
     db: AsyncSession, user: models.User
 ) -> tuple[int, int]:
@@ -232,7 +202,7 @@ async def merge_duplicates_for_user(
     rides = await crud.get_all_ride_metrics_ordered(db, user.id)
     metrics_service.replay_load_chain(rides)
     metrics_service.rescore_compliance_badges([kept for kept, _copy in pairs])
-    await _refresh_chart(db, user.id, rides, since)
+    await metrics_service.refresh_fitness_chart(db, user.id, rides, since)
     await db.flush()
 
     # Best-effort, as after a power correction: the merge stands without it, and

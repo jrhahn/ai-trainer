@@ -27,12 +27,19 @@ nobody asked for this, so no feedback is rewritten and no model is called.
 not asked: a server may keep its direct connection switched off
 (``STRAVA_ENABLED``), and most athletes have none. The stored row holds no other
 word of Strava's than the name, so only a name Strava made up itself counts, and
-only one that says which bike
-(:func:`domain.activity_identity.bike_type_in_strava_default_name`). Every other
+only one that says the type
+(:func:`domain.activity_identity.sport_type_in_strava_default_name`). Every other
 ride stays "cycling", is marked :data:`NO_TYPE_IN_NAME` and counted in the log.
 The average power is left alone. Rows stored before 2026-06-11 carried no source
 and were all labelled Strava, uploaded .fit files among them; those are named
 "FIT …", so their name never matches.
+
+**Strength sessions among them** (ai-trainer-ops#407). Until May 2026 the
+activity list read the type from a field its schema did not have, and stored every
+activity as "cycling", whatever the sport. One that Strava named "… Weight Training" becomes a "WeightTraining", and everything
+the row says because it was a ride is written as the ingest writes it for a
+strength session (:func:`_make_strength_session`). One with power figures is no
+strength session, whatever its name, and stays.
 
 **Bounds.** One list request covers :data:`WINDOW_DAYS` days, at most
 :data:`WINDOWS_PER_USER` per athlete per run, one run every
@@ -56,9 +63,19 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 import crud
 import models
 from domain import power_correction as pc
-from domain.activity_identity import bike_type_in_strava_default_name, is_bike_ride
-from domain.training_load import LOAD_SOURCE_PROVIDER
-from services import metrics_service, power_correction, ride_equipment
+from domain.activity_identity import (
+    is_bike_ride,
+    non_cycling_classification,
+    sport_type_in_strava_default_name,
+)
+from domain.ride_summary import build_rule_based_summary
+from domain.training_load import (
+    LOAD_SOURCE_DURATION,
+    LOAD_SOURCE_POWER,
+    LOAD_SOURCE_PROVIDER,
+    duration_training_load,
+)
+from services import metrics_service, power_correction, ride_equipment, ride_matching
 from services.backfill_pacing import Backoff, Pace, pacer
 from services.dates import app_today
 from services.intervals_service import (
@@ -93,7 +110,12 @@ LAST_ATTEMPT_KEY = "type_repair_last_attempt"
 MAX_ATTEMPTS = 3
 NO_BIKE_TYPE = "no_bike_type"
 GAVE_UP = "gave_up"
-NO_TYPE_IN_NAME = "no_type_in_name"
+# Says which names were looked for, so a row is looked at once per set of names.
+# When ``sport_type_in_strava_default_name`` learns a new one, this gets a new value
+# and the old one joins the marks below.
+NO_TYPE_IN_NAME = "no_type_in_name_2"
+# Read for the mountain bike only (ai-trainer-ops#405): looked at once more.
+_OUTDATED_NAME_MARKS = frozenset({"no_type_in_name"})
 
 BACKOFF = Backoff()
 
@@ -235,6 +257,7 @@ def _set_type(row: models.RideMetric, sport_type: str) -> None:
     metadata = dict(row.source_metadata or {})
     metadata.pop(ATTEMPTS_KEY, None)
     metadata.pop(LAST_ATTEMPT_KEY, None)
+    metadata.pop(REPAIR_KEY, None)
     row.source_metadata = metadata or None
 
 
@@ -320,9 +343,61 @@ async def _derive(
     if not repaired:
         return
     await db.flush()
-    await power_correction.apply_power_corrections(db, user, quiet=True)
+    corrected = await power_correction.apply_power_corrections(db, user, quiet=True)
+    off_the_bike = [row for row in repaired if not is_bike_ride(row.sport_type)]
+    if off_the_bike:
+        # Their load counts for another sport now, corrected rides or not.
+        rides = await crud.get_all_ride_metrics_ordered(db, user.id)
+        if not corrected:
+            metrics_service.replay_load_chain(rides)
+        await metrics_service.refresh_fitness_chart(
+            db, user.id, rides, min(row.activity_date for row in off_the_bike)
+        )
     # A ride off the road is scored without its watts.
     metrics_service.rescore_compliance_badges(repaired)
+
+
+def _has_power(row: models.RideMetric) -> bool:
+    # ``perf_signals`` of a bike ride exist only where there was a power stream.
+    return bool(
+        row.avg_power_w is not None
+        or row.normalized_power_w is not None
+        or row.perf_signals
+        or row.power_correction
+        or row.tss_source == LOAD_SOURCE_POWER
+    )
+
+
+async def _make_strength_session(
+    db: AsyncSession, row: models.RideMetric, sport_type: str
+) -> None:
+    """Write what follows the type on the row itself, as the ingest would.
+
+    Only a load assumed from the duration depends on the sport; one from heart
+    rate, effort or the provider stays. What the athlete said it was stays too,
+    and so do all notes. The load chain is :func:`_derive`'s.
+    """
+    _set_type(row, sport_type)
+    if row.tss_source == LOAD_SOURCE_DURATION:
+        row.tss = duration_training_load(
+            duration_seconds=row.duration_seconds, sport_type=sport_type
+        )
+    purpose, confidence, reason = non_cycling_classification(sport_type)
+    await crud.update_ride_metric_classification(
+        row,
+        ride_purpose=purpose,
+        classification_confidence=confidence,
+        classification_reason=reason,
+    )
+    row.summary = build_rule_based_summary(
+        row.ride_purpose,
+        float(row.duration_seconds or 0),
+        None,
+        row.tss,
+        [],
+        tss_source=row.tss_source,
+    )
+    await ride_matching.unmatch_from_other_sport(db, row)
 
 
 async def _strava_candidates(
@@ -332,7 +407,7 @@ async def _strava_candidates(
     return [
         row
         for row in await crud.get_rides_typed_cycling(db, user_id, "strava")
-        if REPAIR_KEY not in (row.source_metadata or {})
+        if (row.source_metadata or {}).get(REPAIR_KEY) in {None, *_OUTDATED_NAME_MARKS}
         and (row.source_metadata or {}).get(LAST_ATTEMPT_KEY) != today.isoformat()
     ]
 
@@ -344,13 +419,16 @@ async def _name_strava_rides(
     repaired: list[models.RideMetric] = []
     left = 0
     for row in await _strava_candidates(db, user.id, today):
-        sport_type = bike_type_in_strava_default_name(row.activity_name)
-        if sport_type is None:
-            _mark(row, NO_TYPE_IN_NAME)
-            left += 1
-        else:
+        sport_type = sport_type_in_strava_default_name(row.activity_name)
+        if sport_type is not None and is_bike_ride(sport_type):
             _set_type(row, sport_type)
             repaired.append(row)
+        elif sport_type is not None and not _has_power(row):
+            await _make_strength_session(db, row, sport_type)
+            repaired.append(row)
+        else:
+            _mark(row, NO_TYPE_IN_NAME)
+            left += 1
     await _derive(db, user, repaired)
     return len(repaired), left
 

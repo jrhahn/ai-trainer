@@ -168,6 +168,27 @@ def _session_accepts_ride(session: dict, ride: models.RideMetric) -> bool:
     return actual == schemas.day_sport(session)
 
 
+async def unmatch_from_other_sport(db: AsyncSession, ride: models.RideMetric) -> None:
+    """Take ``ride`` off a planned session of another sport, as the matcher would.
+
+    For a stored activity that was given its real sport type
+    (:mod:`services.ride_type_repair`). Judged on the session the row remembers:
+    the plan no longer holds a day that old, and matching the date again without
+    it would unmatch the day's other activities too. A match made by hand is the
+    athlete's word and stays.
+    """
+    session = ride.matched_plan_snapshot
+    if (
+        ride.plan_match_status == MATCH_MANUAL
+        or not _is_training_day(session)
+        or _session_accepts_ride(session, ride)
+    ):
+        return
+    await crud.update_ride_match(
+        db, ride, status=MATCH_UNMATCHED, **_label_fields(ride, None)
+    )
+
+
 def _session_duration_cost(session: dict, ride: models.RideMetric) -> float:
     """How far ``ride``'s duration sits outside ``session``'s planned window.
 
