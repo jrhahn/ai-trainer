@@ -357,6 +357,68 @@ async def test_every_other_match_stays(status, session):
         assert getattr(row, column) == getattr(before, column), column
 
 
+async def _plan(user_id: str, *sessions: dict) -> None:
+    async with TestSessionLocal() as db:
+        await crud.upsert_training_plan(db, user_id, list(sessions))
+        await db.commit()
+
+
+async def _two_on_one_day(email: str) -> str:
+    """A ride (1) and, on the same day, the strength session (2) that had taken
+    the planned ride."""
+    user_id = await _athlete(email)
+    for number, name, sport in ((2, NAME, "cycling"), (1, RIDE_NAME, "Ride")):
+        await _ingest(user_id, number, name, sport)
+    await _change(user_id, 2, activity_date=_day(1))
+    planned = _session("endurance")
+    for number, status in ((1, MATCH_UNMATCHED), (2, MATCH_AUTO)):
+        await _change(
+            user_id,
+            number,
+            plan_match_status=status,
+            matched_plan_date=_day(1),
+            matched_plan_snapshot=planned,
+        )
+    return user_id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("strength_planned", [False, True])
+async def test_a_day_the_plan_still_holds_is_matched_again(strength_planned):
+    user_id = await _two_on_one_day("strength-day@example.com")
+    ride, strength = _session("endurance"), {**_session("strength"), "slot": 1}
+    await _plan(user_id, ride, *([strength] if strength_planned else []))
+
+    assert await _run() == (1, 0, 0)
+
+    rows = await _rows(user_id)
+    assert rows[1].plan_match_status == MATCH_AUTO
+    assert rows[1].matched_plan_snapshot["workoutType"] == "endurance"
+    assert rows[1].match_label == "As planned"
+    if strength_planned:
+        assert rows[2].plan_match_status == MATCH_AUTO
+        assert rows[2].matched_plan_snapshot["workoutType"] == "strength"
+        assert rows[2].match_label == "As planned"
+    else:
+        assert rows[2].plan_match_status == MATCH_UNMATCHED
+        assert (rows[2].matched_plan_snapshot, rows[2].match_label) == (None, None)
+
+
+@pytest.mark.asyncio
+async def test_on_a_day_the_plan_dropped_only_the_repaired_row_changes():
+    user_id = await _two_on_one_day("strength-dropped@example.com")
+    await _change(user_id, 1, plan_match_status=MATCH_AUTO, matched_plan_slot=0)
+    await _plan(user_id, {**_session("endurance"), "date": _day(0)})
+    before = (await _rows(user_id))[1]
+
+    assert await _run() == (1, 0, 0)
+
+    rows = await _rows(user_id)
+    assert rows[2].plan_match_status == MATCH_UNMATCHED
+    assert rows[1].plan_match_status == MATCH_AUTO
+    assert rows[1].matched_plan_snapshot == before.matched_plan_snapshot
+
+
 # -- What follows, once -------------------------------------------------------
 
 

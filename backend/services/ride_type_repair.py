@@ -36,10 +36,11 @@ and were all labelled Strava, uploaded .fit files among them; those are named
 
 **Strength sessions among them** (ai-trainer-ops#407). Until May 2026 the
 activity list read the type from a field its schema did not have, and stored every
-activity as "cycling", whatever the sport. One that Strava named "… Weight Training" becomes a "WeightTraining", and everything
-the row says because it was a ride is written as the ingest writes it for a
-strength session (:func:`_make_strength_session`). One with power figures is no
-strength session, whatever its name, and stays.
+activity as "cycling", whatever the sport. One that Strava named "… Weight
+Training" becomes a "WeightTraining", and everything the row says because it was a
+ride is written as the ingest writes it for a strength session
+(:func:`_make_strength_session`). One with power figures is no strength session,
+whatever its name, and stays.
 
 **Bounds.** One list request covers :data:`WINDOW_DAYS` days, at most
 :data:`WINDOWS_PER_USER` per athlete per run, one run every
@@ -353,6 +354,7 @@ async def _derive(
         await metrics_service.refresh_fitness_chart(
             db, user.id, rides, min(row.activity_date for row in off_the_bike)
         )
+        await ride_matching.rematch_after_sport_change(db, user.id, off_the_bike)
     # A ride off the road is scored without its watts.
     metrics_service.rescore_compliance_badges(repaired)
 
@@ -368,14 +370,12 @@ def _has_power(row: models.RideMetric) -> bool:
     )
 
 
-async def _make_strength_session(
-    db: AsyncSession, row: models.RideMetric, sport_type: str
-) -> None:
+async def _make_strength_session(row: models.RideMetric, sport_type: str) -> None:
     """Write what follows the type on the row itself, as the ingest would.
 
     Only a load assumed from the duration depends on the sport; one from heart
     rate, effort or the provider stays. What the athlete said it was stays too,
-    and so do all notes. The load chain is :func:`_derive`'s.
+    and so do all notes. The load chain and the plan match are :func:`_derive`'s.
     """
     _set_type(row, sport_type)
     if row.tss_source == LOAD_SOURCE_DURATION:
@@ -397,7 +397,6 @@ async def _make_strength_session(
         [],
         tss_source=row.tss_source,
     )
-    await ride_matching.unmatch_from_other_sport(db, row)
 
 
 async def _strava_candidates(
@@ -424,7 +423,7 @@ async def _name_strava_rides(
             _set_type(row, sport_type)
             repaired.append(row)
         elif sport_type is not None and not _has_power(row):
-            await _make_strength_session(db, row, sport_type)
+            await _make_strength_session(row, sport_type)
             repaired.append(row)
         else:
             _mark(row, NO_TYPE_IN_NAME)
