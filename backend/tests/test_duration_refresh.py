@@ -352,7 +352,7 @@ async def test_refresh_user_durations_applies_and_recalculates(monkeypatch):
     metric = _corrupted_intervals_metric()
     db = _FakeDB()
 
-    async def fake_corrected(db_, user, *, since=None, measures=None):
+    async def fake_corrected(db_, user, *, since=None, measures=None, listed=None):
         return [(metric, 30491, 15914)]
 
     async def fake_recalc(db_, user):
@@ -378,7 +378,7 @@ async def test_refresh_user_durations_dry_run_does_not_mutate(monkeypatch):
     original = metric.duration_seconds
     db = _FakeDB()
 
-    async def fake_corrected(db_, user, *, since=None, measures=None):
+    async def fake_corrected(db_, user, *, since=None, measures=None, listed=None):
         return [(metric, original, 15914)]
 
     async def boom(*a, **k):  # pragma: no cover - must not run on a dry run
@@ -403,7 +403,7 @@ async def test_refresh_user_durations_survives_missing_ftp(monkeypatch):
     metric = _corrupted_intervals_metric()
     db = _FakeDB()
 
-    async def fake_corrected(db_, user, *, since=None, measures=None):
+    async def fake_corrected(db_, user, *, since=None, measures=None, listed=None):
         return [(metric, 30491, 15914)]
 
     async def no_ftp(db_, user):

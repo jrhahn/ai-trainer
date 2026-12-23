@@ -43,7 +43,7 @@ from sqlalchemy.orm import selectinload
 import crud
 import models
 from config import settings
-from services import metrics_service
+from services import metrics_service, ride_equipment
 from services.activity_imports import reported_distance_km, reported_elevation_m
 from services.intervals_service import fetch_recent_activities, intervals_activity_id
 from services.scheduler import seconds_until_next_daily_run
@@ -136,6 +136,7 @@ async def fetch_intervals_moving_times(
     oldest: date,
     newest: date,
     measures: Measures | None = None,
+    listed: list[dict] | None = None,
 ) -> dict[float, int]:
     """Return ``{float(intervals_activity_id): moving_time}`` over the range.
 
@@ -145,6 +146,8 @@ async def fetch_intervals_moving_times(
     activities = await fetch_recent_activities(
         api_key, athlete_id, oldest=oldest, newest=newest
     )
+    if listed is not None:
+        listed.extend(activities)
     moving_by_key: dict[float, int] = {}
     for activity in activities:
         moving = activity.get("moving_time")
@@ -184,11 +187,13 @@ async def corrected_durations(
     *,
     since: date | None = None,
     measures: Measures | None = None,
+    listed: list[dict] | None = None,
 ) -> list[tuple[models.RideMetric, int, int]]:
     """Return ``(metric, old, new)`` for every ride whose duration should change.
 
     ``since`` restricts the work to rides on/after that date (used by the daily
     refresh); ``None`` covers the whole history (used by the backfill CLI).
+    ``listed`` collects the activities intervals.icu answered with.
     """
     metrics = await crud.get_all_ride_metrics_ordered(db, user.id)
     metrics = [m for m in metrics if _within_window(m, since)]
@@ -226,6 +231,7 @@ async def corrected_durations(
                 oldest=min(dates) - INTERVALS_WINDOW_PADDING,
                 newest=max(dates) + INTERVALS_WINDOW_PADDING,
                 measures=measures,
+                listed=listed,
             )
             for metric in intervals_metrics:
                 moving = moving_by_key.get(float(metric.strava_activity_id))
@@ -247,7 +253,10 @@ async def refresh_user_durations(
         return 0, 0
 
     measures: Measures = {}
-    changes = await corrected_durations(db, user, since=since, measures=measures)
+    listed: list[dict] = []
+    changes = await corrected_durations(
+        db, user, since=since, measures=measures, listed=listed
+    )
     for metric, old, new in changes:
         _log_change(metric, old, new)
         if apply:
@@ -255,6 +264,9 @@ async def refresh_user_durations(
     filled = await fill_missing_measures(db, user, measures, since=since, apply=apply)
     if filled:
         logger.info("  user=%s: distance/elevation filled on %s rides", user.id, filled)
+    if apply:
+        # The same list names the bike and the power meter (ai-trainer-ops#403).
+        await ride_equipment.store_listed(db, user.id, listed)
 
     recalculated = 0
     if changes and apply:

@@ -1244,6 +1244,11 @@ export type ResolveRideMatchResponse = {
   ride: RideMetricSchema
 }
 
+export type RideEquipment = {
+  bike?: string | null
+  powerMeter?: string | null
+}
+
 export type RideFeedbackRequest = {
   externalActivityId?: string | null
   legs?: "fresh" | "normal" | "heavy" | null
@@ -1278,6 +1283,7 @@ export type RideMetricSchema = {
   ctlBySport?: Record<string, number> | null
   distanceKm?: number | null
   durationSeconds?: number | null
+  equipment?: RideEquipment | null
   externalActivityId?: string | null
   feelLegs?: string | null
   ftpUsed?: number | null
@@ -1292,7 +1298,9 @@ export type RideMetricSchema = {
   movedSessionOffer?: MovedSessionOffer | null
   normalizedPowerW?: number | null
   planMatchStatus?: string
+  powerCorrectable: boolean
   powerCorrection?: PowerCorrectionApplied | null
+  powerCorrectionRule: "period" | "ride" | "off" | null
   purposeQuestionOpen: boolean
   purposeQuestionStatus?: string | null
   ridePurpose?: string | null
@@ -1313,6 +1321,18 @@ export type RideMetricSchema = {
   weatherSource?: string | null
   weatherTemperatureC?: number | null
   weatherWindSpeedKph?: number | null
+}
+
+export type RidePowerCorrectionRequest = {
+  deviationPct?: number | null
+  externalActivityId?: string | null
+  rule: "period" | "ride" | "off"
+}
+
+export type RidePowerCorrectionResponse = {
+  recomputedRides?: number
+  ride: RideMetricSchema
+  stravaActivityId: number
 }
 
 export type RidePurposeAnswerRequest = {

@@ -19,7 +19,7 @@ import models
 import schemas
 from config import settings
 from database import async_session_maker, get_db
-from services import heart_rate_caution, ride_ingest
+from services import heart_rate_caution, power_correction, ride_ingest
 from services.analysis import estimate_ftp_over_time
 from services.activity_imports import (
     ImportedActivity,
@@ -409,6 +409,12 @@ async def _run_import_background(
                     # old rows went before anything was fetched, so a failed
                     # list call or an empty answer left the athlete with no
                     # rides at all (review of 2026-11-01, C3, ai-trainer-ops#338).
+                    # What the athlete chose on a ride comes back with it (#403).
+                    choices = await crud.get_ride_power_choices(db, user_id)
+                    for ride in rides:
+                        ride[power_correction.RIDE_CHOICE_KEY] = choices.get(
+                            (ride["activity_source"], ride["external_activity_id"])
+                        )
                     await crud.delete_all_ride_metrics(db, user_id)
                     await crud.delete_athlete_metric_snapshots(db, user_id)
                 result = await ride_ingest.ingest_rides(

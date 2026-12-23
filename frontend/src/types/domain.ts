@@ -374,6 +374,13 @@ export interface RideMetricPoint {
     rawAvgPowerW?: number | null
     rawNormalizedPowerW?: number | null
   } | null
+  /** Which rule the power follows: a period in Settings, a deviation chosen on
+   *  this ride, or "off", chosen on it too. Null: as measured (ai-trainer-ops#403). */
+  powerCorrectionRule?: 'period' | 'ride' | 'off' | null
+  /** Whether a correction can be chosen: a recorded bike ride with power. */
+  powerCorrectable?: boolean
+  /** The bike and the power meter as intervals.icu names them. */
+  equipment?: { bike?: string | null; powerMeter?: string | null } | null
   planMatchStatus?: 'unmatched' | 'auto_matched' | 'ambiguous' | 'manual_matched'
   matchedPlanDate?: string | null
   matchedPlanSnapshot?: Partial<TrainingDay> | null

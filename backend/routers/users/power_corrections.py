@@ -1,5 +1,7 @@
 """The athlete's power-meter corrections, an expert-mode setting (ai-trainer-ops#399).
 
+A period in the settings, or a choice on one ride (ai-trainer-ops#403).
+
 Each create, edit or delete derives the rides it touches again and runs what
 follows a changed load; see :mod:`services.power_correction`.
 """
@@ -24,6 +26,7 @@ OVERLAP_DETAIL = (
     "Change that one instead."
 )
 NOT_FOUND_DETAIL = "No such power meter correction."
+NOT_CORRECTABLE_DETAIL = "Only a recorded bike ride with power can be corrected."
 
 
 def _schema(row: models.PowerMeterCorrection) -> schemas.PowerMeterCorrectionSchema:
@@ -141,3 +144,48 @@ async def delete_power_correction(
     recomputed = await power_correction.apply_power_corrections(db, current_user)
     await db.commit()
     return await _response(db, current_user, recomputed)
+
+
+@router.put(
+    "/ride-power-correction/{strava_activity_id}",
+    response_model=schemas.RidePowerCorrectionResponse,
+)
+async def choose_ride_power_correction(
+    strava_activity_id: int,
+    body: schemas.RidePowerCorrectionRequest,
+    db: AsyncSession = Depends(get_db, scope="function"),
+    current_user: models.User = Depends(auth.get_current_user),
+) -> schemas.RidePowerCorrectionResponse:
+    """Set, change or remove the correction of one ride (ai-trainer-ops#403).
+
+    The choice wins over the periods. The ride is derived again from what was
+    measured, and what a changed load means for the rest follows once.
+    """
+    row = await crud.get_ride_metric_by_identity(
+        db, current_user.id, strava_activity_id, body.external_activity_id
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Ride not found"
+        )
+    # A choice can always be taken back, whatever the ride has become since.
+    if body.rule != "period" and not (
+        pc.is_metered_bike_ride(row.sport_type, row.activity_source)
+        and (row.avg_power_w is not None or row.normalized_power_w is not None)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=NOT_CORRECTABLE_DETAIL
+        )
+    row.power_deviation_choice_pct = {
+        "period": None,
+        "ride": body.deviation_pct,
+        "off": pc.NOT_CORRECTED,
+    }[body.rule]
+    await db.flush()
+    recomputed = await power_correction.apply_power_corrections(db, current_user)
+    await db.commit()
+    return schemas.RidePowerCorrectionResponse(
+        strava_activity_id=strava_activity_id,
+        ride=schemas.RideMetricSchema.model_validate(row, from_attributes=True),
+        recomputed_rides=recomputed,
+    )

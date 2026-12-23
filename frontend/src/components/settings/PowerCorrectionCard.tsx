@@ -4,7 +4,7 @@ import { Pencil, Trash2 } from 'lucide-react'
 import { useShallow } from 'zustand/shallow'
 import { useAuthToken } from '../../hooks/useAuthToken'
 import { useSaveStatus } from '../../hooks/useSaveStatus'
-import { formatNumber, localeTag, useLanguage, useT, type Language } from '../../i18n'
+import { localeTag, useLanguage, useT, type Language } from '../../i18n'
 import {
   EFFICIENCY_FACTOR_QUERY_KEY,
   PERFORMANCE_MODEL_QUERY_KEY,
@@ -14,7 +14,6 @@ import {
   createPowerCorrection,
   deletePowerCorrection,
   fetchPowerCorrections,
-  truePower,
   updatePowerCorrection,
   type PowerCorrectionRideKind,
   type PowerMeterCorrection,
@@ -22,6 +21,8 @@ import {
 } from '../../services/powerCorrections'
 import { fetchMetricsHistory, fetchRideMetricsHistory } from '../../services/user'
 import { useAppStore } from '../../store/useAppStore'
+import { deviationText, signedDeviation, type DeviationDirection } from '../../utils/powerCorrection'
+import DeviationField from '../DeviationField'
 import SaveStatus from '../SaveStatus'
 import { button, card, cardTitle, chip, formLabel, iconButton, iconDeleteButton, input, note } from '../ui'
 
@@ -33,14 +34,12 @@ const KIND_LABEL: Record<PowerCorrectionRideKind, string> = {
   other_bike: 'Other bikes (road, gravel, indoor)',
 }
 
-type Direction = 'high' | 'low'
-
 interface Draft {
   rideKind: PowerCorrectionRideKind
   startDate: string
   endDate: string
   amount: string
-  direction: Direction
+  direction: DeviationDirection
 }
 
 const EMPTY: Draft = { rideKind: 'mountain_bike', startDate: '', endDate: '', amount: '', direction: 'high' }
@@ -53,17 +52,6 @@ function draftFrom(entry: PowerMeterCorrection): Draft {
     amount: String(Math.abs(entry.deviationPct)),
     direction: entry.deviationPct < 0 ? 'low' : 'high',
   }
-}
-
-/** The signed deviation of a draft, or the reason it is not one yet. */
-function draftDeviation(draft: Draft): number | string {
-  const amount = Number(draft.amount.replace(',', '.'))
-  if (!draft.amount.trim() || !Number.isFinite(amount) || amount <= 0) {
-    return 'Enter by how many percent the meter was off.'
-  }
-  if (draft.direction === 'high' && amount > 100) return 'At most 100 % too much.'
-  if (draft.direction === 'low' && amount >= 50) return 'Less than 50 % too little.'
-  return draft.direction === 'low' ? -amount : amount
 }
 
 function inputFrom(draft: Draft, deviationPct: number): PowerMeterCorrectionInput {
@@ -110,7 +98,7 @@ export default function PowerCorrectionCard() {
     enabled: !!authToken,
   })
 
-  const deviation = draftDeviation(draft)
+  const deviation = signedDeviation(draft.amount, draft.direction)
 
   /** Send a change, then reload what it changed: the rides and the charts. */
   const send = (change: () => Promise<{ recomputedRides?: number }>) =>
@@ -163,13 +151,6 @@ export default function PowerCorrectionCard() {
     setDraft((current) => ({ ...current, ...change }))
   }
 
-  const describe = (entry: PowerMeterCorrection) => {
-    const amount = formatNumber(Math.abs(entry.deviationPct), language)
-    return entry.deviationPct < 0
-      ? t('showed {amount} % too little', { amount })
-      : t('showed {amount} % too much', { amount })
-  }
-
   const period = (entry: PowerMeterCorrection) =>
     entry.startDate
       ? t('{from} to {to}', { from: formatDay(entry.startDate, language), to: formatDay(entry.endDate, language) })
@@ -201,7 +182,7 @@ export default function PowerCorrectionCard() {
                 {', '}
                 {period(entry)}
                 {': '}
-                {t('the meter {how}', { how: describe(entry) })}
+                {t('the meter {how}', { how: deviationText(entry.deviationPct, t, language) })}
               </span>
               <button
                 type="button"
@@ -274,41 +255,14 @@ export default function PowerCorrectionCard() {
             </label>
           </div>
 
-          <fieldset>
-            <legend className={formLabel}>{t('The power meter showed')}</legend>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              <span className="relative w-28">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  className={`${input} pr-8`}
-                  aria-label={t('Deviation in percent')}
-                  value={draft.amount}
-                  onChange={(event) => update({ amount: event.target.value })}
-                />
-                <span className="pointer-events-none absolute right-3 top-2 text-sm text-gray-500">%</span>
-              </span>
-              {(['high', 'low'] as Direction[]).map((direction) => (
-                <button
-                  key={direction}
-                  type="button"
-                  className={chip(draft.direction === direction)}
-                  aria-pressed={draft.direction === direction}
-                  onClick={() => update({ direction })}
-                >
-                  {t(direction === 'high' ? 'too much' : 'too little')}
-                </button>
-              ))}
-            </div>
-            {typeof deviation === 'number' && (
-              <p className="mt-1.5 text-sm text-gray-500" data-testid="power-correction-example">
-                {t('{measured} W measured counts as {corrected} W.', {
-                  measured: EXAMPLE_WATTS,
-                  corrected: Math.round(truePower(EXAMPLE_WATTS, deviation)),
-                })}
-              </p>
-            )}
-          </fieldset>
+          <DeviationField
+            amount={draft.amount}
+            direction={draft.direction}
+            deviation={deviation}
+            exampleWatts={EXAMPLE_WATTS}
+            onAmount={(amount) => update({ amount })}
+            onDirection={(direction) => update({ direction })}
+          />
 
           <div className="flex flex-wrap items-center gap-2">
             <button type="submit" className={button} disabled={status.state === 'saving'}>

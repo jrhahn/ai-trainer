@@ -13,6 +13,10 @@ the mountain bike, until this date, the meter showed 18 % too much". Then
 so 18 % too much turns a measured 300 W into 254 W, not into 300 × 0.82 = 246 W.
 A meter that read too little has a negative deviation.
 
+One ride can be told apart from its period (ai-trainer-ops#403): the athlete's
+own deviation for it, or that it is not to be corrected. That choice wins over
+every period; :data:`NOT_CORRECTED` is the deviation that says "as measured".
+
 The measured figures stay stored beside the corrected ones, which take their
 place in the row, so whatever reads a ride reads the corrected watts without
 knowing a correction exists. Changing or deleting the period derives the row
@@ -41,6 +45,10 @@ RIDE_KINDS = (RIDE_KIND_MOUNTAIN_BIKE, RIDE_KIND_OTHER_BIKE)
 # rather than miscalibrated: there is nothing worth keeping in those watts.
 MIN_DEVIATION_PCT = -50.0  # exclusive
 MAX_DEVIATION_PCT = 100.0
+
+# The athlete's choice on one ride that it counts as measured: the meter was off
+# by nothing. No period or own deviation can be 0, so it means only this.
+NOT_CORRECTED = 0.0
 
 # A session the athlete typed in by hand: they wrote the numbers, no meter did.
 LOGGED_SOURCE = "logged"
@@ -133,19 +141,31 @@ def _activity_day(activity_date: str | None) -> date | None:
         return None
 
 
+def is_metered_bike_ride(sport_type: str | None, activity_source: str | None) -> bool:
+    """Whether a correction can apply at all: a bike ride a device recorded."""
+    return activity_source != LOGGED_SOURCE and ride_kind(sport_type) is not None
+
+
 def deviation_for(
     periods: Iterable[CorrectionPeriod],
     *,
     sport_type: str | None,
     activity_date: str | None,
     activity_source: str | None = None,
+    ride_choice: float | None = None,
 ) -> float | None:
-    """The deviation that applies to this ride, or ``None`` when none does."""
-    if activity_source == LOGGED_SOURCE:
+    """The deviation that applies to this ride, or ``None`` when none does.
+
+    ``ride_choice`` is what the athlete chose on the ride itself: a deviation,
+    or :data:`NOT_CORRECTED`. It wins over the periods; ``None`` is no choice.
+    """
+    if not is_metered_bike_ride(sport_type, activity_source):
         return None
+    if ride_choice is not None:
+        return None if ride_choice == NOT_CORRECTED else float(ride_choice)
     kind = ride_kind(sport_type)
     on = _activity_day(activity_date)
-    if kind is None or on is None:
+    if on is None:
         return None
     for period in periods:
         if period.covers(kind, on):

@@ -38,7 +38,7 @@ import crud
 import models
 from domain import duplicate_rides, plan_compliance
 from domain import ride_purpose_question as purpose_question
-from services import athlete_model_inference, metrics_service
+from services import athlete_model_inference, metrics_service, power_correction
 from services.ride_matching import MATCH_AMBIGUOUS, MATCH_AUTO, MATCH_MANUAL
 from services.scheduler import ScheduledJob
 
@@ -59,7 +59,9 @@ _MATCH_COLUMNS = (
     "label_override_auto",
 )
 # Taken over where the kept row has none. No power, load or stream figure: those
-# belong together and to the correction the row stands under.
+# belong together and to the correction the row stands under. The choice of a
+# correction made on the ride is the athlete's word and is carried over; the kept
+# row's figures then follow it (:func:`merge_duplicates_for_user`).
 _FILLED_COLUMNS = (
     "activity_start_datetime",
     "avg_heart_rate_bpm",
@@ -69,6 +71,8 @@ _FILLED_COLUMNS = (
     "feel_legs",
     "purpose_question_status",
     "coach_reviewed_at",
+    "power_deviation_choice_pct",
+    "equipment",
 )
 _PLACE_COLUMNS = ("start_lat", "start_lng")
 _WEATHER_COLUMNS = (
@@ -216,8 +220,13 @@ async def merge_duplicates_for_user(
         return 0, in_doubt
 
     since = min(kept.activity_date for kept, _copy in pairs)
+    periods = await power_correction.load_periods(db, user.id)
+    ftp = metrics_service.get_effective_ftp(user)
     for kept, copy in pairs:
+        chosen_before = kept.power_deviation_choice_pct
         await merge_into(db, kept, copy)
+        if kept.power_deviation_choice_pct != chosen_before:
+            power_correction.reapply_to_row(kept, periods, ftp)
     await db.flush()
 
     rides = await crud.get_all_ride_metrics_ordered(db, user.id)

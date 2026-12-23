@@ -58,7 +58,7 @@ import models
 from domain import power_correction as pc
 from domain.activity_identity import bike_type_in_strava_default_name, is_bike_ride
 from domain.training_load import LOAD_SOURCE_PROVIDER
-from services import metrics_service, power_correction
+from services import metrics_service, power_correction, ride_equipment
 from services.backfill_pacing import Backoff, Pace, pacer
 from services.dates import app_today
 from services.intervals_service import (
@@ -309,6 +309,7 @@ async def _apply(
         elif any(oldest <= day <= newest for oldest, newest in listing.asked):
             marked += count_attempt(row, today)
     await _derive(db, user, repaired)
+    await ride_equipment.store_listed(db, user.id, listing.activities)
     return len(repaired), marked
 
 

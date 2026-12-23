@@ -954,6 +954,26 @@ export const DE: Record<string, string> = {
   // A ride the correction covers, expert mode
   'power corrected': 'Leistung korrigiert',
   'Power corrected: the meter {how}.': 'Leistung korrigiert: Der Powermeter {how}.',
+  // The same chosen on one ride, on its day (ai-trainer-ops#403)
+  'Power corrected for this ride only: the meter {how}.': 'Leistung nur für diese Fahrt korrigiert: Der Powermeter {how}.',
+  'This comes from a period in Settings.': 'Das kommt aus einem Zeitraum in den Einstellungen.',
+  'Power correction switched off for this ride: the power counts as measured.':
+    'Leistungskorrektur für diese Fahrt ausgeschaltet: Es zählt, was gemessen wurde.',
+  'Power not corrected: it counts as measured.': 'Leistung nicht korrigiert: Es zählt, was gemessen wurde.',
+  'Correct the power': 'Leistung korrigieren',
+  'Change the correction': 'Korrektur ändern',
+  'Power correction for this ride': 'Leistungskorrektur für diese Fahrt',
+  'As in Settings': 'Wie in den Einstellungen',
+  'This ride only': 'Nur diese Fahrt',
+  'Do not correct': 'Nicht korrigieren',
+  'If a period in Settings covers this ride, it applies.':
+    'Liegt die Fahrt in einem Zeitraum aus den Einstellungen, gilt dieser.',
+  'The ride counts as measured, even if a period in Settings covers it.':
+    'Es zählt, was gemessen wurde, auch wenn die Fahrt in einem Zeitraum aus den Einstellungen liegt.',
+  'Only a recorded bike ride with power can be corrected.':
+    'Korrigieren lässt sich nur eine aufgezeichnete Radfahrt mit Leistungsdaten.',
+  'Bike: {name}': 'Rad: {name}',
+  'Power meter: {name}': 'Powermeter: {name}',
   'Measured NP {raw} W, counted {value} W.': 'Gemessen NP {raw} W, gewertet {value} W.',
   'Measured average {raw} W, counted {value} W.': 'Gemessen Ø {raw} W, gewertet {value} W.',
   // Settings: profile

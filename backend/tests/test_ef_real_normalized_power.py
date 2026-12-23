@@ -65,6 +65,7 @@ def _row(**fields) -> SimpleNamespace:
         perf_signals=None,
         hr_quality=None,
         power_correction=None,
+        power_deviation_choice_pct=None,
     )
     base.update(fields)
     return SimpleNamespace(**base)
