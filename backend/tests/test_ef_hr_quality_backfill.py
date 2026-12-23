@@ -62,7 +62,7 @@ def _streams(*, hr: bool = True, n: int = 600) -> list[dict]:
 def _row(**fields):
     base = dict(
         activity_date=TODAY.isoformat(),
-        sport_type="cycling",
+        sport_type="Ride",
         duration_seconds=3600,
         normalized_power_w=200,
         avg_power_w=196,
@@ -354,6 +354,7 @@ async def _athlete(
                 activity_source="intervals",
                 external_activity_id=f"{email}-{i}",
                 activity_date=(TODAY - timedelta(days=i)).isoformat(),
+                sport_type="Ride",
                 duration_seconds=3600,
                 normalized_power_w=200,
                 avg_power_w=196,

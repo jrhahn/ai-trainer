@@ -5750,7 +5750,8 @@ def efficiency_factor_section(
         return ""
     lines = [
         "Efficiency Factor (normalized power / average heart rate on comparable "
-        "steady endurance rides of 45 min or more with a clean heart-rate stream; "
+        "endurance rides of 45 min or more, road rides only, outdoors or virtual, "
+        "with fairly even power and a clean heart-rate stream; "
         "computed from recorded rides, treat the figures as fact):",
         f"  {efficiency_factor.trend_statement(trend)}",
     ]

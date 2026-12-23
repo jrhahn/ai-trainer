@@ -44,14 +44,16 @@ def _streams(watts: list[float] | None, *, hr: float = 130.0) -> dict:
 
 
 STEADY = _watts(190, 200)
-SURGING = _watts(100, 240)
+SURGING = _watts(60, 270)
+# As wind and short rises make it: uneven, and within the limit.
+OUTDOORS = _watts(130, 240)
 
 
 def _row(**fields) -> SimpleNamespace:
     base = dict(
         activity_date=DAY.isoformat(),
         activity_source="intervals",
-        sport_type="cycling",
+        sport_type="Ride",
         duration_seconds=N,
         normalized_power_w=195,
         avg_power_w=195,
@@ -179,6 +181,21 @@ def test_the_backfill_reaches_up_to_the_wider_variability_index(np_w, fetched):
     assert ef.needs_hr_quality_backfill(row) is fetched
 
 
+@pytest.mark.parametrize("before", ["cycling", "MountainBikeRide"])
+def test_a_measured_ride_counts_once_its_type_is_corrected(before):
+    """ai-trainer-ops#411: from the stored figures, without another fetch."""
+    row = _row(normalized_power_w=220, avg_power_w=200, sport_type=before)
+    assert ef.needs_hr_quality_backfill(row)
+    backfill.apply_stream_quality(row, _streams(OUTDOORS))
+    np_w, avg_w = ef.stream_power(row)
+    assert 1.05 < np_w / avg_w <= ef.EF_MAX_VARIABILITY_INDEX
+    assert ef.comparable_ride_ef(row) is None
+
+    row.sport_type = "Ride"
+    assert not ef.needs_hr_quality_backfill(row)
+    assert ef.comparable_ride_ef(row) == round(np_w / 130.0, 3)
+
+
 def test_a_ride_above_the_limit_is_measured_and_does_not_count():
     row = _row(normalized_power_w=230, avg_power_w=200, intensity_factor=0.7)
     assert backfill.apply_stream_quality(row, _streams(SURGING)) == backfill.MEASURED
@@ -219,7 +236,7 @@ def test_the_stream_figures_are_the_analysiss():
     time = [float(i) for i in range(N)]
     assert stream_power_figures(SURGING, time) == {
         pc.STREAM_NP_KEY: round(_normalized_power(SURGING, time), 1),
-        pc.STREAM_AVG_KEY: 170.0,
+        pc.STREAM_AVG_KEY: 165.0,
     }
     assert stream_power_figures(SURGING, time[:-1]) is None
     assert stream_power_figures([], []) is None

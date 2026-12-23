@@ -211,8 +211,10 @@ async def test_the_efficiency_factor_follows_the_choice(
 ):
     """Also where the ride's stream was measured by the backfill, as measured."""
     async with TestSessionLocal() as session:
-        row = await _stored_ride(session, rider, 7, ON, np_w=187, avg_w=185)
-        await _add_correction(session, rider)
+        row = await _stored_ride(
+            session, rider, 7, ON, sport="Ride", np_w=187, avg_w=185
+        )
+        await _add_correction(session, rider, ride_kind=pc.RIDE_KIND_OTHER_BIKE)
         if measured_later:
             row.hr_quality = {
                 ef.HR_COVERAGE_KEY: 1.0,

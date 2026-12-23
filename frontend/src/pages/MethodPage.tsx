@@ -200,7 +200,7 @@ export default function MethodPage({ language }: { language: Language }) {
           <Card title={t('Efficiency Factor')}>
             <p>
               {t(
-                'The Efficiency Factor (EF) is your normalized power divided by your average heart rate: the power you produce per heartbeat, after Allen and Coggan. The app computes it only on comparable rides: steady endurance rides of at least 45 minutes, with even power (normalized power at most 5 % above average power), an intensity of 55 to 80 % of your FTP and a clean heart-rate recording.',
+                'The Efficiency Factor (EF) is your normalized power divided by your average heart rate: the power you produce per heartbeat, after Allen and Coggan. The app computes it only on comparable rides: endurance rides on the road bike, outdoors or virtual, of at least 45 minutes, with fairly even power (normalized power at most 20 % above average power), an intensity of 55 to 80 % of your FTP and a clean heart-rate recording. Mountain bike and gravel rides do not count, nor do rides whose type is unknown.',
               )}
             </p>
             <p>
@@ -210,7 +210,7 @@ export default function MethodPage({ language }: { language: Language }) {
             </p>
             <p>
               {t(
-                'Heat, fuelling, fatigue, caffeine and heart rate measured optically at the wrist distort EF, so the coach takes EF as a hint, not as a measurement. Rides analysed before this feature have no heart-rate check stored and do not count.',
+                'Heat, fuelling, fatigue, caffeine and heart rate measured optically at the wrist distort EF, so the coach takes EF as a hint, not as a measurement. Rides without a stored heart-rate check do not count.',
               )}
             </p>
           </Card>

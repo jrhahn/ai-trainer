@@ -125,6 +125,7 @@ describe('EfficiencyFactorCard', () => {
     expect(screen.getByText(/each hold at least 3 comparable rides \(now 1 and 0\)/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Efficiency Factor per comparable ride')).not.toBeInTheDocument()
     expect(screen.queryByText(/^Median/)).not.toBeInTheDocument()
+    expect(screen.getByText(/^Mountain bike and gravel rides do not count/)).toBeInTheDocument()
   })
 
   it('in German', async () => {
@@ -133,6 +134,8 @@ describe('EfficiencyFactorCard', () => {
 
     expect(await screen.findByText('Noch zu wenige vergleichbare Fahrten')).toBeInTheDocument()
     expect(screen.getByText('Effizienzfaktor (EF)')).toBeInTheDocument()
+    expect(screen.getByText(/Es zählen nur Rennradfahrten, draußen oder virtuell\./)).toBeInTheDocument()
+    expect(screen.getByText(/^Fahrten mit dem Mountainbike oder Gravelbike zählen nicht/)).toBeInTheDocument()
     expect(screen.getByText('1,61')).toBeInTheDocument()
   })
 

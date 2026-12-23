@@ -10,7 +10,7 @@ import type { EfficiencyFactorResponse } from '../types/api.gen'
 import { LineChart } from './charts/LineChart'
 import { formatLocalDate, parseLocalDate } from '../utils/workout'
 
-// Power per heartbeat on comparable steady endurance rides, across weeks
+// Power per heartbeat on comparable endurance rides on the road, across weeks
 // (ai-trainer-ops#389). Expert mode only: the rules that pick the rides and
 // the trend are in backend/domain/efficiency_factor.py; this only shows them.
 
@@ -48,7 +48,7 @@ export default function EfficiencyFactorCard() {
       </div>
       <p className="text-xs text-gray-500 mb-3">
         {t(
-          'Normalized power per heartbeat on comparable steady endurance rides of the last 12 months. Higher means more power for the same heart rate.',
+          'Normalized power per heartbeat on comparable endurance rides of the last 12 months. Only road rides count, outdoors or virtual. Higher means more power for the same heart rate.',
         )}
       </p>
 
@@ -87,6 +87,9 @@ export default function EfficiencyFactorCard() {
                     previous: data.previousRides,
                   },
                 )}
+              </p>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {t('Mountain bike and gravel rides do not count, nor do rides whose type is unknown.')}
               </p>
             </div>
           ) : (
