@@ -7,10 +7,10 @@ can be tested and reused independently of the HTTP layer.
 from __future__ import annotations
 
 import logging
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from datetime import date as _date
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -167,6 +167,11 @@ async def _rebuild_metric_snapshots(
     await crud.delete_athlete_metric_snapshots(db, user.id)
     newest_snapshot: models.AthleteMetricSnapshot | None = None
     newest_recorded_at: datetime | None = None
+    # The rides carry a date and no time, so those of one day would share one
+    # timestamp and be read in any order. ``all_metrics`` holds a day's rides in
+    # the order of the load chain: each is stamped a microsecond after the one
+    # before, which keeps the order and the day (ai-trainer-ops#406).
+    stamped: Counter[datetime] = Counter()
     for metric in all_metrics:
         if metric.activity_date:
             try:
@@ -183,6 +188,9 @@ async def _rebuild_metric_snapshots(
                 ride_dt = datetime.now(timezone.utc)
         else:
             ride_dt = datetime.now(timezone.utc)
+        position = stamped[ride_dt]
+        stamped[ride_dt] += 1
+        ride_dt += timedelta(microseconds=position)
 
         snapshot = await crud.create_athlete_metric_snapshot(
             db,
@@ -206,13 +214,22 @@ async def _rebuild_metric_snapshots(
         await db.flush()
 
 
+def _show_ride(snapshot: models.AthleteMetricSnapshot, ride: models.RideMetric) -> None:
+    snapshot.ctl = round(ride.ctl_after, 1)
+    snapshot.atl = round(ride.atl_after, 1)
+    snapshot.tsb = round(ride.tsb_after, 1)
+    snapshot.ctl_by_sport = ride.ctl_by_sport
+
+
 async def refresh_fitness_chart(
     db: AsyncSession, user_id: str, rides: Iterable[models.RideMetric], since: str
 ) -> None:
     """Bring the chart's stored fitness values from ``since`` on up to the chain.
 
     A recalculation writes one snapshot per ride, on the ride's day. A day that
-    has more of them than rides now loses the surplus.
+    has more of them than rides now loses the surplus. The day's last snapshot
+    always holds the values after its last ride (ai-trainer-ops#406): a day with
+    a ride added since shows its last rides.
     """
     by_day: dict[_date, list[models.RideMetric]] = defaultdict(list)
     for ride in rides:
@@ -223,15 +240,14 @@ async def refresh_fitness_chart(
         snapshots[snapshot.recorded_at.date()].append(snapshot)
     for day, day_rides in by_day.items():
         stored = snapshots.get(day, [])
-        for snapshot, ride in zip(stored, day_rides):
-            snapshot.ctl = round(ride.ctl_after, 1)
-            snapshot.atl = round(ride.atl_after, 1)
-            snapshot.tsb = round(ride.tsb_after, 1)
-            snapshot.ctl_by_sport = ride.ctl_by_sport
+        for snapshot, ride in zip(stored, day_rides[-len(stored) :]):
+            _show_ride(snapshot, ride)
         for surplus in stored[len(day_rides) :]:
             # The 5-minute power the plausibility check reads is on one of them.
             if surplus.map_5min is None:
                 await db.delete(surplus)
+            else:
+                _show_ride(surplus, day_rides[-1])
 
 
 async def refresh_rider_assessment_feedback(
