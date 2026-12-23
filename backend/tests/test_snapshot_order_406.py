@@ -221,7 +221,11 @@ def engine(tmp_path):
         for user_id in ("a", "b"):
             conn.execute(
                 models.User.__table__.insert(),
-                {"id": user_id, "email": f"{user_id}@example.com", "hashed_password": "x"},
+                {
+                    "id": user_id,
+                    "email": f"{user_id}@example.com",
+                    "hashed_password": "x",
+                },
             )
     return engine
 
