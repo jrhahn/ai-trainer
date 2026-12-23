@@ -204,18 +204,28 @@ async def get_athlete_metric_history(
     user_id: str,
     limit: int = 90,
 ) -> list[models.AthleteMetricSnapshot]:
-    """Return the most recent *limit* AthleteMetricSnapshot rows for a user, oldest first."""
+    """Return the most recent *limit* AthleteMetricSnapshot rows for a user, oldest first.
+
+    ``recorded_at`` carries the order within a day (ai-trainer-ops#406); the id
+    keeps rows of different sources with one timestamp in a stable order.
+    """
     recent_ids = (
         select(models.AthleteMetricSnapshot.id)
         .where(models.AthleteMetricSnapshot.user_id == user_id)
-        .order_by(models.AthleteMetricSnapshot.recorded_at.desc())
+        .order_by(
+            models.AthleteMetricSnapshot.recorded_at.desc(),
+            models.AthleteMetricSnapshot.id.desc(),
+        )
         .limit(limit)
         .scalar_subquery()
     )
     result = await db.scalars(
         select(models.AthleteMetricSnapshot)
         .where(models.AthleteMetricSnapshot.id.in_(recent_ids))
-        .order_by(models.AthleteMetricSnapshot.recorded_at.asc())
+        .order_by(
+            models.AthleteMetricSnapshot.recorded_at.asc(),
+            models.AthleteMetricSnapshot.id.asc(),
+        )
     )
     return list(result)
 
@@ -252,7 +262,10 @@ async def get_latest_map_5min(db: AsyncSession, user_id: str) -> int | None:
             models.AthleteMetricSnapshot.user_id == user_id,
             models.AthleteMetricSnapshot.map_5min.isnot(None),
         )
-        .order_by(models.AthleteMetricSnapshot.recorded_at.desc())
+        .order_by(
+            models.AthleteMetricSnapshot.recorded_at.desc(),
+            models.AthleteMetricSnapshot.id.desc(),
+        )
         .limit(1)
     )
 
