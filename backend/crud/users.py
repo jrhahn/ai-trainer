@@ -65,6 +65,17 @@ async def get_users_with_training_plans(db: AsyncSession) -> list[models.User]:
     return list(result)
 
 
+async def get_user_ids_behind_load_chain(db: AsyncSession, version: int) -> list[str]:
+    """Accounts whose stored fitness was computed with rules older than ``version``."""
+    return list(
+        await db.scalars(
+            select(models.User.id)
+            .where(models.User.load_chain_version < version)
+            .order_by(models.User.id)
+        )
+    )
+
+
 async def get_users_with_activity_sources(db: AsyncSession) -> list[models.User]:
     """Return onboarded users with a Strava or intervals.icu connection.
 

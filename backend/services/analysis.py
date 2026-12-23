@@ -22,7 +22,7 @@ from domain.activity_identity import (
     power_model_applies,
     training_sport,
 )
-from domain.fitness_ledger import LoadLedger, ledger_sport
+from domain.fitness_ledger import LoadLedger, days_between, ledger_sport
 from domain.power_correction import STREAM_AVG_KEY, STREAM_NP_KEY
 from domain.ride_summary import build_rule_based_summary
 from domain.training_load import (
@@ -958,6 +958,30 @@ def planned_day_load(day: dict, ftp: float) -> float:
     return (duration_s * np_approx * intensity_factor) / (ftp * 3600.0) * 100.0
 
 
+def _ledger_through_plan(
+    ledger: LoadLedger, plan_days: list[dict], ftp: float
+) -> tuple[LoadLedger, list[float]]:
+    """The ledger after the planned days, and each entry's unrounded load.
+
+    One entry is one day's step, except a further session on the date before it:
+    no day has passed between the two (ai-trainer-ops#408).
+    """
+    loads: list[float] = []
+    previous_date: str | None = None
+    for day in plan_days:
+        load = planned_day_load(day, ftp)
+        loads.append(load)
+        day_date = day.get("date") or None
+        same_day = day_date is not None and day_date == previous_date
+        ledger = ledger.advance(
+            sport=schemas.day_sport(day),
+            load=load,
+            days_since_previous=0 if same_day else 1,
+        )
+        previous_date = day_date
+    return ledger, loads
+
+
 def compute_training_load(plan_days: list[dict], ftp: float) -> dict:
     """Compute CTL, ATL, and TSB training load metrics from plan days.
 
@@ -996,14 +1020,8 @@ def compute_training_load(plan_days: list[dict], ftp: float) -> dict:
     # --- Estimate TSS per day and book it to that day's sport ---
     # One shared estimator with project_training_load_from_seed (#712). It
     # returns the unrounded cost; the EWMA accumulates that and only the
-    # reported series is rounded. One plan day is one calendar day, which is why
-    # every advance below is a single day's step.
-    ledger = LoadLedger()
-    planned: list[float] = []
-    for day in plan_days:
-        load = planned_day_load(day, ftp)
-        planned.append(load)
-        ledger = ledger.advance(sport=schemas.day_sport(day), load=load)
+    # reported series is rounded.
+    ledger, planned = _ledger_through_plan(LoadLedger(), plan_days, ftp)
 
     return {
         "ctl": round(ledger.ctl(SPORT_CYCLING), 1),
@@ -1518,23 +1536,17 @@ def project_training_load_from_seed(
             "ctl_by_sport": seed.as_dict(digits=1),
         }
 
-    ledger = seed
-    daily_tss: list[float] = []
-
     # One shared estimator with compute_training_load, so the two projections
     # cannot disagree about what a planned day costs (#712), and one shared
     # ledger so they cannot disagree about which sport it costs it to (#713).
     # The full value drives the EWMA; only the reported series is rounded.
-    for day in future_plan_days:
-        tss = planned_day_load(day, ftp)
-        daily_tss.append(round(tss, 1))
-        ledger = ledger.advance(sport=schemas.day_sport(day), load=tss)
+    ledger, planned = _ledger_through_plan(seed, future_plan_days, ftp)
 
     return {
         "ctl": round(ledger.ctl(SPORT_CYCLING), 1),
         "atl": round(ledger.atl, 1),
         "tsb": round(ledger.tsb(SPORT_CYCLING), 1),
-        "daily_tss": daily_tss,
+        "daily_tss": [round(tss, 1) for tss in planned],
         "ctl_by_sport": ledger.as_dict(digits=1),
     }
 
@@ -2615,21 +2627,12 @@ def build_ride_metrics_chain(
         # ``atl_after`` the athlete's; ``ctl_by_sport`` carries the whole ledger
         # so a reader that needs another sport's rung is not left guessing.
         activity_date_str = ride["activity_date"]
-        days_since_previous = 1
-        if prev_date_str is not None:
-            try:
-                prev_date = _dt.date.fromisoformat(prev_date_str)
-                curr_date = _dt.date.fromisoformat(activity_date_str)
-                days_since_previous = max(0, (curr_date - prev_date).days)
-            except ValueError:
-                days_since_previous = 1
-
         ride_sport = ledger_sport(ride.get("sport_type"))
         ride_tss = tss if tss is not None else 0.0
         ledger = ledger.advance(
             sport=ride_sport,
             load=ride_tss,
-            days_since_previous=days_since_previous,
+            days_since_previous=days_between(prev_date_str, activity_date_str),
         )
         ctl = ledger.ctl(ride_sport)
         atl = ledger.atl

@@ -32,6 +32,7 @@ from services.pipeline_graph import graph as pipeline_graph
 from services import plan_maintenance
 from services import prediction_evaluation
 from services.duplicate_ride_repair import duplicate_ride_repair_job
+from services.load_chain_replay import load_chain_replay_job
 from services.ride_type_repair import ride_type_repair_job
 from services.scheduler import InProcessScheduler
 from services import totp as totp_service
@@ -102,6 +103,7 @@ async def lifespan(_: FastAPI):
     scheduler.register(ef_hr_quality_backfill_job(async_session_maker))
     scheduler.register(ride_type_repair_job(async_session_maker))
     scheduler.register(duplicate_ride_repair_job(async_session_maker))
+    scheduler.register(load_chain_replay_job(async_session_maker))
     scheduler.register(insight_generation.JOB.scheduled(async_session_maker))
     scheduler.register(contradiction_detection.JOB.scheduled(async_session_maker))
     scheduler.register(hypothesis_generation.JOB.scheduled(async_session_maker))

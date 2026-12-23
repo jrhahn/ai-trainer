@@ -37,6 +37,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import date
 
 from domain.activity_identity import (
     SPORT_CYCLING,
@@ -53,6 +54,12 @@ CTL_TIME_CONSTANT_DAYS = 42.0
 ATL_TIME_CONSTANT_DAYS = 7.0
 ALPHA_CTL = 1.0 - math.exp(-1.0 / CTL_TIME_CONSTANT_DAYS)
 ALPHA_ATL = 1.0 - math.exp(-1.0 / ATL_TIME_CONSTANT_DAYS)
+
+# The rules the stored chain values were computed with. Raised when a rule changes
+# what a stored ride's CTL, ATL or TSB should be: ``services.load_chain_replay``
+# then replays every athlete whose ``User.load_chain_version`` is behind, once.
+# 1: a second session on one day decays nothing (ai-trainer-ops#408).
+LOAD_CHAIN_VERSION = 1
 
 # The rung a session goes to when nothing at all can be said about its sport.
 # A backstop rather than a live path — ``power_model_applies`` already answers
@@ -90,6 +97,21 @@ def ledger_sport(sport_type: str | None) -> str:
     return training_sport(sport_type) or UNREADABLE_SPORT_LEDGER
 
 
+def days_between(previous: str | None, current: str | None) -> int:
+    """Calendar days from one session's date to the next one's, never negative.
+
+    ``0`` for two sessions on one day. ``1`` when there is no previous session or
+    a date cannot be read. Both chains count with it (``build_ride_metrics_chain``
+    and ``metrics_service.replay_load_chain``), so they cannot count differently.
+    """
+    try:
+        first = date.fromisoformat(str(previous)[:10])
+        second = date.fromisoformat(str(current)[:10])
+    except ValueError:
+        return 1
+    return max(0, (second - first).days)
+
+
 def apply_ctl_atl_decay(
     prev_ctl: float,
     prev_atl: float,
@@ -101,12 +123,18 @@ def apply_ctl_atl_decay(
 
     ``gap_days=1`` means the session is on the very next day — no silent days.
     ``gap_days=3`` means 2 rest days then the session day.
+    ``gap_days=0`` means another session on the same day: no day has passed, so
+    nothing decays and the load is added to the day's. Two sessions on one day
+    leave what one session with their summed load would (ai-trainer-ops#408).
 
     The single-sport primitive, kept because two alembic revisions replay the
     chain with it and are frozen history; :class:`LoadLedger` is the multisport
     caller. It lived in ``services.analysis`` until #713 and is still importable
     from there for those revisions.
     """
+    if gap_days <= 0:
+        return prev_ctl + ALPHA_CTL * tss, prev_atl + ALPHA_ATL * tss
+
     # Decay through silent days (TSS = 0 each day before the session)
     silent_days = max(0, gap_days - 1)
     if silent_days > 0:
@@ -193,11 +221,10 @@ class LoadLedger:
 
         ``days_since_previous`` is the raw calendar delta from the previous
         session: ``0`` for the second half of a two-a-day, ``1`` for the next
-        day, ``3`` for two rest days then this one. It is deliberately the raw
-        delta rather than the clamped ``gap_days`` the primitive takes, because
-        the sports that did *not* happen need to know whether a day actually
-        passed — clamping a same-date second session up to 1 would decay every
-        other sport for a day that never elapsed.
+        day, ``3`` for two rest days then this one. Never clamp ``0`` up to 1:
+        that decays fitness and fatigue for a day that has not passed, and the
+        day's result then depends on how its load was split into sessions
+        (ai-trainer-ops#408).
         """
         elapsed = max(0, days_since_previous)
         active = ledger_sport(sport)
@@ -218,7 +245,7 @@ class LoadLedger:
             self.ctl_by_sport.get(active, 0.0),
             self.atl,
             load,
-            gap_days=max(1, elapsed),
+            gap_days=elapsed,
         )
         next_ctl[active] = active_ctl
         return LoadLedger(ctl_by_sport=next_ctl, atl=atl)
