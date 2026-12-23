@@ -9,11 +9,13 @@ heartbeat is progress, less is a reason to be careful.
 
 Everything therefore hinges on *comparable* rides. A ride counts only when it is
 
-- a bike ride the power model describes (``power_model_applies``);
+- a road ride, outdoors or virtual (:func:`is_road_ride`): on a mountain bike the
+  same rider's EF is systematically lower, so mixing the two would show the
+  choice of bike as a change in fitness (ai-trainer-ops#411);
 - at least :data:`EF_MIN_DURATION_S` long, so the heart rate has settled;
 - measured with a real normalized power (see below);
-- steady: normalized power at most :data:`EF_MAX_VARIABILITY_INDEX` times the
-  average power. Intervals and surges raise NP faster than heart rate follows;
+- fairly even: normalized power at most :data:`EF_MAX_VARIABILITY_INDEX` times
+  the average power. Hard surges raise NP faster than heart rate follows;
 - endurance intensity: an intensity factor between
   :data:`EF_MIN_INTENSITY_FACTOR` and :data:`EF_MAX_INTENSITY_FACTOR`. EF rises
   with intensity, so a recovery spin and a tempo hour are not compared;
@@ -54,7 +56,7 @@ import statistics
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from domain.activity_identity import power_model_applies
+from domain.activity_identity import is_road_ride, power_model_applies
 from domain.power_correction import STREAM_AVG_KEY, STREAM_NP_KEY, true_power
 
 # -- Which rides are comparable ----------------------------------------------
@@ -62,12 +64,16 @@ from domain.power_correction import STREAM_AVG_KEY, STREAM_NP_KEY, true_power
 # 45 minutes: long enough for the heart rate to settle after the first minutes,
 # short enough that an ordinary weekday endurance ride counts.
 EF_MIN_DURATION_S = 45 * 60
-# Variability index (NP / average power). 1.00 is perfectly even; a steady ride
-# on flat roads or a trainer sits at about 1.02-1.05. Above, the ride held
-# surges, and NP overstates what the heart answered to.
-EF_MAX_VARIABILITY_INDEX = 1.05
-# The backfill measures rides up to this variability index as well. They do not
-# count; their stream figures are there to judge the limit above by.
+# Variability index (NP / average power). 1.00 is perfectly even; a trainer or a
+# flat, windless road gives about 1.02-1.05. The limit was 1.05 at first, which
+# threw out ordinary endurance rides outdoors: wind, short rises, junctions and
+# coasting lift them well above it (ai-trainer-ops#411). 1.20 lets those in, at a
+# price: NP overstates a little what the heart answered to, more so the closer a
+# ride is to the limit, and an easy ride with a few efforts in it can pass. The
+# single point is therefore noisier; the trend compares medians.
+EF_MAX_VARIABILITY_INDEX = 1.20
+# The backfill measures rides up to this variability index. Those above the limit
+# do not count; their stream figures are there to judge the limit by.
 EF_BACKFILL_MAX_VARIABILITY_INDEX = 1.30
 # Intensity factor (NP / FTP) of an endurance ride, Coggan's zones 1-2 with a
 # little room at the top. EF rises with intensity, so only rides in one band
@@ -214,14 +220,16 @@ def _header_power(row: object) -> tuple[float, float] | None:
     return np_w, avg_w
 
 
-def _is_steady_endurance(
+def _is_even_endurance(
     row: object, np_w: float, avg_w: float, max_variability_index: float
 ) -> bool:
-    """Whether everything but the heart rate fits at this NP and average power.
+    """Whether power, duration and intensity fit at this NP and average power.
 
-    A bike ride the power model describes, long enough, steady and at endurance
-    intensity (see the module). The stored intensity factor belongs to the
-    stored NP, so it is scaled to ``np_w``.
+    A bike ride the power model describes, long enough, even enough and at
+    endurance intensity (see the module). Which bike it was is not asked here:
+    the backfill measures every kind, because a stored type can be corrected
+    later (``services.ride_type_repair``). The stored intensity factor belongs to
+    the stored NP, so it is scaled to ``np_w``.
     """
     if not power_model_applies(getattr(row, "sport_type", None)):
         return False
@@ -312,7 +320,7 @@ def needs_hr_quality_backfill(row: object) -> bool:
     often lack both while the stream has a heart rate.
     """
     header = _header_power(row)
-    if header is None or not _is_steady_endurance(
+    if header is None or not _is_even_endurance(
         row, *header, EF_BACKFILL_MAX_VARIABILITY_INDEX
     ):
         return False
@@ -327,8 +335,10 @@ def needs_hr_quality_backfill(row: object) -> bool:
 
 def comparable_ride_ef(row: object) -> float | None:
     """The ride's EF when it is comparable (see the module), else ``None``."""
+    if not is_road_ride(getattr(row, "sport_type", None)):
+        return None
     power = _ride_power(row)
-    if power is None or not _is_steady_endurance(row, *power, EF_MAX_VARIABILITY_INDEX):
+    if power is None or not _is_even_endurance(row, *power, EF_MAX_VARIABILITY_INDEX):
         return None
     np_w = power[0]
     signals = stored_hr_quality(row)

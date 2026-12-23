@@ -653,7 +653,7 @@ def test_the_efficiency_factor_reads_the_corrected_row():
     on = date(2026, 7, 1)
     row = SimpleNamespace(
         activity_date=on.isoformat(),
-        sport_type="MountainBikeRide",
+        sport_type="Ride",
         duration_seconds=3600,
         normalized_power_w=300,
         avg_power_w=296,
@@ -670,7 +670,7 @@ def test_the_efficiency_factor_reads_the_corrected_row():
     )
     measured = ef.comparable_ride_ef(row)
 
-    power_correction.reapply_to_row(row, [_period()], None)
+    power_correction.reapply_to_row(row, [_period(pc.RIDE_KIND_OTHER_BIKE)], None)
 
     # EF is read off the row: the corrected NP over the same heart rate.
     assert measured == pytest.approx(300 / 140, abs=1e-3)

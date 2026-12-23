@@ -67,6 +67,12 @@ CYCLING_SPORT_TYPES = frozenset(
 # both say "MountainBikeRide" (and "EMountainBikeRide" for the assisted one).
 MOUNTAIN_BIKE_SPORT_TYPES = frozenset({"mountainbikeride", "emountainbikeride", "mtb"})
 
+# The provider sport types of a road ride: Strava and intervals.icu say "Ride"
+# outdoors and "VirtualRide" for the road bike on a trainer. They have names of
+# their own for mountain, gravel and e-bikes. "cycling" is not here: it is what a
+# ride is stored as when nothing says which bike it was.
+ROAD_SPORT_TYPES = frozenset({"ride", "virtualride"})
+
 
 def _sport_key(sport_type: str | None) -> str:
     return re.sub(r"[^a-z0-9]", "", normalize_activity_text(sport_type))
@@ -87,6 +93,15 @@ def is_bike_ride(sport_type: str | None) -> bool:
 def is_mountain_bike_ride(sport_type: str | None) -> bool:
     """Whether the stored sport type names a mountain-bike ride (ai-trainer-ops#399)."""
     return _sport_key(sport_type) in MOUNTAIN_BIKE_SPORT_TYPES
+
+
+def is_road_ride(sport_type: str | None) -> bool:
+    """Whether the stored sport type names a road ride, outdoors or virtual.
+
+    Unknown is not road: a missing or catch-all label is ``False``
+    (ai-trainer-ops#411).
+    """
+    return _sport_key(sport_type) in ROAD_SPORT_TYPES
 
 
 # The names Strava itself gives an activity nobody named: the part of the day and

@@ -34,7 +34,7 @@ def _ride(
     hr: float = 130.0,
     duration: int = 3600,
     intensity: float | None = 0.7,
-    sport: str = "cycling",
+    sport: str | None = "Ride",
     signals: dict | None = None,
 ):
     blob = dict(CLEAN, **{ef.HR_VALID_AVG_KEY: hr}) if signals is None else signals
@@ -56,7 +56,7 @@ def _ride(
 
 def test_the_comparable_ride_thresholds_are_named_and_pinned():
     assert ef.EF_MIN_DURATION_S == 45 * 60
-    assert ef.EF_MAX_VARIABILITY_INDEX == 1.05
+    assert ef.EF_MAX_VARIABILITY_INDEX == 1.20
     assert (ef.EF_MIN_INTENSITY_FACTOR, ef.EF_MAX_INTENSITY_FACTOR) == (0.55, 0.80)
     assert ef.EF_MIN_HR_COVERAGE == 0.95
     assert ef.EF_MAX_HR_SPIKE_SHARE == 0.01
@@ -160,9 +160,15 @@ def test_a_ride_needs_45_minutes(duration, counts):
 
 @pytest.mark.parametrize(
     ("np_w", "avg_w", "counts"),
-    [(210, 200, True), (211, 200, False), (200, 0, False), (None, 200, False)],
+    [
+        (239, 200, True),
+        (240, 200, True),  # 1.20 itself
+        (241, 200, False),
+        (200, 0, False),
+        (None, 200, False),
+    ],
 )
-def test_a_ride_needs_even_power(np_w, avg_w, counts):
+def test_a_ride_needs_fairly_even_power(np_w, avg_w, counts):
     ride = _ride(np_w=np_w, avg_w=avg_w)
     assert (ef.comparable_ride_ef(ride) is not None) is counts
 
@@ -214,8 +220,33 @@ def test_a_ride_analysed_before_the_quality_was_stored_does_not_count(signals):
     assert ef.comparable_ride_ef(ride) is None
 
 
-def test_a_run_does_not_count():
-    assert ef.comparable_ride_ef(_ride(sport="Run")) is None
+@pytest.mark.parametrize("sport", ["Ride", "VirtualRide"])
+def test_a_road_ride_counts_outdoors_and_virtual(sport):
+    assert ef.comparable_ride_ef(_ride(sport=sport)) == 1.5
+
+
+@pytest.mark.parametrize(
+    "sport",
+    [
+        "MountainBikeRide",
+        "EMountainBikeRide",
+        "MTB",
+        "GravelRide",
+        "Gravel Bike",
+        "Cyclocross",
+        "EBikeRide",
+        "Velomobile",
+        "Handcycle",
+        # No word on which bike it was.
+        "cycling",
+        "Workout",
+        "",
+        None,
+        "Run",
+    ],
+)
+def test_any_other_type_does_not_count(sport):
+    assert ef.comparable_ride_ef(_ride(sport=sport)) is None
 
 
 def test_an_implausible_ef_does_not_count():
@@ -273,6 +304,27 @@ def test_the_median_does_not_follow_one_odd_ride():
     trend = ef.efficiency_trend(_weeks([1.5] * 3, [1.5, 1.5, 2.5]), TODAY)
 
     assert trend.direction == ef.STEADY
+
+
+def test_mountain_bike_rides_do_not_move_the_trend():
+    # ai-trainer-ops#411: the same rider's EF is lower on the mountain bike.
+    road = _weeks([1.5] * 3, [1.5] * 3)
+    trail = [
+        _ride(TODAY - timedelta(days=d), np_w=1.2 * 130, sport="MountainBikeRide")
+        for d in range(0, 20)
+    ]
+
+    assert ef.efficiency_trend(road + trail, TODAY) == ef.efficiency_trend(road, TODAY)
+    assert ef.efficiency_trend(road, TODAY).direction == ef.STEADY
+
+
+def test_mountain_bike_rides_do_not_fill_a_window():
+    rows = _weeks([1.5] * 3, [1.6] * 2)
+    rows.append(_ride(TODAY, np_w=1.6 * 130, sport="MountainBikeRide"))
+    trend = ef.efficiency_trend(rows, TODAY)
+
+    assert trend.recent_rides == 2
+    assert trend.direction == ef.INSUFFICIENT
 
 
 def test_the_windows_are_the_last_28_days_and_the_28_before():
@@ -355,6 +407,7 @@ def test_a_rise_is_progress_the_coach_may_name():
     section = efficiency_factor_section(_trend(ef.RISING))
 
     assert "aerobic progress you may name" in section
+    assert "road rides only, outdoors or virtual" in section
     assert "Median EF 1.50" in section
     assert "caution" not in section
 
@@ -420,6 +473,7 @@ async def _store(db, user_id: str, rows: list) -> None:
             user_id,
             strava_activity_id=1000 + i,
             activity_date=row.activity_date,
+            sport_type=row.sport_type,
             duration_seconds=row.duration_seconds,
             normalized_power_w=round(row.normalized_power_w),
             avg_power_w=round(row.avg_power_w),
