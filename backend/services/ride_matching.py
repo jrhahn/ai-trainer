@@ -925,6 +925,38 @@ async def refresh_matches_for_dates(
     return await apply_ride_plan_matches(db, user_id, plan, activity_ids)
 
 
+async def rematch_after_sport_change(
+    db: AsyncSession, user_id: str, rides: list[models.RideMetric]
+) -> None:
+    """Bring the plan match of ``rides`` in line with the sport they now have.
+
+    For stored activities that were given their real sport type
+    (:mod:`services.ride_type_repair`). A day the plan still holds is matched
+    again, with every activity on it: the session one of ``rides`` had taken is
+    free for the ride it was planned for. On any other day that would unmatch
+    everything, so there each of ``rides`` is judged on the session its own row
+    remembers, and leaves one of another sport. A match made by hand is the
+    athlete's word and stays.
+    """
+    plan_row = await crud.get_training_plan(db, user_id)
+    plan = plan_row.plan if plan_row is not None else []
+    held = _group_sessions_by_date(plan, training_only=False).keys()
+    await refresh_matches_for_dates(
+        db, user_id, plan, sorted({ride.activity_date for ride in rides} & held)
+    )
+    for ride in rides:
+        session = ride.matched_plan_snapshot
+        if (
+            ride.plan_match_status == MATCH_MANUAL
+            or not _is_training_day(session)
+            or _session_accepts_ride(session, ride)
+        ):
+            continue
+        await crud.update_ride_match(
+            db, ride, status=MATCH_UNMATCHED, **_label_fields(ride, None)
+        )
+
+
 async def resolve_manual_match(
     db: AsyncSession,
     user_id: str,
