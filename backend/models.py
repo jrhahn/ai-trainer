@@ -30,6 +30,7 @@ from sqlalchemy.types import TypeDecorator
 # every test that varies a key monkeypatches the singleton.
 from config import SecretPurpose
 from database import Base
+from domain.fitness_ledger import LOAD_CHAIN_VERSION
 
 logger = logging.getLogger(__name__)
 
@@ -281,6 +282,14 @@ class User(Base):
     # has to *change*, not be unguessable.
     token_generation: Mapped[int] = mapped_column(
         Integer, default=0, nullable=False, server_default="0"
+    )
+
+    # Which rules the stored CTL, ATL and TSB were computed with
+    # (``fitness_ledger.LOAD_CHAIN_VERSION``). An account behind it has its chain
+    # replayed once, by ``services.load_chain_replay`` (ai-trainer-ops#408). A
+    # new account starts on the current rules.
+    load_chain_version: Mapped[int] = mapped_column(
+        Integer, default=LOAD_CHAIN_VERSION, nullable=False, server_default="0"
     )
 
     # Relationships

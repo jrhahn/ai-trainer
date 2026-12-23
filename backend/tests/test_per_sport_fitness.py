@@ -28,6 +28,7 @@ from domain.activity_identity import (
     power_model_applies,
 )
 from domain.fitness_ledger import (
+    ALPHA_ATL,
     ALPHA_CTL,
     LoadLedger,
     apply_ctl_atl_decay,
@@ -426,13 +427,12 @@ def test_a_sport_the_athlete_has_not_touched_reads_zero_not_missing():
     assert ledger.tsb("Swim") == -40.0
 
 
-def test_a_two_a_day_does_not_decay_the_other_sports_twice():
+def test_a_two_a_day_decays_nothing():
     """The reason ``advance`` takes the raw calendar delta.
 
-    ``gap_days`` is clamped to 1 because the primitive has no notion of "no day
-    passed". The sports that did *not* happen do need that notion: clamping a
-    same-date second session up to a day would quietly decay every other rung
-    for a day that never elapsed.
+    Between two sessions of one day no day passes. Until ai-trainer-ops#408 only
+    the sports that did not happen knew that; the sport that did, and the shared
+    fatigue, were clamped to a day and decayed for one that never elapsed.
     """
     start = LoadLedger({SPORT_CYCLING: 50.0, SPORT_RUNNING: 20.0}, atl=40.0)
     same_day = start.advance(sport=SPORT_RUNNING, load=60.0, days_since_previous=0)
@@ -440,18 +440,20 @@ def test_a_two_a_day_does_not_decay_the_other_sports_twice():
 
     assert same_day.ctl_by_sport[SPORT_CYCLING] == 50.0
     assert next_day.ctl_by_sport[SPORT_CYCLING] < 50.0
-    # The sport that did happen, and the shared fatigue, advance either way —
-    # that part is the pre-existing clamped behaviour, unchanged.
-    assert same_day.ctl_by_sport[SPORT_RUNNING] == next_day.ctl_by_sport[SPORT_RUNNING]
-    assert same_day.atl == next_day.atl
+    # The sport that did happen, and the shared fatigue, take the load on top.
+    assert same_day.ctl_by_sport[SPORT_RUNNING] == pytest.approx(20 + ALPHA_CTL * 60)
+    assert same_day.atl == pytest.approx(40 + ALPHA_ATL * 60)
+    assert next_day.ctl_by_sport[SPORT_RUNNING] == pytest.approx(
+        20 + ALPHA_CTL * (60 - 20)
+    )
+    assert next_day.atl == pytest.approx(40 + ALPHA_ATL * (60 - 40))
 
 
 def test_a_two_a_day_reaches_the_ledger_as_a_same_day_session():
-    """The clamp change, pinned where it actually landed.
+    """The calendar delta, pinned where the chains compute it.
 
-    Both chains used to compute ``gap_days = max(1, delta)`` and now compute
-    ``days_since_previous = max(0, delta)``, so the ledger can tell a two-a-day
-    from a next-day session. Asserting that only on ``LoadLedger.advance`` would
+    Both chains count with ``days_between``, which answers 0 for a two-a-day, so
+    the ledger can tell it from a next-day session. Asserting that only on ``LoadLedger.advance`` would
     leave the two callers free to clamp it back on the way in — and the symptom
     would be a silent one: the morning ride's CTL decaying for an afternoon run
     on the same date.
@@ -477,13 +479,17 @@ def test_a_two_a_day_reaches_the_ledger_as_a_same_day_session():
     assert morning_then_afternoon[1]["ctl_by_sport"][SPORT_CYCLING] == ride_ctl
     # A day later: it has decayed.
     assert across_midnight[1]["ctl_by_sport"][SPORT_CYCLING] < ride_ctl
-    # The sport that trained, and the shared fatigue, advance either way — that
-    # is the pre-existing clamped behaviour, which must not have moved.
+    # The run had no fitness to lose, so its own rung is the same either way.
     assert (
         morning_then_afternoon[1]["ctl_by_sport"][SPORT_RUNNING]
         == across_midnight[1]["ctl_by_sport"][SPORT_RUNNING]
     )
-    assert morning_then_afternoon[1]["atl_after"] == across_midnight[1]["atl_after"]
+    # The fatigue of the ride is still all there in the afternoon
+    # (ai-trainer-ops#408), and has decayed by the next day.
+    assert morning_then_afternoon[1]["atl_after"] == pytest.approx(
+        ALPHA_ATL * (80 + 60), abs=0.01
+    )
+    assert across_midnight[1]["atl_after"] < morning_then_afternoon[1]["atl_after"]
 
 
 def test_the_recalculation_handles_a_two_a_day_the_same_way():

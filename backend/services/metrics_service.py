@@ -19,7 +19,12 @@ import models
 from services import assessment_pipeline
 from domain import plan_compliance, run_model
 from services.analysis import compute_ride_tss
-from domain.fitness_ledger import LoadLedger, ledger_from_metric, ledger_sport
+from domain.fitness_ledger import (
+    LoadLedger,
+    days_between,
+    ledger_from_metric,
+    ledger_sport,
+)
 from domain.training_load import LOAD_SOURCE_PACE, LOAD_SOURCE_POWER
 
 logger = logging.getLogger(__name__)
@@ -233,8 +238,14 @@ async def refresh_fitness_chart(
     """
     by_day: dict[_date, list[models.RideMetric]] = defaultdict(list)
     for ride in rides:
-        if ride.activity_date >= since:
-            by_day[_date.fromisoformat(ride.activity_date[:10])].append(ride)
+        if ride.activity_date < since:
+            continue
+        try:
+            day = _date.fromisoformat(ride.activity_date[:10])
+        except ValueError:
+            # No day to show it on; the other days still follow the chain.
+            continue
+        by_day[day].append(ride)
     snapshots: dict[_date, list[models.AthleteMetricSnapshot]] = defaultdict(list)
     for snapshot in await crud.get_recalculated_metric_snapshots(db, user_id):
         snapshots[snapshot.recorded_at.date()].append(snapshot)
@@ -287,20 +298,11 @@ def replay_load_chain(all_metrics: list[models.RideMetric]) -> None:
     prev_date_str: str | None = None
 
     for metric in all_metrics:
-        days_since_previous = 1
-        if prev_date_str is not None:
-            try:
-                prev_d = _date.fromisoformat(prev_date_str)
-                curr_d = _date.fromisoformat(metric.activity_date)
-                days_since_previous = max(0, (curr_d - prev_d).days)
-            except ValueError:
-                days_since_previous = 1
-
         sport = ledger_sport(metric.sport_type)
         ledger = ledger.advance(
             sport=sport,
             load=metric.tss if metric.tss is not None else 0.0,
-            days_since_previous=days_since_previous,
+            days_since_previous=days_between(prev_date_str, metric.activity_date),
         )
         prev_date_str = metric.activity_date
 
