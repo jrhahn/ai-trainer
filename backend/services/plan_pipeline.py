@@ -1841,6 +1841,9 @@ async def _enforce_and_persist(
     # The applied=True subset is what actually changed for the athlete; the coach
     # narrator turns it into one summary + per-day reasons (#439).
     applied_changes = [c for c in changes if c.get("applied")]
+    # After the change log: the sentence follows the plan, it is no change of the
+    # athlete's day.
+    merged = rest_days.with_current_first_session(merged, today)
     # Notes alone are no write: they follow the plan, and a day nobody touched
     # keeps the ones it has until the next change judges it again.
     if current_row is not None and _without_notes(merged) == _without_notes(
@@ -1943,6 +1946,32 @@ async def release_plan_lock(db: AsyncSession) -> None:
     await db.commit()
 
 
+def _read_over_automatic_writes(
+    base_plan: list[dict], current_plan: list[dict], dates: set[str]
+) -> list[dict]:
+    """``base_plan`` with the days in ``dates`` as they are stored now, where an
+    automatic writer changed them since it was read.
+
+    ``merge_preserving_user_edits`` takes any day that changed since the read for
+    the athlete's own edit and keeps it. A rebuild that landed while the coach
+    answered was kept that way too: the athlete asked for intervals on Thursday,
+    the reply said they were entered, and Thursday stayed the rebuild's rest day.
+    What the athlete asked for in this message is newer than the rebuild. A day
+    the athlete set or finished meanwhile is left to the merge, which keeps it.
+    """
+    stored = {
+        _key(day): day
+        for day in current_plan
+        if str(day.get("date")) in dates
+        and day.get("source") != USER_SOURCE
+        and not day.get("completed")
+    }
+    known = {_key(day) for day in base_plan}
+    return [stored.get(_key(day), day) for day in base_plan] + [
+        day for key, day in stored.items() if key not in known
+    ]
+
+
 async def commit_plan_updates(
     db: AsyncSession,
     user: models.User,
@@ -1953,6 +1982,7 @@ async def commit_plan_updates(
     now=None,
     timezone_name: str | None = None,
     gap_days_within: int | None = None,
+    over_automatic_writes: bool = False,
 ) -> PlanCommitResult:
     """Apply per-day updates through the same constraint-respecting pipeline.
 
@@ -1963,6 +1993,9 @@ async def commit_plan_updates(
     With ``gap_days_within`` an update for a day the plan has no row for, a
     rest day, adds that session when the day is at most that many days ahead
     (``gap_day_sessions``). Without it such an update changes nothing.
+
+    With ``over_automatic_writes`` an update also holds on a day an automatic
+    writer changed since ``base_plan`` was read (``_read_over_automatic_writes``).
     """
     resolved = _resolve_source(source)
     today = app_today_iso(now, timezone_name)
@@ -1985,6 +2018,13 @@ async def commit_plan_updates(
         proposed = [*(proposed if proposed is not None else base_dicts), *additions]
     if proposed is None:
         return PlanCommitResult(base_dicts, None, [])
+    if over_automatic_writes:
+        row = await crud.get_training_plan_for_update(db, user.id)
+        base_dicts = _read_over_automatic_writes(
+            base_dicts,
+            row.plan if row is not None else [],
+            {str(update.get("date")) for update in filtered},
+        )
     commitments = await _load_active_commitments(db, user.id, today=today)
     return await _enforce_and_persist(
         db,
