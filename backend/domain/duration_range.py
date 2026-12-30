@@ -183,6 +183,34 @@ _ONE_DURATION = re.compile(
     r"|(?P<m>\d{2,3})(?:\s*|-)" + _MINUTES_WORDS + r")(?!\s*(?:[–-]|bis|to)\s*\d)",
     re.IGNORECASE,
 )
+# A length in words, or as an adjective: "zwei Stunden", "zweistündige", "two-hour",
+# "90-minütigen". A "zweistündige Ausfahrt" stood beside a card of 120-240 min.
+_WORD_HOURS = {
+    "ein": 1.0,
+    "eine": 1.0,
+    "einer": 1.0,
+    "one": 1.0,
+    "anderthalb": 1.5,
+    "eineinhalb": 1.5,
+    "zwei": 2.0,
+    "two": 2.0,
+    "zweieinhalb": 2.5,
+    "drei": 3.0,
+    "three": 3.0,
+    "dreieinhalb": 3.5,
+    "vier": 4.0,
+    "four": 4.0,
+    "fünf": 5.0,
+    "five": 5.0,
+}
+_WORD = "|".join(sorted(_WORD_HOURS, key=len, reverse=True))
+_WORDED_DURATION = re.compile(
+    r"(?<![\w.,:–-])(?:"
+    r"(?:(?P<aw>" + _WORD + r")|(?P<ah>\d(?:[.,]\d{1,2})?))[\s-]*stündig(?P<hend>\w*)"
+    r"|(?P<am>\d{2,3})[\s-]*minütig(?P<mend>\w*)"
+    r"|(?P<w>" + _WORD + r")[\s-]+" + _HOURS_WORDS + r")",
+    re.IGNORECASE,
+)
 # "4 x 10 min" is a block; "under", "up to", "at most" bound the session, and
 # "every 20 minutes", "after 30 min" time something inside it: none of them
 # states its length.
@@ -211,7 +239,9 @@ def describe_window(description: object, lo: int, hi: int) -> object:
     2026-10-21). A length is the session's when it is at least three quarters
     of the window's lower end. A bound ("under 1.5 hours"), a block
     ("4 x 10 min"), a timing ("every 20 minutes") and a part of the ride ("10
-    min warm-up", "20 min at tempo") stay.
+    min warm-up", "20 min at tempo") stay. A length in words ("zwei Stunden",
+    "zweistündige") counts like one in digits, and an adjective stays one
+    ("120–240-minütige").
     """
     if not isinstance(description, str) or lo == hi:
         return description
@@ -236,4 +266,20 @@ def describe_window(description: object, lo: int, hi: int) -> object:
             return match.group(0)
         return _window_text(lo, hi)
 
+    def replace_worded(match: re.Match[str]) -> str:
+        if _NOT_THE_LENGTH.search(description[: match.start()]):
+            return match.group(0)
+        if match.group("am"):
+            minutes = float(match.group("am"))
+        elif match.group("ah"):
+            minutes = float(match.group("ah").replace(",", ".")) * 60
+        else:
+            minutes = _WORD_HOURS[(match.group("aw") or match.group("w")).lower()] * 60
+        if minutes < lo * _SESSION_SHARE:
+            return match.group(0)
+        if match.group("w"):
+            return _window_text(lo, hi)
+        return f"{lo}–{hi}-minütig{match.group('hend') or match.group('mend') or ''}"
+
+    description = _WORDED_DURATION.sub(replace_worded, description)
     return _ONE_DURATION.sub(replace, description)

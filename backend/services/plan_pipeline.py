@@ -44,6 +44,7 @@ from services import plan_context
 from services import plan_priors
 from services import run_durability
 from services import stale_mentions
+from services import training_phase
 from domain import untrusted_text
 from services import zone_label
 from domain.activity_identity import SPORT_STRENGTH
@@ -1474,6 +1475,11 @@ LONG_RIDE_WRITERS = frozenset(
 )
 
 
+# The phases whose weeks are light on purpose, beside the recovery weeks: a long
+# ride widened there undoes the week it falls in.
+LIGHT_WEEK_PHASES = frozenset({training_phase.TAPER, training_phase.TRANSITION})
+
+
 async def _with_long_ride_windows(
     db: AsyncSession,
     user: models.User,
@@ -1489,8 +1495,10 @@ async def _with_long_ride_windows(
 
     Not a session this write made shorter than it was: a ride cut for time
     stays cut. Nor a chat session shorter than the window: the coach wrote the
-    length the athlete asked for (review of PR #1451). The athlete's history is
-    read only when a session is left to widen on a weekend.
+    length the athlete asked for (review of PR #1451). Nor in a week that is
+    meant to be light, or past the hours the athlete stated for the week
+    (``ride_terrain.with_long_ride_windows``). The athlete's history is read
+    only when a session is left to widen on a weekend.
     """
 
     def upper(day: dict) -> int | None:
@@ -1524,13 +1532,22 @@ async def _with_long_ride_windows(
     )
     if not day_names:
         return plan
-    window = ride_terrain.long_ride_window(rides, today=date.fromisoformat(today))
-    return [
-        ride_terrain.with_long_ride_window(day, day_names, window)
-        if isinstance(day, dict) and _key(day) in widen
-        else day
-        for day in plan
-    ]
+    now = date.fromisoformat(today)
+    weeks = await plan_context.season_weeks_for_user(db, user.id, now)
+    return ride_terrain.with_long_ride_windows(
+        plan,
+        widen=widen,
+        days=day_names,
+        window=ride_terrain.long_ride_window(rides, today=now),
+        light_weeks=frozenset(
+            week.start
+            for week in weeks
+            if week.recovery or week.phase in LIGHT_WEEK_PHASES
+        ),
+        weekly_minutes=round(user.weekly_hours * 60) if user.weekly_hours else None,
+        done_minutes=plan_priors.recorded_minutes_by_date(rides, now),
+        today=now,
+    )
 
 
 def _to_canonical_day(day: dict) -> dict:
