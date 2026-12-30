@@ -24,6 +24,7 @@ from domain.passwords import hash_password
 from services import (
     coach_summary,
     freshness_allocation,
+    plan_inputs,
     plan_maintenance,
     token_accounting,
 )
@@ -80,6 +81,7 @@ async def _athlete(email: str) -> str:
         await crud.upsert_training_plan(
             db, user.id, [_day(_iso(-1)), _day(_iso(1)), _day(_iso(3))]
         )
+        await plan_inputs.record(db, user)
         await crud.upsert_rider_assessment(
             db, user.id, estimated_ftp=262, rider_type="climber"
         )

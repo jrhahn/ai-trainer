@@ -21,6 +21,7 @@ from services import (
     ai_service,
     illness_guard,
     plan_constraints,
+    plan_inputs,
     plan_maintenance,
     plan_pipeline,
     plan_priors,
@@ -162,6 +163,7 @@ async def _user_with(plan: list[dict]) -> str:
         db.add(user)
         await db.flush()
         await crud.upsert_training_plan(db, user.id, plan)
+        await plan_inputs.record(db, user)
         await db.commit()
         return user.id
 
@@ -593,6 +595,7 @@ async def test_a_week_over_the_stated_hours_is_noted_on_its_sessions_only():
         db.add(user)
         await db.flush()
         await crud.upsert_training_plan(db, user.id, plan)
+        await plan_inputs.record(db, user)
         await db.commit()
         user_id = user.id
 

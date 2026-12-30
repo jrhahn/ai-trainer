@@ -752,10 +752,13 @@ async def plan_inputs_changed(
 ) -> schemas.PlanInputsChangedResponse:
     """Whether the coach knows enough new about the athlete to rebuild the plan
     (ai-trainer-ops#158). No model call; the dashboard asks on every load."""
-    reasons = await plan_inputs.changes_since_generation(db, current_user)
-    left = await plan_generation.rebuilds_left(
-        db, current_user, _request_timezone(request)
+    timezone_name = _request_timezone(request)
+    reasons = await plan_inputs.changes_since_generation(
+        db,
+        current_user,
+        today=plan_generation.rebuild_day(current_user, timezone_name),
     )
+    left = await plan_generation.rebuilds_left(db, current_user, timezone_name)
     return schemas.PlanInputsChangedResponse(
         changed=bool(reasons),
         reasons=reasons,
@@ -781,12 +784,17 @@ async def plan_rebuild(
     while today's rebuilds last; done, logged and pinned days stay, as with any
     generation.
     """
-    reasons = await plan_inputs.changes_since_generation(db, current_user)
-    if not plan_inputs.ATHLETE_REASONS.intersection(reasons):
-        return schemas.PlanRebuildResponse(reasons=reasons)
     timezone_name = _request_timezone(request)
+    today = plan_generation.rebuild_day(current_user, timezone_name)
+    reasons = await plan_inputs.changes_since_generation(db, current_user, today=today)
+    if not plan_inputs.VISIT_REASONS.intersection(reasons):
+        return schemas.PlanRebuildResponse(reasons=reasons)
     if await plan_generation.rebuilds_left(db, current_user, timezone_name) <= 0:
         return schemas.PlanRebuildResponse(reasons=reasons, limited=True)
+    if plan_inputs.UNRECORDED in reasons:
+        # Kept whatever becomes of the attempt (ai-trainer-ops#430).
+        await plan_inputs.note_attempt(db, current_user, today)
+        await db.commit()
     plan = await single_flight.run_single_flight(
         _generate_plan_inflight,
         current_user.id,
