@@ -8,6 +8,8 @@ to such a plan never reached it.
 
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
+
 import pytest
 from sqlalchemy import select
 
@@ -131,7 +133,7 @@ async def test_the_message_is_in_the_language_of_the_interface(
 
 @pytest.mark.asyncio
 async def test_a_failed_rebuild_is_not_asked_for_on_every_load(
-    client, auth_headers, mock_ai_service
+    client, auth_headers, mock_ai_service, monkeypatch
 ):
     await _unrecorded(client, auth_headers, mock_ai_service)
     generate = mock_ai_service["generate_training_plan"]
@@ -146,6 +148,12 @@ async def test_a_failed_rebuild_is_not_asked_for_on_every_load(
     assert again["rebuilt"] is False
     assert _calls(mock_ai_service) == 1
     assert await _chat() == []
+
+    # New rides wait for the night, as they do for any plan.
+    with monkeypatch.context() as patched:
+        patched.setattr(plan_inputs, "count_rides", AsyncMock(return_value=40))
+        await client.post(REBUILD, headers=auth_headers, json={})
+    assert _calls(mock_ai_service) == 1
 
     # A race added now is news: tried at once.
     await _add_race(client, auth_headers)

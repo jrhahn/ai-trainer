@@ -126,9 +126,9 @@ def reasons(before: dict | None, now: dict) -> list[str]:
 
     Without a record there is nothing to compare: ``UNRECORDED`` alone.
     """
-    if not set(before or ()) - _NOT_INPUTS:
+    before = before or {}
+    if not set(before) - _NOT_INPUTS:
         return [UNRECORDED]
-    assert before is not None  # noqa: S101 - narrowing; it holds an input
     found: set[str] = set()
     if sorted(before.get("trainingDays") or []) != now["trainingDays"]:
         found.add("training_days")
@@ -195,8 +195,9 @@ async def changes_since_generation(
 ) -> list[str]:
     """Why the plan is out of date. With *today*, the athlete's ISO date, a plan
     without a record that was tried on that day already waits for the nightly
-    run, unless something moved since: the app asks on every load, and a model
-    that fails would be called on each of them (ai-trainer-ops#430)."""
+    run, unless the athlete changed something since: the app asks on every load,
+    and a model that fails would be called on each of them (ai-trainer-ops#430).
+    """
     row = await crud.get_training_plan(db, user.id)
     if row is None:
         return []
@@ -207,8 +208,9 @@ async def changes_since_generation(
     if not row.plan:
         return []
     tried = (row.generated_inputs or {}).get("tried") or {}
-    if today and tried.get("on") == today and not reasons(tried.get("inputs"), now):
-        return []
+    if today and tried.get("on") == today:
+        if not ATHLETE_REASONS.intersection(reasons(tried.get("inputs"), now)):
+            return []
     return found
 
 
