@@ -21,7 +21,9 @@ Thursday is announced on the Monday after.
 an account only notes the phase it is in. Not announced, but noted: a change in
 the first days of an account or on the way back after a break; one that goes
 back, because a race was moved or deleted; and a phase announced in the last
-weeks already. An open illness holds the message until it is over.
+weeks already. An open illness holds the message until it is over. A phase that
+ends before any week showed it leaves no row and no message: the athlete never
+trained in it.
 """
 
 from __future__ import annotations

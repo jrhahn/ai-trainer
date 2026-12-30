@@ -190,7 +190,6 @@ from .predictions import (
 )
 from .races_goals_states import (
     add_phase_change,
-    get_phase_changes,
     create_race_event,
     current_state_start,
     delete_race_event,
@@ -200,6 +199,7 @@ from .races_goals_states import (
     end_mono,
     first_tired_on,
     last_illness_end,
+    get_phase_changes,
     get_race_event,
     get_race_events,
     get_week_goals,
