@@ -245,8 +245,8 @@ def _what_comes(
             BASE: "Jetzt ist Grundlagenzeit: viel ruhiges Training, wenig hartes. "
             "Darauf bauen die harten Einheiten später auf."
             + (" Die lange Einheit wächst dabei Schritt für Schritt." if grows else ""),
-            BUILD: "Jetzt beginnt der Aufbau: Neben dem ruhigen Training stehen jede "
-            "Belastungswoche harte Einheiten. Sie heben das Tempo an, das du lange "
+            BUILD: "Jetzt beginnt der Aufbau: Zum ruhigen Training kommen jede Woche harte "
+            "Einheiten dazu, außer in den Erholungswochen. Sie heben das Tempo an, das du lange "
             "halten kannst.",
             PEAK: f"Dein Rennen am {race} rückt näher. Jetzt zählen Einheiten, die dem "
             "Rennen ähneln, mehr als zusätzliche Stunden.",
@@ -264,8 +264,8 @@ def _what_comes(
             BASE: "Now it is time for the base: a lot of easy training, little hard "
             "work. The hard sessions build on it later."
             + (" The long session grows step by step." if grows else ""),
-            BUILD: "Now the build begins: beside the easy training, every load week "
-            "has hard sessions. They raise the pace you can hold for long.",
+            BUILD: "Now the build begins: hard sessions join the easy training "
+            "every week, except in recovery weeks. They raise the pace you can hold for long.",
             PEAK: f"Your race on {race} is getting close. Sessions that resemble the "
             "race now count for more than extra hours.",
             TAPER: f"Your race is on {race}. Until then you train less"
