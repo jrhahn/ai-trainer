@@ -23,6 +23,8 @@ class ReplyNote(TypedDict):
 UNTRACED_NUMBERS = "untraced_numbers"
 PLAN_CHANGE_PRIORS = "plan_change_priors"
 STANDING_PRIORS = "standing_priors"
+# A change left a recovery week above its target hours (ai-trainer-ops#419).
+RECOVERY_WEEK = "recovery_week"
 UNCARRIED_CLAIM = "uncarried_claim"
 FTP_CLAIM = "ftp_claim"
 FTP_STATED = "ftp_stated"

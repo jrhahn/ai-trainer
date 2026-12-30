@@ -260,7 +260,7 @@ async def _with_prior_notes(
         logger.warning("Could not judge planning priors for the notes", exc_info=True)
         return plan
     notes: dict[date, set[str]] = {}
-    # A week over the stated hours is noted on its sessions, not on every day.
+    # A week over its hours is noted on its sessions, not on every day.
     session_days = set()
     for day in plan:
         if isinstance(day, dict) and plan_priors.planned_minutes(day) > 0:
@@ -272,7 +272,7 @@ async def _with_prior_notes(
         if departure.prior in plan_priors.NOTED_PRIORS:
             for day in departure.dates:
                 if (
-                    departure.prior == plan_priors.PRIOR_STATED_HOURS
+                    departure.prior in plan_priors.WEEK_HOURS_PRIORS
                     and day not in session_days
                 ):
                     continue
@@ -835,8 +835,8 @@ def update_prior_check(
 
     Without ``today`` the caller is a writer nobody watches (the nightly job,
     an automatic adaptation, a ride review), held to the hard priors, the
-    athlete's states and the stated hours (``plan_priors.UNATTENDED_PRIORS``,
-    ai-trainer-ops#112, #321).
+    athlete's states, the stated hours and a recovery week's target hours
+    (``plan_priors.UNATTENDED_PRIORS``, ai-trainer-ops#112, #321, #419).
 
     With ``today`` it holds the updates to the same priors
     (``plan_priors.REPLY_PRIORS``, ai-trainer-ops#103 Q37), and also returns the
@@ -853,9 +853,17 @@ def update_prior_check(
     (ai-trainer-ops#336). The availability filter a commit applies first drops
     training on a blocked date, which the gate turns into rest as well, so it
     changes nothing here.
+
+    With ``today``, a recovery week over its target is returned only when the
+    updates make it longer than it was: what the reply says about it
+    (ai-trainer-ops#419). A change that shortens such a week, or moves a session
+    inside it, needs no remark.
     """
     if prior_check is None:
         return None
+
+    def as_stored(days: list[dict]) -> list[dict]:
+        return sanitize_plan_for_constraints(days, constraints) if constraints else days
 
     def check(plan_updates: list[dict] | None) -> list[plan_priors.PriorDeparture]:
         merged = apply_plan_updates(plan, plan_updates)
@@ -874,8 +882,7 @@ def update_prior_check(
                 return []
             merged = plan
         merged = [*(merged if merged is not None else plan), *added]
-        if constraints:
-            merged = sanitize_plan_for_constraints(merged, constraints)
+        merged = as_stored(merged)
         dates = [u.get("date") for u in plan_updates or [] if isinstance(u, dict)]
         departures = prior_check(merged)
         priors = (
@@ -883,6 +890,13 @@ def update_prior_check(
         )
         held = plan_priors.hard_departures_on(departures, dates, priors)
         if today is not None:
+            stored = as_stored(plan)
+            held += [
+                d
+                for d in departures
+                if d.prior == plan_priors.PRIOR_RECOVERY_WEEK
+                and _lengthened(d, stored, merged)
+            ]
             held += [
                 d
                 for d in plan_priors.standing_departures(departures, today)
@@ -893,11 +907,28 @@ def update_prior_check(
     return check
 
 
+def _lengthened(
+    departure: plan_priors.PriorDeparture, before: list[dict], after: list[dict]
+) -> bool:
+    """Whether ``after`` plans more minutes than ``before`` on the departure's days."""
+    dates = {day.isoformat() for day in departure.dates}
+
+    def minutes(plan: list[dict]) -> int:
+        return sum(
+            plan_priors.planned_minutes(day)
+            for day in plan
+            if isinstance(day, dict) and str(day.get("date")) in dates
+        )
+
+    return minutes(after) > minutes(before)
+
+
 def full_plan_prior_check(
     prior_check: Callable[[list[dict] | None], list[plan_priors.PriorDeparture]] | None,
 ) -> Callable[[list[dict]], list[plan_priors.PriorDeparture]] | None:
     """Hold a whole new plan to the hard priors, the athlete's states and the
-    stated hours on every day it has (ai-trainer-ops#87, #112, #321)."""
+    stated hours on every day it has (ai-trainer-ops#87, #112, #321), and a
+    recovery week to its target hours (#419)."""
     if prior_check is None:
         return None
 

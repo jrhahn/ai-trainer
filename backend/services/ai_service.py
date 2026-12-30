@@ -1650,6 +1650,10 @@ _PRIOR_NOTE_LABELS = {
         "more hours in a week than you said you have",
         "mehr Stunden in einer Woche, als du angegeben hast",
     ),
+    plan_priors.PRIOR_RECOVERY_WEEK: (
+        "a recovery week with too many hours",
+        "eine Erholungswoche mit zu vielen Stunden",
+    ),
     plan_priors.PRIOR_ILLNESS: (
         "intensity while you are ill or just after",
         "Intensität während oder kurz nach deiner Krankheit",
@@ -1844,6 +1848,10 @@ class _Findings:
     # What the fields say about such a span, where the span check applies:
     # not a finding, the count beside it (ai-trainer-ops#266).
     span_fields: str | None = None
+    # Recovery weeks the reply's change makes longer than their target. Not a
+    # finding: the change may be what the athlete asked for, so it stays and the
+    # note says what the week holds (ai-trainer-ops#419).
+    recovery_weeks: tuple[PriorDeparture, ...] = ()
 
     def __bool__(self) -> bool:
         return bool(
@@ -2442,7 +2450,10 @@ def _reply_findings(
     held = prior_check(updates) if prior_check else []
     touched = [u.get("date") for u in updates if isinstance(u, dict)]
     departures = plan_priors.hard_departures_on(held, touched, plan_priors.REPLY_PRIORS)
-    standing = [d for d in held if d not in departures]
+    recovery_weeks = tuple(
+        d for d in held if d.prior == plan_priors.PRIOR_RECOVERY_WEEK
+    )
+    standing = [d for d in held if d not in departures and d not in recovery_weeks]
     # A ride's label and note are changes the athlete sees too; an update that
     # only rewords a day is none (#150).
     ridden = [u for u in updates if isinstance(u, dict) and _changes_the_ride(u, plan)]
@@ -2514,6 +2525,7 @@ def _reply_findings(
         )
         if one_day_at_most
         else None,
+        recovery_weeks=recovery_weeks,
     )
 
 
@@ -2739,6 +2751,20 @@ def _findings_notes(findings: _Findings, language: str | None) -> list[ReplyNote
                 if german
                 else "Your plan for the coming days departs from a planning rule: "
                 f"{', '.join(labels)}.",
+            )
+        )
+    for departure in findings.recovery_weeks:
+        monday = departure.dates[0]
+        holds, target = departure.week_hours
+        notes.append(
+            reply_notes.note(
+                reply_notes.RECOVERY_WEEK,
+                f"Mit dieser Änderung hat die Erholungswoche ab {monday.day}."
+                f"{monday.month}. etwa {f'{holds:.1f}'.replace('.', ',')} h; "
+                f"vorgesehen sind höchstens {f'{target:g}'.replace('.', ',')} h."
+                if german
+                else f"With this change the recovery week of {monday.isoformat()} "
+                f"holds about {holds:.1f} h; it should hold {target:g} h at most.",
             )
         )
     if findings.claim:
@@ -3087,7 +3113,7 @@ async def ask_trainer(
     # fields missing (ai-trainer-ops#266).
     if provider == "gemini":
         _count_prose_checks(result, findings, question, today_date)
-    result["notes"] = []
+    result["notes"] = _findings_notes(findings, reply_language)
     if not findings:
         return result
 

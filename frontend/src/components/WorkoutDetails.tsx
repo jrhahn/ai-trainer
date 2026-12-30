@@ -21,6 +21,7 @@ const PRIOR_NOTE_LABELS: Record<string, string> = {
   'lasting-tiredness': 'intensity while you have been tired for days',
   'reduced-day': 'intensity on a day you said you have less to give',
   'stated-hours': 'the week holds more hours than you said you have',
+  'recovery-week': 'a recovery week with more hours than it should have',
 }
 
 /** An interval's target: watts on a ride with an FTP, else heart rate or pace (ai-trainer-ops#117). */
