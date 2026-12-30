@@ -100,7 +100,6 @@ from .prompts import (
     race_event_feedback_user,
     ask_trainer_system_sections,
     coach_notes_section,
-    coach_static_prefix,
     update_memory_system,
     update_memory_user,
     derive_athlete_model_system,
@@ -2450,7 +2449,7 @@ def _reply_findings(
     ``summaries_held``: whether the response schema held the reply, so that a
     changed day without a summary is one the reply left out (ai-trainer-ops#266).
     ``athlete_words`` is what the athlete wrote in this conversation, and
-    ``given_data`` the prompt after its fixed rules: what a symptom or a
+    ``given_data`` the prompt's sections about them: what a symptom or a
     recovery value in the reply can come from (ai-trainer-ops#424).
     """
     updates = result.get("plan_updates") or []
@@ -3142,7 +3141,13 @@ async def ask_trainer(
     athlete_words = "\n".join(
         str(m.get("content") or "") for m in messages if m.get("role") == "user"
     )
-    given_data = system_prompt.removeprefix(coach_static_prefix())
+    # The rules and a retrieved research passage name symptoms and recovery values
+    # too, and say nothing about this athlete (ai-trainer-ops#424).
+    given_data = "".join(
+        text
+        for name, text in prompt_sections.items()
+        if name not in {"static", "closing", "science"}
+    )
     findings = _reply_findings(
         result,
         audited_context,
