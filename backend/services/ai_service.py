@@ -344,6 +344,17 @@ def _spelled(text: str) -> str:
     return text if written_in(text) == "English" else with_eszett(text)
 
 
+def _spelled_fields(value: Any, *fields: str) -> Any:
+    """A copy of ``value`` with its texts in ``fields`` through :func:`_spelled`;
+    anything but a dict, and every other field, as it was."""
+    if not isinstance(value, dict):
+        return value
+    return {
+        key: _spelled(text) if key in fields and isinstance(text, str) else text
+        for key, text in value.items()
+    }
+
+
 def _clean_rationale(value: object) -> str | None:
     """Normalise an optional rationale field to a trimmed string or ``None``."""
     if not isinstance(value, str):
@@ -891,12 +902,23 @@ async def analyse_strava_activities(
     _audit_prose(
         parsed.get("loginSummary"), system_prompt, user_msg, surface="login_summary"
     )
-    return parsed
+    return _spelled_analysis(parsed)
 
 
 def _analysis_prose(parsed: object) -> str:
     fields = parsed if isinstance(parsed, dict) else {}
     return " ".join(str(fields.get(field) or "") for field in ANALYSIS_PROSE_FIELDS)
+
+
+def _spelled_analysis(parsed: dict) -> dict:
+    """The analysis with its prose through :func:`_spelled`; an activity's name
+    in ``rideInsights`` is the athlete's and stays."""
+    parsed = _spelled_fields(parsed, *ANALYSIS_PROSE_FIELDS)
+    if isinstance(parsed.get("rideInsights"), list):
+        parsed["rideInsights"] = [
+            _spelled_fields(insight, "note") for insight in parsed["rideInsights"]
+        ]
+    return parsed
 
 
 async def _analysis_in_language(
@@ -1007,7 +1029,7 @@ async def analyse_fit_activity(
     _audit_prose(
         parsed.get("loginSummary"), system_prompt, user_msg, surface="login_summary"
     )
-    return parsed
+    return _spelled_analysis(parsed)
 
 
 async def generate_training_plan(
@@ -1424,7 +1446,12 @@ async def summarize_plan_changes(
     ``language_samples`` are the athlete's own recent messages, passed so the
     narration is written in their language rather than in English (#658).
     """
-    system_prompt = plan_change_summary_system()
+    expected = (
+        athlete_language(language_samples[-1], language_samples[:-1])
+        if language_samples
+        else reply_language
+    )
+    system_prompt = plan_change_summary_system(expected)
     user_msg = plan_change_summary_user(
         changes,
         profile,
@@ -1445,11 +1472,6 @@ async def summarize_plan_changes(
     # Told the athlete's language, the narration still came back in English to a
     # German athlete (ai-trainer-ops#149). One more call, told it plainly; if
     # that fails too, the first narration stands.
-    expected = (
-        athlete_language(language_samples[-1], language_samples[:-1])
-        if language_samples
-        else reply_language
-    )
     if in_other_language(_narration_text(parsed), expected):
         metrics.record_coach_rewrite(surface="plan_change_summary", reason="language")
         try:
@@ -1468,6 +1490,9 @@ async def summarize_plan_changes(
     _audit_prose(
         _narration_text(parsed), system_prompt, user_msg, surface="plan_change_summary"
     )
+    parsed = _spelled_fields(parsed, "summary")
+    if isinstance(parsed.get("days"), list):
+        parsed["days"] = [_spelled_fields(day, "reason") for day in parsed["days"]]
     return parsed
 
 
@@ -1589,13 +1614,27 @@ async def write_opening_message(
     if not isinstance(parsed, dict):
         return "", []
     hypotheses = parsed.get("hypotheses")
-    hypotheses = hypotheses if isinstance(hypotheses, list) else []
+    hypotheses = [
+        _spelled_assumption(entry)
+        for entry in (hypotheses if isinstance(hypotheses, list) else [])
+    ]
     message = parsed.get("message")
     if not isinstance(message, str):
         return "", hypotheses
     message = untrusted_text.unmark(message).strip()
     _audit_prose(message, system_prompt, user_msg, surface="opening_message")
-    return message, hypotheses
+    return _spelled(message), hypotheses
+
+
+def _spelled_assumption(entry: Any) -> Any:
+    """A starting assumption with its question and answer labels through
+    :func:`_spelled`; the statement is stored in English."""
+    entry = _spelled_fields(entry, "question")
+    if isinstance(entry, dict) and isinstance(entry.get("options"), list):
+        entry["options"] = [
+            _spelled_fields(option, "label") for option in entry["options"]
+        ]
+    return entry
 
 
 async def classify_question(question: str, provider: str = "openai") -> dict:
@@ -4543,6 +4582,7 @@ async def rate_completed_workout(
         user_msg,
         surface="rate_workout",
     )
+    parsed = _spelled_fields(parsed, "feedback", "follow_up_question")
     return {
         "feedback": parsed.get("feedback", ""),
         "flag_for_adaptation": bool(parsed.get("flag_for_adaptation", False)),
@@ -4621,7 +4661,7 @@ async def generate_login_summary(
     if not _is_complete_login_summary(summary):
         return ""
     _audit_prose(summary, system_prompt, user_msg, surface="login_summary")
-    return summary
+    return _spelled(summary)
 
 
 async def generate_training_status(
@@ -4830,7 +4870,7 @@ async def generate_summary_from_ride_feedbacks(
     summary = parsed.get("loginSummary") or ""
     if _is_complete_login_summary(summary):
         _audit_prose(summary, system_prompt, user_msg, surface="login_summary")
-        return summary
+        return _spelled(summary)
     # The fallback is built from the rides by code, not by the model: there is
     # nothing at the seam to audit, and counting it would dilute the rate.
     return _fallback_login_summary_from_rides(rides, reply_language)
