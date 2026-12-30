@@ -318,6 +318,13 @@ def test_the_week_check_holds_the_ride_to_its_length_not_to_the_old_floor():
     assert not any("ride" in d.statement for d in fits)
 
 
+def test_an_illness_week_is_not_asked_for_a_long_ride():
+    weeks = _season(_rows(), easy_days={MONDAY + timedelta(days=1)})[:2]
+    assert not weeks[0].long_sessions and weeks[1].long_sessions
+    found = season_plan.find_week_departures(_plan(60), weeks, MONDAY)
+    assert not any("no ride of" in d.statement for d in found)
+
+
 # --- What the writer reads ---------------------------------------------------
 
 

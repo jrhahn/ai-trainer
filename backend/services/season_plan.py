@@ -494,6 +494,7 @@ def find_week_departures(
         if isinstance(day, dict) and (when := _as_date(day.get("date"))) is not None:
             by_date.setdefault(when, []).append(day)
     found = []
+    has_lengths = any(week.long_sessions for week in weeks)
     for week in weeks:
         days = [week.start + timedelta(days=offset) for offset in range(WEEK_DAYS)]
         if days[-1] < today or not all(day in by_date for day in days if day >= today):
@@ -529,14 +530,15 @@ def find_week_departures(
                     f"({label}) asks for {_hard_label(low, high)}.",
                 )
             )
-        # Without a length of its own the week still wants a long ride: a cold
+        # Where no week has a length, this one still wants a long ride: a cold
         # start, whose floor is also the most the ride-length prior allows that
-        # week (ai-trainer-ops#128), and an athlete with no ride on record.
+        # week (ai-trainer-ops#128), and an athlete with no ride on record. A week
+        # without one beside weeks that have it has its reason, an illness say.
         if (
             whole
             and not week.recovery
             and not week.easing_in
-            and not week.long_sessions
+            and not has_lengths
             and week.phase in LONG_RIDE_PHASES
         ):
             floor = LONG_RIDE_FLOOR_MINUTES

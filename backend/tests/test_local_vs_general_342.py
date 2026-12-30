@@ -315,7 +315,7 @@ def test_the_writer_hears_a_local_complaint_keeps_the_other_sessions():
     assert "the other sessions stay as planned, intensity included" in section
     assert "name no cause" in section
     # Still no day made easy for it.
-    assert plan_priors._covered_by_states([pain], MONDAY) == set()
+    assert plan_priors.covered_by_states([pain], MONDAY) == set()
 
 
 def test_the_note_names_the_efforts():
