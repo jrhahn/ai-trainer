@@ -429,6 +429,9 @@ class User(Base):
     )
     llm_calls: Mapped[list["LlmCall"]] = relationship(cascade="all, delete-orphan")
     week_goals: Mapped[list["WeekGoal"]] = relationship(cascade="all, delete-orphan")
+    phase_changes: Mapped[list["PhaseChange"]] = relationship(
+        cascade="all, delete-orphan"
+    )
     plan_text_translations: Mapped[list["PlanTextTranslation"]] = relationship(
         cascade="all, delete-orphan"
     )
