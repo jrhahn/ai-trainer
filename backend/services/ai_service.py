@@ -1991,6 +1991,61 @@ def _title_activities(title: object) -> frozenset[str]:
     )
 
 
+# How a session is to be ridden, where only its words can say it: on the flat or
+# in the hills, seated or standing, without big gears, at a cadence. For a sore
+# knee the coach is told to change exactly these (``domain.complaint``), and the
+# plan has no field for them (ai-trainer-ops#427). A cue without a figure
+# ("smooth cadence") is still wording.
+_RIDING_RULES = tuple(
+    (kind, re.compile(pattern, re.IGNORECASE))
+    for kind, pattern in (
+        ("flat", r"\b(?:flat|flach\w*|eben(?:e[nrs]?|em)\s+(?:strecke\w*|gelände))\b"),
+        (
+            "climbs",
+            r"\b(?:climb\w*|hills?|hilly|uphill|steep|anstieg\w*|steigung\w*"
+            r"|steil\w*|hügel\w*|berg(?:e|en|ig\w*|auf|fahrten)?)\b",
+        ),
+        (
+            "position",
+            r"\b(?:standing|seated|out\s+of\s+the\s+saddle|wiegetritt|sitzend\w*"
+            r"|im\s+sitzen|im\s+stehen)\b",
+        ),
+        (
+            "gear",
+            r"\b(?:big[- ]gear\w*|heavy\s+gear\w*|low[- ]cadence|torque"
+            r"|dicke[nr]?\s+gäng\w*|niedrige[nr]?\s+(?:tritt|kadenz)\w*)\b",
+        ),
+    )
+)
+# "Avoid steep climbs", "ohne Wiegetritt": the opposite rule, not the same one.
+_RULED_OUT = re.compile(
+    r"\b(?:avoid\w*|no|not|without|never|kein\w*|ohne|nicht|vermeid\w*|meide)\s+"
+    r"(?:[\w-]+\s+){0,4}$",
+    re.IGNORECASE,
+)
+_CADENCE = re.compile(r"\b(\d{2,3})\s*(?:rpm|u/min|umdrehungen)", re.IGNORECASE)
+
+
+def _riding_rules(day: dict) -> frozenset[str]:
+    points = day.get("keyFocusPoints")
+    text = " ".join(
+        str(part)
+        for part in (
+            day.get("title") or "",
+            day.get("description") or "",
+            *(points if isinstance(points, list) else ()),
+        )
+    )
+    return frozenset(
+        [
+            f"no {kind}" if _RULED_OUT.search(text[: match.start()]) else kind
+            for kind, pattern in _RIDING_RULES
+            for match in pattern.finditer(text)
+        ]
+        + [f"cadence {rpm}" for rpm in _CADENCE.findall(text)]
+    )
+
+
 def _changes_the_ride(update: dict, plan: list[dict] | None) -> bool:
     """Whether ``update`` changes what the athlete rides on its day, not only
     how the day is worded (ai-trainer-ops#150).
@@ -2036,8 +2091,11 @@ def _changes_the_ride(update: dict, plan: list[dict] | None) -> bool:
             _title_activities(day.get("title")),
             _title_activities(update["title"]),
         )
-        return bool(before and after and before != after)
-    return False
+        if before and after and before != after:
+            return True
+    # "90 minutes on flat roads, above 85 rpm" for a sore knee: another ride with
+    # every field the same (ai-trainer-ops#427).
+    return bool(_riding_rules({**day, **update}) - _riding_rules(day))
 
 
 # A day as a reply names it: the weekday in either language, today, tomorrow

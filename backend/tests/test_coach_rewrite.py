@@ -1150,6 +1150,13 @@ async def test_a_reply_in_the_athletes_language_is_not_written_again():
         # The same activity, said another way, is still a rewording.
         ({"date": "2026-04-16", "title": "Easy Ride"}, False),
         ({"date": "2026-04-16", "title": "Steady spin"}, False),
+        # A cue without a figure is wording; a rule for how to ride is not, and
+        # the plan has no field for one (ai-trainer-ops#427).
+        ({"date": "2026-04-16", "description": "Steady, smooth cadence"}, False),
+        ({"date": "2026-04-16", "description": "Steady ride above 85 rpm"}, True),
+        ({"date": "2026-04-16", "title": "Endurance Ride (flach)"}, True),
+        ({"date": "2026-04-16", "keyFocusPoints": ["Kein Wiegetritt"]}, True),
+        ({"date": "2026-04-16", "keyFocusPoints": None}, False),
     ],
 )
 def test_an_update_changes_the_ride_only_through_what_is_ridden(update, changes):

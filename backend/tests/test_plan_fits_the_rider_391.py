@@ -389,7 +389,7 @@ def _by_date(plan):
         "history_rebuild",  # a rebuild
         "nightly_maintenance",  # the nightly adaptation and the fill
         "adapt",
-        "coach_chat",  # a plan the chat writes
+        "next_ride",
     ],
 )
 async def test_every_plan_writer_sets_the_window_and_no_watts_on_terrain(
@@ -422,7 +422,7 @@ async def test_every_plan_writer_sets_the_window_and_no_watts_on_terrain(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("source", ["coach_chat", "ride_review", "auto_adapt"])
+@pytest.mark.parametrize("source", ["next_ride", "ride_review", "auto_adapt"])
 async def test_a_per_day_update_gets_the_window_and_no_watts_on_terrain(
     client, auth_headers, source
 ):
@@ -574,13 +574,13 @@ async def test_a_window_day_rewritten_as_one_length_keeps_that_length(
 async def test_without_the_history_or_the_day_there_is_no_window(client, auth_headers):
     from services import plan_pipeline
 
-    # The chat writes the Saturday the athlete asked for: the rest-day rule of
+    # The next ride is a Saturday the athlete asked for: the rest-day rule of
     # the automatic writers would make a day they cannot train a rest day.
     for kwargs in ({"history": False}, {"training_days": ["wednesday", "sunday"]}):
         async with TestSessionLocal() as db:
             user = await _rider(db, **kwargs)
             result = await plan_pipeline.commit_plan(
-                db, user, _week(), base_plan=[], source="coach_chat"
+                db, user, _week(), base_plan=[], source="next_ride"
             )
             await db.rollback()
         saturday = _by_date(result.plan)[_coming_weekday(5)]
