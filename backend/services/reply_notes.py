@@ -30,6 +30,8 @@ FTP_CLAIM = "ftp_claim"
 FTP_STATED = "ftp_stated"
 LANGUAGE = "language"
 PROMISE = "promise"
+# A recovery value (HRV, sleep) the app does not have (ai-trainer-ops#424).
+RECOVERY_VALUE = "recovery_value"
 # From what the router did around the reply.
 UNRESOLVED_DATES = "unresolved_dates"
 CONSTRAINT_OVERRIDE = "constraint_override"

@@ -145,6 +145,7 @@ from domain import (
     complaint,
     learning_hygiene,
     uncertainty_lifecycle,
+    unstated_feelings,
 )
 
 MAX_CONVERSATION_HISTORY = 10
@@ -1852,6 +1853,9 @@ class _Findings:
     # finding: the change may be what the athlete asked for, so it stays and the
     # note says what the week holds (ai-trainer-ops#419).
     recovery_weeks: tuple[PriorDeparture, ...] = ()
+    # A symptom or a recovery value the reply puts on the athlete that nobody
+    # gave (ai-trainer-ops#424).
+    unstated: unstated_feelings.Unstated = unstated_feelings.Unstated()
 
     def __bool__(self) -> bool:
         return bool(
@@ -1867,6 +1871,8 @@ class _Findings:
             or self.unmentioned
             or self.durations
             or self.promise
+            or self.unstated.symptoms
+            or self.unstated.recovery_value
         )
 
     def only_language(self) -> bool:
@@ -1893,6 +1899,8 @@ class _Findings:
             ("promise", self.promise),
             ("span", self.span_claim),
             ("left_in_span", self.left_in_span),
+            ("symptom", self.unstated.symptoms),
+            ("recovery_value", self.unstated.recovery_value),
         )
         return [name for name, value in found if value]
 
@@ -2432,12 +2440,17 @@ def _reply_findings(
     plan: list[dict] | None = None,
     today: datetime.date | None = None,
     summaries_held: bool = True,
+    athlete_words: str = "",
+    given_data: str = "",
 ) -> _Findings:
     """The numbers a reply cannot trace, the priors it breaks or leaves broken,
     and a change it claims but does not carry.
 
     ``summaries_held``: whether the response schema held the reply, so that a
     changed day without a summary is one the reply left out (ai-trainer-ops#266).
+    ``athlete_words`` is what the athlete wrote in this conversation, and
+    ``given_data`` the prompt's sections about them: what a symptom or a
+    recovery value in the reply can come from (ai-trainer-ops#424).
     """
     updates = result.get("plan_updates") or []
     context = _with_plan_change(audited_context, updates)
@@ -2526,6 +2539,7 @@ def _reply_findings(
         if one_day_at_most
         else None,
         recovery_weeks=recovery_weeks,
+        unstated=unstated_feelings.find(result["response"], athlete_words, given_data),
     )
 
 
@@ -2696,6 +2710,19 @@ def _rewrite_request(findings: _Findings, language: str | None = None) -> str:
             f'your reply promises a result ("{findings.promise}"). Nobody can: say what '
             "it depends on and what you still need to know from the athlete."
         )
+    if findings.unstated.symptoms:
+        parts.append(
+            f"your reply says the athlete has {' and '.join(findings.unstated.symptoms)}. "
+            "They did not say so, and nothing you were given does. Repeat only what "
+            "they said about how they feel."
+        )
+    if findings.unstated.recovery_value:
+        parts.append(
+            f'your reply speaks of "{findings.unstated.recovery_value}", and there is '
+            "none: the app measures no HRV, sleep or other recovery value, and the "
+            "athlete gave you none. If you mean the form from their rides, call it "
+            "that; otherwise leave it out."
+        )
     parts.append("Write your whole reply again, in the same JSON form.")
     if language and not findings.language:
         parts.append(f"Write it in {language}, the language of this conversation.")
@@ -2819,6 +2846,19 @@ def _findings_notes(findings: _Findings, language: str | None) -> list[ReplyNote
                 "and how your body responds.",
             )
         )
+    if findings.unstated.recovery_value:
+        notes.append(
+            reply_notes.note(
+                reply_notes.RECOVERY_VALUE,
+                "Diese Antwort spricht von Erholungswerten. Die App misst keine "
+                "(etwa HRV oder Schlaf)."
+                if german
+                else "This reply speaks of recovery values. The app measures none "
+                "(such as HRV or sleep).",
+            )
+        )
+    # An unstated symptom gets no note either, only the rewrite: the athlete
+    # knows how they feel.
     # A changed day the reply still does not name gets no note: the plan line
     # under the reply already says the plan changed, and the app's sentence
     # about its own coach read as a machine talking (owner, 2026-10-24,
@@ -3097,6 +3137,17 @@ async def ask_trainer(
         provider, system_prompt, messages, audited_context
     )
     current_ftp = profile.get("currentFTP")
+    # The coach's own earlier turns are no source: it may have invented there.
+    athlete_words = "\n".join(
+        str(m.get("content") or "") for m in messages if m.get("role") == "user"
+    )
+    # The rules and a retrieved research passage name symptoms and recovery values
+    # too, and say nothing about this athlete (ai-trainer-ops#424).
+    given_data = "".join(
+        text
+        for name, text in prompt_sections.items()
+        if name not in {"static", "closing", "science"}
+    )
     findings = _reply_findings(
         result,
         audited_context,
@@ -3107,6 +3158,8 @@ async def ask_trainer(
         plan,
         today_date,
         summaries_held=provider == "gemini",
+        athlete_words=athlete_words,
+        given_data=given_data,
     )
     # Only a reply the schema held has the fields to compare: the OpenAI
     # provider ignores the schema (services.llm), so its replies would count as
@@ -3159,6 +3212,8 @@ async def ask_trainer(
                 plan,
                 today_date,
                 summaries_held=provider == "gemini",
+                athlete_words=athlete_words,
+                given_data=given_data,
             )
 
         findings = judged(rewritten)
