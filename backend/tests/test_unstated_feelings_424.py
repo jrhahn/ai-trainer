@@ -15,10 +15,15 @@ from unittest.mock import patch
 
 import pytest
 
+import models
 from domain import complaint, unstated_feelings
 from domain.unstated_feelings import HEAVY_LEGS, POOR_SLEEP, SORE_MUSCLES
 from services import ai_service
-from services.prompts import coach_static_prefix, next_ride_recommendation_system
+from services.prompts import (
+    coach_static_prefix,
+    next_ride_recommendation_system,
+    ride_metrics_context_section,
+)
 from tests.conftest import notes_text
 
 TODAY = date(2026, 4, 16)
@@ -209,3 +214,45 @@ async def test_the_coachs_notes_count_as_said():
         TIRED, reply, coach_memory="Reports heavy legs after every block."
     )
     assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("reply", "reason"),
+    [
+        ("Deine Beine sind schwer, also heute locker.", "symptom"),
+        ("Your HRV is low, so ride easy.", "recovery_value"),
+    ],
+)
+async def test_a_research_passage_says_nothing_about_the_athlete(reply, reason):
+    result, calls = await _asked(
+        TIRED,
+        reply,
+        "Mach heute locker.",
+        science_context="Riders with a low HRV reported heavy legs and poor sleep.",
+    )
+    assert len(calls) == 2
+    assert result["rewrite_reasons"] == [reason]
+
+
+@pytest.mark.asyncio
+async def test_the_legs_the_athlete_tapped_reach_the_check_as_the_prompt_writes_them():
+    ride = models.RideMetric(
+        strava_activity_id=1,
+        activity_date="2026-04-15",
+        sport_type="Ride",
+        duration_seconds=3600,
+        feel_legs="heavy",
+    )
+    _result, calls = await _asked(
+        TIRED,
+        "Deine Beine sind schwer, also heute locker.",
+        metrics_history_section=ride_metrics_context_section([ride], today=TODAY),
+    )
+    assert len(calls) == 1
+
+
+def test_a_tag_question_inside_the_sentence_is_let_through():
+    """Known and accepted: the words that mark a condition or a denial also turn
+    up elsewhere, and a missed finding costs less than a needless rewrite."""
+    assert _symptoms("Deine Beine sind schwer, oder.", TIRED) == ()
