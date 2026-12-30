@@ -267,6 +267,20 @@ async def test_on_the_way_back_the_change_is_noted_and_not_announced():
 
 
 @pytest.mark.asyncio
+async def test_one_thin_week_before_the_change_does_not_swallow_the_message():
+    """A recovery week of two hours counts as a week off, and the one after it as
+    the way back. The build is in the plan all the same (run of 2026-12-30)."""
+    async with TestSessionLocal() as db:
+        user = await _rider(db)
+        await _train(db, user, monday=BUILD_MONDAY - timedelta(weeks=1), light=(4, 8))
+        await _seen(db, user)
+        await _plan(db, user)
+        week = (await plan_context.season_weeks_for_user(db, user.id, BUILD_MONDAY))[0]
+        assert week.return_share is not None and not week.easing_in
+        assert await phase_announcement.announce(db, user, BUILD_MONDAY)
+
+
+@pytest.mark.asyncio
 async def test_a_race_moved_there_and_back_is_not_announced_twice():
     async with TestSessionLocal() as db:
         user = await _ready(db)
