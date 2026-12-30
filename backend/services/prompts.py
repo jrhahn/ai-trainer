@@ -370,6 +370,30 @@ def named_language(reply_language: str | None, fields: str) -> str:
     return f" The athlete writes {reply_language}: write {fields} in {reply_language}."
 
 
+# The coach reasons in English and then wrote its English in German words: "damit
+# sich die Belastung setzen kann" for "let it settle", "langer Ritt" for a long
+# ride (ai-trainer-ops#425). Only for a German reply, and last in the prompt,
+# next to what it governs. Measured on 24 synthetic replies a side: 31 -> 13
+# language errors.
+_GERMAN_REPLY_STYLE = (
+    '\n\nHow the German in "response" must read: like a German coach talking to '
+    "a friend, never like a translation of your English reasoning. Decide what you want to say, "
+    "then say it in plain everyday German: short sentences, common words, du. "
+    "Carry over no English idiom or image (hear you, settle, dig deep, buffer, "
+    'fade, cornerstone); say the plain fact instead: "damit du dich erholst", '
+    '"damit du am Ende noch Kraft hast", "dann hast du weniger Zeit für die '
+    'Familie", "Passt das in dein Wochenende?". Use the German training words: '
+    "Ausfahrt or Fahrt (not Ritt), Schwellentraining (not Threshold), "
+    "Grundlagentraining, lockere Runde. If you are not sure a word exists or fits, "
+    "take a simpler one. Spell with ß (regelmäßig, groß), never the Swiss ss."
+)
+
+
+def reply_style(language: str | None) -> str:
+    """How a chat reply in ``language`` must read, or "" where nothing is needed."""
+    return _GERMAN_REPLY_STYLE if language == "German" else ""
+
+
 # One rule for the plan writer and the chat coach alike: the chat coach saw
 # the indoor line but not this rule, and kept a two-hour zone-2 ride on the
 # trainer (ai-trainer-ops#382). With the rule it shortened the ride but kept it
@@ -3809,6 +3833,7 @@ def ask_trainer_system_sections(
         'proposed, and so is one for a plan they state with a maybe ("probably '
         '... on Thursday"), with a question whether it holds.\n'
         f"{plan_updates_rule}"
+        f"{reply_style(reply_language)}"
     )
 
     return {
@@ -3826,6 +3851,7 @@ def coach_reply_translation_system(language: str) -> str:
         "date and unit exactly, add nothing and drop nothing. Address the athlete "
         'informally ("du" in German). Return only a JSON object with the same keys, '
         "the values without any data markers."
+        f"{reply_style(language)}"
     )
 
 

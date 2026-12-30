@@ -23,13 +23,14 @@ import schemas
 
 from . import metrics, output_audit, plan_priors, token_accounting
 from domain import untrusted_text
+from domain.german_spelling import with_eszett
 from domain.day_words import (
     DAY_ANNOTATION_RULE,
     annotate_day_words,
     has_day_annotation,
 )
 from . import coach_memory as coach_memory_notes
-from .athlete_language import athlete_language, in_other_language
+from .athlete_language import athlete_language, in_other_language, written_in
 from . import heart_rate_caution, reply_notes, rest_days
 from .reply_notes import ReplyNote
 from domain.activity_identity import (
@@ -243,7 +244,7 @@ def _split_day_summaries(
         if isinstance(text, str) and text.strip() and update.get("date"):
             by_session[(str(update["date"]), update.get("slot"))] = {
                 "date": str(update["date"]),
-                "summary": _one_sentence(text),
+                "summary": _spelled(_one_sentence(text)),
             }
     return kept, list(by_session.values())
 
@@ -314,7 +315,7 @@ def _coach_result(parsed: dict, response: str) -> dict:
     """Shape one coach reply for the router; *parsed* is empty for prose."""
     updates, summaries = _split_day_summaries(_plan_updates_of(parsed))
     return {
-        "response": response,
+        "response": _spelled(response),
         "plan_updates": updates,
         # Beside the reply, never in it (ai-trainer-ops#266).
         "day_summaries": summaries,
@@ -334,6 +335,12 @@ def _coach_result(parsed: dict, response: str) -> dict:
         "context_rationale": _clean_rationale(parsed.get("contextRationale")),
         "objective_rationale": _clean_rationale(parsed.get("objectiveRationale")),
     }
+
+
+def _spelled(text: str) -> str:
+    """A German ``text`` with ß where the model wrote the Swiss ss (ai-trainer-ops#425).
+    One in another language, or too short to tell, stays as it is."""
+    return with_eszett(text) if written_in(text) == "German" else text
 
 
 def _clean_rationale(value: object) -> str | None:
@@ -1546,7 +1553,10 @@ async def translate_plan_texts(
             and isinstance(text, str)
             and text.strip()
         ):
-            translated[texts[index]] = untrusted_text.unmark(text).strip()
+            text = untrusted_text.unmark(text).strip()
+            translated[texts[index]] = (
+                with_eszett(text) if language == "German" else text
+            )
     _audit_prose(
         " ".join(translated.values()),
         system_prompt,
@@ -3393,6 +3403,8 @@ async def _reply_translated(provider: str, reply: dict, language: str) -> dict:
     _audit_prose(
         translated.get("response"), system_prompt, user_msg, surface="coach_translation"
     )
+    if language == "German":
+        translated = {name: with_eszett(text) for name, text in translated.items()}
     return {**reply, **translated}
 
 
