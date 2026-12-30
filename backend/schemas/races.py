@@ -17,7 +17,7 @@ from schemas.profile import _require_iso_calendar_date
 
 
 # Four days: longer than any race an amateur plans for, and far below int4.
-MAX_RACE_MINUTES = 4 * 24 * 60
+_MAX_RACE_MINUTES = 4 * 24 * 60
 
 
 class RaceEventRequest(CamelModel):
@@ -50,9 +50,9 @@ class RaceEventRequest(CamelModel):
     @field_validator("duration_minutes")
     @classmethod
     def duration_must_be_in_range(cls, value: Optional[int]) -> Optional[int]:
-        if value is not None and not 0 < value <= MAX_RACE_MINUTES:
+        if value is not None and not 0 < value <= _MAX_RACE_MINUTES:
             raise ValueError(
-                f"durationMinutes must be between 1 and {MAX_RACE_MINUTES}"
+                f"durationMinutes must be between 1 and {_MAX_RACE_MINUTES}"
             )
         return value
 
