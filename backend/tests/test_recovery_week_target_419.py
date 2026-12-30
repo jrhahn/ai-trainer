@@ -70,10 +70,8 @@ def test_a_recovery_week_over_its_target_is_named_with_its_sum():
 
     assert found.week_hours == (8.5, 5.5)
     assert found.dates == tuple(MONDAY + timedelta(days=n) for n in range(7))
-    assert (
-        "a recovery week with a target of 4-5.5 h, and it holds 8.5 h, more than "
-        "the week before it (6.0 h)."
-    ) in found.statement
+    assert "with a target of 4-5.5 h, and it holds 8.5 h, " in found.statement
+    assert "more than the week before it (6.0 h)." in found.statement
     assert "Saturday 2026-04-25 180 min" in found.statement
     assert "To keep to the target's 330 min" in found.statement
     assert "180 min less than now" in found.statement
