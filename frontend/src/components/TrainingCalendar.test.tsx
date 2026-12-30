@@ -152,7 +152,7 @@ describe('TrainingCalendar', () => {
 
     it('adds a race over a fixed time, without a distance, on a free day months ahead', async () => {
       const date = monthDate(1, 10)
-      const saved = { ...race, date, distanceKm: null, elevationM: 3000, durationMinutes: 360, fixedTime: true }
+      const saved = { ...race, date, distanceKm: null, elevationM: 2400, durationMinutes: 360, fixedTime: true }
       mockCreateRaceEvent.mockResolvedValue(saved)
       mockFetchCurrentUser.mockResolvedValue({ profile: { name: 'Lena', raceDate: date } })
       calendar()
@@ -164,7 +164,7 @@ describe('TrainingCalendar', () => {
       await userEvent.type(dialog.getByLabelText('Name'), 'Hill Six')
       await userEvent.click(dialog.getByRole('button', { name: 'a fixed time' }))
       await userEvent.type(dialog.getByLabelText(/^Duration/), '6')
-      await userEvent.type(dialog.getByLabelText(/^Climb/), '3000')
+      await userEvent.type(dialog.getByLabelText(/^Climb/), '2400')
       await userEvent.selectOptions(dialog.getByLabelText(/^Discipline/), 'MTB')
       await userEvent.click(dialog.getByRole('button', { name: 'Add race' }))
 
@@ -174,7 +174,7 @@ describe('TrainingCalendar', () => {
           startTime: null,
           name: 'Hill Six',
           distanceKm: null,
-          elevationM: 3000,
+          elevationM: 2400,
           durationMinutes: 360,
           fixedTime: true,
           discipline: 'mtb',
@@ -289,13 +289,13 @@ describe('TrainingCalendar', () => {
       try {
         useAppStore.setState({
           raceEvents: [
-            { ...race, date: dayFromToday(0), distanceKm: null, elevationM: 3000, durationMinutes: 360, fixedTime: true, discipline: 'mtb' },
+            { ...race, date: dayFromToday(0), distanceKm: null, elevationM: 2400, durationMinutes: 360, fixedTime: true, discipline: 'mtb' },
           ],
         })
         calendar()
 
         const day = screen.getByRole('button', { name: `Calendar day ${dayFromToday(0)}` })
-        expect(day).toHaveTextContent('Hill Six · MTB · 6 h · 3000 m climbing')
+        expect(day).toHaveTextContent('Hill Six · MTB · 6 h · 2400 m climbing')
       } finally {
         vi.unstubAllGlobals()
       }

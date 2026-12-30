@@ -27,13 +27,13 @@ RACES = "/api/v1/users/me/race-events"
 AHEAD = (date.today() + timedelta(days=127)).isoformat()
 LATER = (date.today() + timedelta(days=141)).isoformat()
 RIDDEN = (date.today() - timedelta(days=30)).isoformat()
-# Six hours up and down one hill: a time and a climb, no distance.
+# A race over six hours: a time and a climb, no distance.
 SIX_HOURS = {
     "date": AHEAD,
     "name": "Hill Six",
     "durationMinutes": 360,
     "fixedTime": True,
-    "elevationM": 3000,
+    "elevationM": 2400,
     "discipline": "mtb",
 }
 
@@ -70,14 +70,14 @@ async def test_a_race_over_a_fixed_time_needs_no_distance(client, auth_headers):
     user = await _user()
     assert user.race_date == AHEAD
     assert user.race_description == (
-        "Hill Six — mountain bike race, over a fixed time of 6 h, 3000 m climbing"
+        "Hill Six — mountain bike race, over a fixed time of 6 h, 2400 m climbing"
     )
     memory = (
         await client.get("/api/v1/users/me/coach-memory", headers=auth_headers)
     ).json()["memory"]
     assert (
         f'- {AHEAD}: "Hill Six", mountain bike race, over a fixed time of 6 h, '
-        "3000 m climbing" in memory
+        "2400 m climbing" in memory
     )
 
 
@@ -196,7 +196,7 @@ async def test_races_on_one_day_with_and_without_a_distance_have_an_order(
     await _add(client, auth_headers, **SIX_HOURS)
 
     assert (await _inputs())["raceEvents"] == [
-        [AHEAD, None, 3000, 360, True, "mtb"],
+        [AHEAD, None, 2400, 360, True, "mtb"],
         [AHEAD, 120.0, 1800],
     ]
 
@@ -288,13 +288,13 @@ def _line(**race) -> str:
 
 def test_a_90_minute_xc_race_and_a_six_hour_race_read_differently():
     xc = _line(discipline="mtb_xc", durationMinutes=90)
-    six = _line(discipline="mtb", durationMinutes=360, fixedTime=True, elevationM=3000)
+    six = _line(discipline="mtb", durationMinutes=360, fixedTime=True, elevationM=2400)
 
     assert xc == (
         "- 2027-06-12: MTB cross-country (XC) race, expected to take about 1 h 30 min"
     )
     assert six == (
-        "- 2027-06-12: mountain bike race, over a fixed time of 6 h, 3000 m climbing"
+        "- 2027-06-12: mountain bike race, over a fixed time of 6 h, 2400 m climbing"
     )
 
 
@@ -315,7 +315,7 @@ def test_a_race_from_before_reads_as_it_did_in_the_prompt():
 
 
 def test_a_missing_distance_is_said_to_be_missing_never_zero():
-    section = race_events_context_section([{"date": "2027-06-12", "elevationM": 3000}])
+    section = race_events_context_section([{"date": "2027-06-12", "elevationM": 2400}])
 
     assert "0 km" not in section
     assert "do not state or assume one" in section
@@ -340,7 +340,7 @@ async def test_the_plan_writer_and_the_week_goals_get_the_race(client, auth_head
     )
     goals = week_goals_user([], {}, race_events=races)
 
-    assert "over a fixed time of 6 h, 3000 m climbing" in plan
+    assert "over a fixed time of 6 h, 2400 m climbing" in plan
     for fact in ('"durationMinutes": 360', '"fixedTime": true', '"discipline": "mtb"'):
         assert fact in goals
     assert "distanceKm" not in goals

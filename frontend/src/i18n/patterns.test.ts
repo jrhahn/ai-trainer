@@ -63,8 +63,8 @@ describe('server messages with numbers, in German', () => {
     expect(translate('en', '2027-05-01: 42.2 km, 350 m climbing')).toBe('2027-05-01: 42.2 km, 350 m climbing')
     // A name, a discipline and a duration; no distance (ai-trainer-ops#429).
     expect(
-      translate('de', '2027-06-12: "Hill, up and down", MTB marathon, over a fixed time of 6 h, 3000 m climbing')
-    ).toBe('12.06.2027: „Hill, up and down“, MTB-Marathon, über eine feste Zeit von 6 h, 3000 Höhenmeter')
+      translate('de', '2027-06-12: "Hill, up and down", MTB marathon, over a fixed time of 6 h, 2400 m climbing')
+    ).toBe('12.06.2027: „Hill, up and down“, MTB-Marathon, über eine feste Zeit von 6 h, 2400 Höhenmeter')
     expect(translate('de', '2027-06-12: MTB cross-country (XC) race, expected to take about 1 h 30 min')).toBe(
       '12.06.2027: MTB-Cross-Country (XC), erwartet etwa 1 h 30 min'
     )

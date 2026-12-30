@@ -1,6 +1,6 @@
 """What is known about a race, in words (ai-trainer-ops#429).
 
-A race used to be a distance and a climb. "Six hours up and down one hill" has
+A race used to be a distance and a climb. "A race over six hours" has
 neither a distance nor a finish line, and a 90-minute XC race is not a road
 marathon on the same day. So a race may have a name, a discipline, a duration
 that is either the race's own (``fixed_time``) or what the athlete expects, and

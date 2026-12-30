@@ -30,7 +30,7 @@ export const DISCIPLINES = {
 const LABELS: Record<string, string> = { ...DISCIPLINES.cycling, ...DISCIPLINES.running }
 
 /** What is known of a race, in the order it matters: "MTB marathon · 6 h ·
- *  3000 m climbing". What is missing is left out, never "0 km". */
+ *  2400 m climbing". What is missing is left out, never "0 km". */
 export function raceFacts(event: RaceEvent, t: Translate, language: Language): string {
   const { discipline, durationMinutes, fixedTime, distanceKm, elevationM } = event
   return [

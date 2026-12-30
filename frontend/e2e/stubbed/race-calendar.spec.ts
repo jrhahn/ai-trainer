@@ -62,16 +62,16 @@ test('a race is added, moved and deleted in the calendar', async ({ page }, test
   for (let i = 0; i < 4; i++) await next.click()
   await shot('1-free-days')
 
-  // Add: six hours over one hill, no distance.
+  // Add: six hours, no distance.
   await day(dayIn(4, 12)).click()
   const form = page.getByRole('dialog', { name: 'Rennen hinzufügen' })
   await expect(form.getByText('Es fehlt noch: Name')).toBeVisible()
-  await form.getByLabel('Name').fill('Sechs Stunden am Berg')
+  await form.getByLabel('Name').fill('Sechs Stunden vom Sonnental')
   await form.getByRole('button', { name: 'eine feste Zeit' }).click()
   await expect(form.getByText('Es fehlt noch: Dauer')).toBeVisible()
   await shot('2-missing')
   await form.getByLabel('Dauer').fill('6')
-  await form.getByLabel('Höhenmeter (optional)').fill('3000')
+  await form.getByLabel('Höhenmeter (optional)').fill('2400')
   await form.getByLabel('Disziplin (optional)').selectOption({ label: 'MTB' })
   await shot('3-filled')
   const save = form.getByRole('button', { name: 'Rennen hinzufügen' })
@@ -79,7 +79,7 @@ test('a race is added, moved and deleted in the calendar', async ({ page }, test
   const width = page.viewportSize()!.width
   expect(saveBox.x + saveBox.width).toBeLessThanOrEqual(width)
   await save.click()
-  await expect(day(dayIn(4, 12))).toContainText('Sechs Stunden am Berg')
+  await expect(day(dayIn(4, 12))).toContainText('Sechs Stunden vom Sonnental')
   await expect(calendar.getByText(/\d+ Tage/).first()).toBeVisible()
   await shot('4-added')
 
@@ -90,7 +90,7 @@ test('a race is added, moved and deleted in the calendar', async ({ page }, test
   await shot('5-edit')
   await editor.getByLabel('Datum').fill(dayIn(5, 20))
   await editor.getByRole('button', { name: 'Rennen speichern' }).click()
-  await expect(day(dayIn(5, 20))).toContainText('Sechs Stunden am Berg')
+  await expect(day(dayIn(5, 20))).toContainText('Sechs Stunden vom Sonnental')
 
   // Stored, not only shown.
   await page.reload()
@@ -102,5 +102,5 @@ test('a race is added, moved and deleted in the calendar', async ({ page }, test
   await expect(editor).toHaveCount(0)
   await expect(day(dayIn(5, 20)).getByLabel('Rennen hinzufügen')).toBeVisible()
   // The countdown goes with the race.
-  await expect(calendar.getByText('Sechs Stunden am Berg')).toHaveCount(0)
+  await expect(calendar.getByText('Sechs Stunden vom Sonnental')).toHaveCount(0)
 })
