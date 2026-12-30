@@ -56,23 +56,19 @@ class Pace:
 
     def __init__(self, calls_per_second: float) -> None:
         self._gap = 1 / calls_per_second
-        self._next = 0.0
-        self._held_until = 0.0
+        self._free_at = 0.0
 
     async def turn(self) -> None:
-        while True:
-            now = time.monotonic()
-            at = max(now, self._next, self._held_until)
-            self._next = at + self._gap
-            if at > now:
-                await asyncio.sleep(at - now)
-            # A hold that came while this call waited sends it back in line.
-            if at >= self._held_until:
-                return
+        # Asked again after each wait, not booked ahead: turns booked ahead all
+        # come due at once when the event loop stalls, and a hold would not reach
+        # the calls already waiting.
+        while (wait := self._free_at - time.monotonic()) > 0:
+            await asyncio.sleep(wait)
+        self._free_at = time.monotonic() + self._gap
 
     def hold(self, seconds: float) -> None:
         """No call before ``seconds`` from now: the provider said to wait."""
-        self._held_until = max(self._held_until, time.monotonic() + seconds)
+        self._free_at = max(self._free_at, time.monotonic() + seconds)
 
 
 # Below the 10 it allows, so that a page asking beside an import still fits.

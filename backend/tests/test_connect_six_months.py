@@ -209,46 +209,82 @@ async def test_a_rate_limit_that_stays_ends_the_import_and_the_next_goes_on(
     assert len(provider.fetched) == 60
 
 
-@pytest.mark.asyncio
-async def test_the_calls_keep_their_distance_and_wait_when_told(monkeypatch):
-    now, slept = [100.0], []
+@pytest.fixture
+def clock(monkeypatch):
+    """A clock that only the pace's own sleeps, or the test, move on."""
+    now = [100.0]
 
     async def sleep(seconds):
-        slept.append(round(seconds, 3))
-
-    monkeypatch.setattr(intervals_service.time, "monotonic", lambda: now[0])
-    monkeypatch.setattr(intervals_service.asyncio, "sleep", sleep)
-    pace = intervals_service.Pace(calls_per_second=8)
-    for _ in range(3):
-        await pace.turn()
-    assert slept == [0.125, 0.25]
-
-    pace.hold(30)
-    await pace.turn()
-    assert slept[-1] == 30
-    now[0] += 60
-    await pace.turn()
-    assert len(slept) == 3
-
-
-@pytest.mark.asyncio
-async def test_a_hold_reaches_a_call_already_waiting(monkeypatch):
-    now, slept = [100.0], []
-    pace = intervals_service.Pace(calls_per_second=8)
-
-    async def sleep(seconds):
-        if not slept:
-            pace.hold(10)
-        slept.append(round(seconds, 3))
         now[0] += seconds
 
     monkeypatch.setattr(intervals_service.time, "monotonic", lambda: now[0])
     monkeypatch.setattr(intervals_service.asyncio, "sleep", sleep)
-    await pace.turn()
-    await pace.turn()
+    return now
 
-    assert now[0] == pytest.approx(110)
-    assert len(slept) == 2
+
+@pytest.mark.asyncio
+async def test_the_calls_keep_their_distance_and_wait_when_told(clock):
+    pace = intervals_service.Pace(calls_per_second=8)
+    starts = []
+    for _ in range(3):
+        await pace.turn()
+        starts.append(clock[0])
+    assert starts == [100, 100.125, 100.25]
+
+    pace.hold(30)
+    await pace.turn()
+    assert clock[0] == 130.25
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stall", [0, 5])
+async def test_calls_waiting_through_a_stall_or_a_hold_do_not_start_at_once(
+    monkeypatch, stall
+):
+    """Every waiting call wakes at the same moment; one goes, the others wait on."""
+    now, wake = [100.0], asyncio.Event()
+    pace = intervals_service.Pace(calls_per_second=8)
+    starts: list[float] = []
+
+    async def sleep(_seconds):
+        await wake.wait()
+
+    monkeypatch.setattr(intervals_service.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(intervals_service.asyncio, "sleep", sleep)
+
+    async def call():
+        await pace.turn()
+        starts.append(now[0])
+
+    calls = [asyncio.ensure_future(call()) for _ in range(4)]
+    for _ in range(10):
+        await _tick()
+    assert starts == [100]
+    pace.hold(10)
+    now[0] += 1
+    wake.set()
+    wake.clear()
+    for _ in range(10):
+        await _tick()
+    assert starts == [100], "a hold reaches the calls already waiting"
+    now[0] += 9 + stall
+    while len(starts) < 4:
+        before = len(starts)
+        wake.set()
+        wake.clear()
+        for _ in range(10):
+            await _tick()
+        assert len(starts) == before + 1
+        now[0] += 0.125
+    await asyncio.gather(*calls)
+
+
+async def _tick():
+    """One pass of the event loop, whatever ``asyncio.sleep`` is patched to."""
+    loop = asyncio.get_running_loop()
+    done = loop.create_future()
+    loop.call_soon(done.set_result, None)
+    await done
 
 
 @pytest.mark.asyncio
