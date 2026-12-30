@@ -354,7 +354,10 @@ def with_long_ride_windows(
     result = list(plan)
     for index in order:
         day = plan[index]
-        when = date.fromisoformat(str(day["date"])[:10])
+        try:
+            when = date.fromisoformat(str(day.get("date"))[:10])
+        except ValueError:
+            continue
         monday = when - timedelta(days=when.weekday())
         if monday in light_weeks:
             continue
