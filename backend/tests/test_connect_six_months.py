@@ -614,11 +614,23 @@ async def test_a_rebuild_that_fails_keeps_the_promise_to_write(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("an_earlier_import_was_promised", [False, True])
 async def test_a_failed_rebuild_that_nobody_was_promised_stays_quiet(
-    provider, first_plan, monkeypatch
+    provider, first_plan, monkeypatch, an_earlier_import_was_promised
 ):
     user_id = await _create_user(email="quiet@example.com")
-    await _state(user_id, plan=True, onboarded=True)
+    if an_earlier_import_was_promised:
+        await _state(user_id, plan=True, onboarded=False)
+        async with TestSessionLocal() as db:
+            job = await import_jobs.start(db, user_id, import_jobs.INTERVALS)
+            await db.commit()
+            await _finish_onboarding(user_id)
+            await import_jobs.record(db, job, status="done", imported=3)
+            await db.commit()
+        assert COMING["English"] in (await _chat(user_id))[0]
+    else:
+        await _state(user_id, plan=True, onboarded=True)
+    before = await _chat(user_id)
 
     async def fail(*_args, **_kwargs):
         raise ai_service.AIResponseFormatError("no JSON")
@@ -626,7 +638,7 @@ async def test_a_failed_rebuild_that_nobody_was_promised_stays_quiet(
     monkeypatch.setattr(ai_service, "generate_training_plan", fail)
     progress = await _import(user_id, 30, analyse=True)
     assert progress["analysed"] is False
-    assert await _chat(user_id) == []
+    assert await _chat(user_id) == before
 
 
 @pytest.mark.asyncio

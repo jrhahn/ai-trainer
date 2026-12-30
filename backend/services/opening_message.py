@@ -374,7 +374,8 @@ def assumptions_block(lines: list[str], language: str | None) -> str:
 
 # What becomes of the rides a connection is bringing in, under the message's three
 # parts. The app's own words: whether the plan is provisional is a fact, and a
-# promise the import keeps (``history_review``).
+# promise the import keeps (``history_review``). ``promised_rebuild`` finds a promise
+# by these words: messages already sent keep the old ones after an edit here.
 _RIDES_COMING_IN = {
     "German": (
         "Deine Fahrten der letzten sechs Monate kamen noch herein, während ich den "
@@ -414,8 +415,20 @@ async def _rides_line(
     return said.get(language or "English", said["English"])
 
 
+def _utc(at: datetime) -> datetime:
+    return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+
+
 async def promised_rebuild(db: AsyncSession, user_id: str) -> str | None:
-    """The language in which the opening message promised a rebuild, or None."""
+    """The language in which the opening message promised a rebuild after the
+    latest import, or None. The promise is about the import that was running when
+    the message was written: one started later was promised nothing."""
+    job = await import_jobs.latest(db, user_id, import_jobs.INTERVALS)
+    told = await db.scalar(
+        select(models.User.opening_message_at).where(models.User.id == user_id)
+    )
+    if job is None or told is None or _utc(job.started_at) > _utc(told):
+        return None
     for language, said in _RIDES_COMING_IN.items():
         found = await db.scalar(
             select(models.ChatMessage.id)
