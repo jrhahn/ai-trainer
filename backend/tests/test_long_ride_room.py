@@ -141,6 +141,7 @@ def _season_week(**fields) -> SimpleNamespace:
         "start": saturday - timedelta(days=5),
         "phase": training_phase.BASE,
         "recovery": False,
+        "return_share": None,
     }
     return SimpleNamespace(**{**values, **fields})
 
@@ -167,6 +168,7 @@ async def _saturday(monkeypatch, week, weekly_hours=None) -> dict:
     [
         ({}, False),
         ({"recovery": True}, True),
+        ({"return_share": 0.9}, True),
         ({"phase": training_phase.TAPER}, True),
         ({"phase": training_phase.TRANSITION}, True),
     ],
