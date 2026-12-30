@@ -235,6 +235,43 @@ def guard(
     return result, reasons
 
 
+def _first_day_text(plan: list[dict], today: str) -> str:
+    ahead = sorted(
+        str(day.get("date"))
+        for day in plan
+        if str(day.get("date") or "") > today and not is_rest(day)
+    )
+    if not ahead:
+        return FIRST_DAY_FREE_NO_SESSION
+    return FIRST_DAY_FREE.format(
+        weekday=WEEKDAYS_EN[date.fromisoformat(ahead[0]).weekday()]
+    )
+
+
+_FIRST_DAY_TEXTS = {FIRST_DAY_FREE_NO_SESSION} | {
+    FIRST_DAY_FREE.format(weekday=weekday) for weekday in WEEKDAYS_EN
+}
+
+
+def with_current_first_session(plan: list[dict], today: str) -> list[dict]:
+    """``plan`` with the sign-up day's sentence naming the first session the plan
+    has now.
+
+    Today is kept through every automatic write, so its words outlived the
+    sessions they name: the answers to the starting questions rebuilt the plan
+    minutes after sign-up, and the free day went on promising a first session
+    on a Friday that had become a rest day.
+    """
+    return [
+        {**day, "description": _first_day_text(plan, today)}
+        if str(day.get("date") or "") == today
+        and is_rest(day)
+        and day.get("description") in _FIRST_DAY_TEXTS
+        else day
+        for day in plan
+    ]
+
+
 def _first_day_free(plan: list[dict], today: str, protected: set[str]) -> list[dict]:
     """``plan`` with a rest day on today saying why: the plan starts with a
     free day, the first session is on its weekday, and today is the athlete's
@@ -249,18 +286,7 @@ def _first_day_free(plan: list[dict], today: str, protected: set[str]) -> list[d
         or all(plan[i].get("description") == OFF_DAY_REASON for i in indices)
     ):
         return plan
-    ahead = sorted(
-        str(day.get("date"))
-        for day in plan
-        if str(day.get("date") or "") > today and not is_rest(day)
-    )
-    text = (
-        FIRST_DAY_FREE.format(
-            weekday=WEEKDAYS_EN[date.fromisoformat(ahead[0]).weekday()]
-        )
-        if ahead
-        else FIRST_DAY_FREE_NO_SESSION
-    )
+    text = _first_day_text(plan, today)
     result = list(plan)
     for i in indices:
         result[i] = {
