@@ -22,7 +22,7 @@ from pydantic import ValidationError
 import schemas
 
 from . import metrics, output_audit, plan_priors, token_accounting
-from domain import untrusted_text
+from domain import race_facts, untrusted_text
 from domain.day_words import (
     DAY_ANNOTATION_RULE,
     annotate_day_words,
@@ -309,6 +309,38 @@ def _reported_state_of(parsed: dict) -> dict | None:
     }
 
 
+def _positive(value: object, most: float) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if 0 < value <= most else None
+
+
+def _reported_race_of(parsed: dict) -> dict | None:
+    """The race the reply says the athlete named (ai-trainer-ops#432):
+    ``{"date": date | None, "facts": {...}}``, the facts as the race form holds
+    them and only those given; ``None`` when it names none."""
+    race = parsed.get("reportedRace")
+    if not isinstance(race, dict):
+        return None
+    hours = _positive(race.get("hours"), 96)
+    distance = _positive(race.get("distanceKm"), 5000)
+    climb = _positive(race.get("climbM"), 100_000)
+    name = " ".join(str(race.get("name") or "").split()).replace('"', "'")[:120]
+    facts = {
+        "name": name or None,
+        "distance_km": distance,
+        "elevation_m": round(climb) if climb else None,
+        "duration_minutes": round(hours * 60) if hours else None,
+        "fixed_time": bool(hours and race.get("fixedTime") is True) or None,
+        "discipline": race.get("discipline")
+        if race.get("discipline") in race_facts.DISCIPLINES
+        else None,
+    }
+    facts = {key: value for key, value in facts.items() if value is not None}
+    day = _iso_date_of(race.get("date"))
+    return {"date": day, "facts": facts} if day or facts else None
+
+
 def _coach_result(parsed: dict, response: str) -> dict:
     """Shape one coach reply for the router; *parsed* is empty for prose."""
     updates, summaries = _split_day_summaries(_plan_updates_of(parsed))
@@ -320,6 +352,7 @@ def _coach_result(parsed: dict, response: str) -> dict:
         "claims": _claims_of(parsed),
         "affected_until": _affected_until_of(parsed),
         "reported_state": _reported_state_of(parsed),
+        "reported_race": _reported_race_of(parsed),
         # Entered or offered (ai-trainer-ops#391 C8); None when left out.
         "change_mode": change_mode.change_mode_of(parsed.get("changeMode")),
         # The arrangement the chat records before the plan write (#667). The
@@ -3100,6 +3133,7 @@ async def ask_trainer(
     rewrite_reasons = findings.reasons()
     draft_affected_until = result.get("affected_until")
     draft_reported_state = result.get("reported_state")
+    draft_reported_race = result.get("reported_race")
     retry_messages = [
         *messages,
         {"role": "assistant", "content": raw},
@@ -3150,6 +3184,8 @@ async def ask_trainer(
     # draft's still says what the athlete reported (ai-trainer-ops#391).
     if rewritten.get("reported_state") is None:
         rewritten["reported_state"] = draft_reported_state
+    if rewritten.get("reported_race") is None:
+        rewritten["reported_race"] = draft_reported_race
     # A departure the coach kept on purpose still gets the note: the owner's
     # choice was a visible note rather than a block, and the reply carries the
     # coach's reason beside it.

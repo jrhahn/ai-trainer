@@ -702,6 +702,12 @@ export const DE: Record<string, string> = {
   'Calendar day {date}': 'Kalendertag {date}',
   missed: 'verpasst',
   'Add race': 'Rennen hinzufügen',
+  // The chat's race offer where it asks (ai-trainer-ops#432).
+  'You have a race on {from}. Is this the same one, now on {to}?':
+    'Du hast ein Rennen am {from}. Ist es dasselbe, jetzt am {to}?',
+  'Another race': 'Ein weiteres Rennen',
+  'Remove this race': 'Dieses Rennen entfernen',
+  'Removed. Your plan is rebuilt without it.': 'Entfernt. Dein Plan wird ohne das Rennen neu gebaut.',
   // The race form and what it stores (ai-trainer-ops#429).
   'Save race': 'Rennen speichern',
   'Delete race': 'Rennen löschen',

@@ -21,6 +21,7 @@ const number = (value: string) => (value.trim() === '' ? null : Number(value))
 export default function RaceForm({
   event = null,
   date = '',
+  facts,
   hint,
   onSaved,
 }: {
@@ -28,21 +29,24 @@ export default function RaceForm({
   event?: RaceEvent | null
   /** ISO date a new race starts from; the athlete may change it. */
   date?: string
+  /** What the athlete already said of a new race in the chat (ai-trainer-ops#432). */
+  facts?: Partial<RaceEvent> | null
   hint?: ReactNode
   onSaved: (event: RaceEvent) => void
 }) {
   const t = useT()
   const { save: saveRace } = useRaceActions()
   const sports = useProfile()?.sports ?? []
+  const known = event ?? facts
   const [form, setForm] = useState({
-    name: event?.name ?? '',
+    name: known?.name ?? '',
     date: event?.date ?? date,
-    startTime: event?.startTime ?? '',
-    fixedTime: event?.fixedTime ?? false,
-    hours: event?.durationMinutes ? String(Number((event.durationMinutes / 60).toFixed(2))) : '',
-    distanceKm: text(event?.distanceKm),
-    elevationM: text(event?.elevationM),
-    discipline: event?.discipline ?? '',
+    startTime: known?.startTime ?? '',
+    fixedTime: known?.fixedTime ?? false,
+    hours: known?.durationMinutes ? String(Number((known.durationMinutes / 60).toFixed(2))) : '',
+    distanceKm: text(known?.distanceKm),
+    elevationM: text(known?.elevationM),
+    discipline: known?.discipline ?? '',
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)

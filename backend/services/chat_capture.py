@@ -101,6 +101,9 @@ class Captured:
     # An absence said with no dates to block: the reply asks for them
     # (ai-trainer-ops#143, the owner's rule of 2026-11-05).
     absence_dates_unclear: bool = False
+    # What the app has to ask about a race in this message: ``(note kind, texts by
+    # language)`` (ai-trainer-ops#432).
+    race_question: tuple[str, dict[str, str]] | None = None
     # Age brought up ("in meinem Alter") with none said or stored (#182).
     age_unknown: bool = False
     # Glandular fever said, and no such note under a reply in its month
@@ -167,14 +170,16 @@ async def capture_from_message(
         profile, current_user.heart_rate_targets_off
     )
     # Offered, never applied: the athlete confirms in the chat (ops#71, #63 Q21).
-    race_proposal = await _race_proposal(db, current_user, question, timezone_name)
+    race_proposal, race_question = await _race_proposal(
+        db, current_user, question, timezone_name
+    )
     # A race said to be coming is offered for the calendar (ai-trainer-ops#175);
     # never in the same reply that offers to clear the races.
-    race_offer = (
-        None
-        if race_proposal
-        else await _race_offer(db, current_user, question, timezone_name)
-    )
+    race_offer = None
+    if not race_proposal and not race_question:
+        race_offer, race_question = await _race_offer(
+            db, current_user, question, timezone_name
+        )
     # Hours, days, sports, level or max heart rate said in chat: offered, never
     # applied (ops#43, #39, #202).
     profile_proposal = profile_intent.propose_profile_change(
@@ -238,6 +243,7 @@ async def capture_from_message(
         ),
         race_proposal=race_proposal,
         race_offer=race_offer,
+        race_question=race_question,
         profile_proposal=profile_proposal,
         captured_day_preferences=captured_day_preferences,
         absence_dates_unclear=absence_without_dates(
@@ -1032,51 +1038,115 @@ async def _capture_heart_rate_caution(
         return [], plan, False
 
 
+_RaceQuestion = tuple[str, dict[str, str]]
+
+
 async def _race_proposal(
     db: AsyncSession, user: models.User, message: str, timezone_name: str | None
-) -> dict | None:
-    """The offer to clear the race the athlete says is off, or ``None``.
+) -> tuple[dict | None, _RaceQuestion | None]:
+    """The offer to clear the race the athlete says is off, or what to ask first.
 
     The button clears the profile's race and every upcoming calendar race, so it
     is offered only when all of them fall in the period the athlete named: "kein
     Rennen dieses Jahr, aber nächstes" must not delete next year's races
-    (ai-trainer-ops#129).
+    (ai-trainer-ops#129). With several races ahead and one called off, only that
+    one is offered, and which one is asked when the athlete did not say
+    (ai-trainer-ops#432).
     """
-    if not (user.race_date or user.training_goal == "race"):
-        return None
     today = app_today_iso(timezone_name=timezone_name)
-    scope = race_intent.no_race_scope(message, _date.fromisoformat(today))
-    if scope is None:
-        return None
     upcoming = [e for e in await crud.get_race_events(db, user.id) if e.date >= today]
+    if not (user.race_date or user.training_goal == "race" or upcoming):
+        return None, None
+    day = _date.fromisoformat(today)
+    scope = race_intent.no_race_scope(message, day)
+    if scope is None:
+        return None, None
+    if len(upcoming) > 1 and race_intent.one_race_off(message):
+        off = _named_race(message, upcoming, race_intent.race_off_on(message, day))
+        if off is None:
+            return None, (reply_notes.RACE_WHICH, race_intent.RACE_WHICH_NOTE)
+        return {
+            "race_date": off.date,
+            "race_description": off.name,
+            "event_id": off.id,
+        }, None
     races = [_date.fromisoformat(e.date) for e in upcoming]
     # A race already run is history, not a race the offer would clear
     # (review of #934).
     if user.race_date and str(user.race_date)[:10] >= today:
         races.append(_date.fromisoformat(str(user.race_date)[:10]))
     if not all(scope.covers(race) for race in races):
-        return None
+        return None, None
     return {
         "race_date": user.race_date,
         "race_description": user.race_description,
         # Clearing also removes upcoming calendar races; the button says so.
         "calendar_races": len(upcoming),
-    }
+    }, None
+
+
+def _named_race(
+    message: str, events: list[models.RaceEvent], day: _date | None = None
+) -> models.RaceEvent | None:
+    """The one race of ``events`` on ``day`` or named in ``message``."""
+    said = message.casefold()
+    found = [
+        event
+        for event in events
+        if (day is not None and event.date == day.isoformat())
+        or (event.name and event.name.casefold() in said)
+    ]
+    return found[0] if len(found) == 1 else None
 
 
 async def _race_offer(
     db: AsyncSession, user: models.User, message: str, timezone_name: str | None
-) -> dict | None:
-    """A race the athlete says is coming, offered for the calendar (ai-trainer-ops#175).
+) -> tuple[dict | None, _RaceQuestion | None]:
+    """A race the athlete says is coming, offered for the calendar (ai-trainer-ops#175),
+    or what to ask first.
 
     Only offered, never saved: the date is resolved here ("in 3 weeks") and
-    shown, so the athlete can correct it. A race already on that date, in the
-    calendar or on the profile, is not offered again.
+    shown, so the athlete can correct it.
     """
     today = app_today(timezone_name=timezone_name)
-    day = race_intent.stated_race_date(message, today)
-    if day is None:
-        return None
+    has_goal = user.training_goal == "race" or bool(
+        await crud.list_active_goals(db, user.id)
+    )
+    day = race_intent.stated_race_date(message, today, has_goal=has_goal)
+    if day is not None:
+        moved = race_intent.stated_race_move(message, today, has_goal=has_goal)
+        return await _offer_for(db, user, day, message, today, moved=moved), None
+    past = race_intent.past_race_date(message, today, has_goal=has_goal)
+    if past is None:
+        return None, None
+    return None, (
+        reply_notes.RACE_DATE,
+        {
+            "German": race_intent.RACE_DATE_PAST_NOTE["German"].format(
+                day=f"{past:%d.%m.%Y}"
+            ),
+            "English": race_intent.RACE_DATE_PAST_NOTE["English"].format(
+                day=f"{past.day} {past:%B %Y}"
+            ),
+        },
+    )
+
+
+async def _offer_for(
+    db: AsyncSession,
+    user: models.User,
+    day: _date,
+    message: str,
+    today: _date,
+    *,
+    moved: bool,
+) -> dict | None:
+    """The offer of a race on ``day``, or None when one is there already.
+
+    A race on record that this may be goes with it: ``moved`` says the athlete
+    called it a move, else the offer asks (``unsure``), since a second race beside
+    the same one on its old day has the plan taper twice (ai-trainer-ops#432).
+    """
     iso = day.isoformat()
     if user.race_date and str(user.race_date)[:10] == iso:
         return None
@@ -1084,23 +1154,116 @@ async def _race_offer(
     if any(event.date == iso for event in events):
         return None
     offer: dict = {"date": iso}
-    if race_intent.stated_race_move(message, today):
-        moved = _race_being_moved(user, events, today.isoformat())
-        if moved:
-            offer["replaces"] = moved
+    if moved or race_intent.may_be_the_known_race(message):
+        replaces = _race_being_moved(user, events, today.isoformat(), message)
+        if replaces:
+            offer["replaces"] = replaces
+            offer["unsure"] = not moved
     return offer
 
 
-def _race_being_moved(user: models.User, events: list, today: str) -> dict | None:
-    """The race "the race is moved" means: the profile's when it is ahead, else
-    the one race ahead in the calendar. With several, nobody can tell which, so
-    the offer adds one as before (#175, comment 5111)."""
-    if user.race_date and str(user.race_date)[:10] >= today:
-        return {"date": str(user.race_date)[:10], "kind": "profile"}
+def _race_being_moved(
+    user: models.User, events: list, today: str, message: str
+) -> dict | None:
+    """The race "the race is moved" means: the one named, else the profile's when
+    it is ahead, else the one race ahead in the calendar. With several, nobody can
+    tell which, so the offer adds one as before (#175, comment 5111)."""
     ahead = [event for event in events if (event.date or "") >= today]
-    if len(ahead) == 1:
-        return {"date": ahead[0].date, "kind": "calendar", "event_id": ahead[0].id}
-    return None
+    on_profile = str(user.race_date)[:10] if user.race_date else ""
+    named = _named_race(message, ahead)
+    if named is None and on_profile >= today:
+        # The profile's race is a copy of the calendar's next one. Moving the copy
+        # alone left the race itself on its old day (ai-trainer-ops#432).
+        named = next((event for event in ahead if event.date == on_profile), None)
+        if named is None:
+            return {"date": on_profile, "kind": "profile"}
+    if named is None and len(ahead) == 1:
+        named = ahead[0]
+    if named is None:
+        return None
+    return {"date": named.date, "kind": "calendar", "event_id": named.id}
+
+
+async def offer_reported_race(
+    db: AsyncSession,
+    user: models.User,
+    reported: dict | None,
+    captured: Captured,
+    *,
+    question: str,
+    response: str,
+    timezone_name: str | None,
+) -> None:
+    """Offer the race the reply's ``reportedRace`` names when the words of the
+    message were none the app knows ("die Sonnenrunde", "die große Runde am 12. Juni"), and
+    give the offer what else the athlete said of it (ai-trainer-ops#432).
+
+    A race with no day is asked for, once: not under a reply that asks already,
+    and not with a race on record. A day already gone is history and left alone.
+    """
+    if not reported or captured.race_proposal or captured.race_question:
+        return
+    today = app_today(timezone_name=timezone_name)
+    day, facts = reported["date"], reported["facts"]
+    holiday, on_holiday = race_intent.holiday_day(question, today)
+    if holiday:
+        day = on_holiday
+    if captured.race_offer is None:
+        if day is None:
+            if "?" not in response and not await _has_race_ahead(db, user, today):
+                captured.race_question = (
+                    reply_notes.RACE_DATE,
+                    race_intent.RACE_DATE_MISSING_NOTE,
+                )
+            return
+        if not race_intent.is_ahead(day, today):
+            return
+        # The model hears a race again in later messages; the offer still under an
+        # earlier reply, or answered there, is not made twice.
+        if day.isoformat() in await crud.get_offered_race_dates(db, user.id):
+            return
+        captured.race_offer = await _offer_for(
+            db, user, day, question, today, moved=False
+        )
+    if captured.race_offer and facts:
+        captured.race_offer = {**captured.race_offer, "facts": facts}
+
+
+async def _has_race_ahead(db: AsyncSession, user: models.User, today: _date) -> bool:
+    if user.race_date and str(user.race_date)[:10] >= today.isoformat():
+        return True
+    events = await crud.get_race_events(db, user.id)
+    return any(event.date >= today.isoformat() for event in events)
+
+
+async def race_notes(
+    db: AsyncSession,
+    user: models.User,
+    captured: Captured,
+    response: str,
+    *,
+    german: bool,
+    timezone_name: str | None,
+) -> list[reply_notes.ReplyNote]:
+    """The question about a race, and the word under a reply that calls one
+    entered while the app only offers it, or has none (ai-trainer-ops#432)."""
+    language = "German" if german else "English"
+    notes = []
+    if captured.race_question:
+        kind, texts = captured.race_question
+        notes.append(reply_notes.note(kind, texts[language]))
+    if race_intent.claims_race_entered(
+        response, race_spoken_of=captured.race_offer is not None
+    ) and (
+        captured.race_offer
+        or not await _has_race_ahead(db, user, app_today(timezone_name=timezone_name))
+    ):
+        notes.append(
+            reply_notes.note(
+                reply_notes.RACE_CLAIM, race_intent.RACE_CLAIM_NOTE[language]
+            )
+        )
+    return notes
 
 
 def _capture_day_preferences(

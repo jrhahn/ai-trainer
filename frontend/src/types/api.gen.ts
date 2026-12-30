@@ -1147,6 +1147,15 @@ export type RaceEventsResponse = {
   events: RaceEventResponse[]
 }
 
+export type RaceFactsSchema = {
+  discipline?: string | null
+  distanceKm?: number | null
+  durationMinutes?: number | null
+  elevationM?: number | null
+  fixedTime?: boolean
+  name?: string | null
+}
+
 export type RaceMovedFromSchema = {
   date: string
   eventId?: string | null
@@ -1155,11 +1164,14 @@ export type RaceMovedFromSchema = {
 
 export type RaceOfferSchema = {
   date: string
+  facts?: RaceFactsSchema | null
   replaces?: RaceMovedFromSchema | null
+  unsure?: boolean
 }
 
 export type RaceProposalSchema = {
   calendarRaces?: number
+  eventId?: string | null
   raceDate?: string | null
   raceDescription?: string | null
 }

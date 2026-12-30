@@ -11,11 +11,13 @@ import { useT } from '../i18n'
  */
 export default function AddRaceDialog({
   date = '',
+  facts,
   onClose,
   onSaved,
 }: {
   /** ISO date to start from, e.g. the one the chat read; the athlete may change it. */
   date?: string
+  facts?: Partial<RaceEvent> | null
   onClose: () => void
   onSaved?: (event: RaceEvent) => void
 }) {
@@ -26,6 +28,7 @@ export default function AddRaceDialog({
       <div className="mx-auto max-w-lg">
         <RaceForm
           date={date}
+          facts={facts}
           hint={t('Once you add it, your plan is rebuilt toward this race. Done and logged sessions stay.')}
           onSaved={(event) => {
             onSaved?.(event)

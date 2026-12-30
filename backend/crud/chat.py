@@ -288,3 +288,21 @@ async def delete_chat_messages(db: AsyncSession, user_id: str) -> None:
     await db.execute(
         delete(models.ChatMessage).where(models.ChatMessage.user_id == user_id)
     )
+
+
+async def get_offered_race_dates(
+    db: AsyncSession, user_id: str, *, limit: int = 20
+) -> set[str]:
+    """The days of the races offered under the athlete's latest messages, answered
+    or not (ai-trainer-ops#432)."""
+    offers = await db.scalars(
+        select(models.ChatMessage.offers_json)
+        .where(models.ChatMessage.user_id == user_id)
+        .order_by(models.ChatMessage.timestamp.desc())
+        .limit(limit)
+    )
+    return {
+        offer["raceOffer"]["date"]
+        for offer in offers
+        if offer and offer.get("raceOffer")
+    }

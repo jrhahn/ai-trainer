@@ -93,7 +93,7 @@ export default function ChatMessageView({
           <PlanProposalOffer proposal={msg.planProposal} messageId={msg.id} />
         )}
         {msg.role === 'assistant' && msg.raceOffer && (
-          <RaceOffer date={msg.raceOffer.date} replaces={msg.raceOffer.replaces} messageId={msg.id} />
+          <RaceOffer {...msg.raceOffer} messageId={msg.id} />
         )}
         {msg.role === 'assistant' && msg.reportedSession && (
           <ReportedSessionOffer session={msg.reportedSession} />

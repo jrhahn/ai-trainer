@@ -104,3 +104,33 @@ test('a race is added, moved and deleted in the calendar', async ({ page }, test
   // The countdown goes with the race.
   await expect(calendar.getByText('Sechs Stunden vom Sonnental')).toHaveCount(0)
 })
+
+test('a race day told to the coach is offered, and the form knows the day', async ({ page }, testInfo) => {
+  const shot = async (name: string) =>
+    testInfo.attach(name, { body: await page.screenshot(), contentType: 'image/png' })
+  const say = async (text: string) => {
+    await page.getByRole('textbox').last().fill(text)
+    await page.keyboard.press('Enter')
+  }
+  const german = (iso: string) => iso.split('-').reverse().join('.')
+  await onboard(page, newAthlete())
+  await page.evaluate(() => localStorage.setItem('ai_trainer_ui_language', 'de'))
+  await page.reload()
+
+  await say(`Das Event ist am ${german(dayIn(4, 12))}, 1800 hm`)
+  await expect(page.getByText(/Ein Rennen am .* in deinen Kalender/)).toBeVisible({ timeout: 30_000 })
+  await shot('6-chat-offer')
+  await page.getByRole('button', { name: 'Eintragen', exact: true }).click()
+  const form = page.getByRole('dialog', { name: 'Rennen hinzufügen' })
+  await expect(form.getByLabel('Datum')).toHaveValue(dayIn(4, 12))
+  await form.getByLabel('Name').fill('Sechs Stunden am Berg')
+  await form.getByRole('button', { name: 'Rennen hinzufügen' }).click()
+  await expect(form).toHaveCount(0)
+
+  // The same race on another day: the app asks instead of adding a second one.
+  await say(`Das Rennen ist am ${german(dayIn(4, 20))}`)
+  await expect(page.getByText(/Ist es dasselbe, jetzt am/)).toBeVisible({ timeout: 30_000 })
+  await shot('7-chat-same-race')
+  await page.getByRole('button', { name: 'Verschieben' }).click()
+  await expect(page.getByText(/^Verschoben\./)).toBeVisible()
+})
