@@ -21,7 +21,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import crud
@@ -412,6 +412,23 @@ async def _rides_line(
     else:
         return ""
     return said.get(language or "English", said["English"])
+
+
+async def promised_rebuild(db: AsyncSession, user_id: str) -> str | None:
+    """The language in which the opening message promised a rebuild, or None."""
+    for language, said in _RIDES_COMING_IN.items():
+        found = await db.scalar(
+            select(models.ChatMessage.id)
+            .where(
+                models.ChatMessage.user_id == user_id,
+                models.ChatMessage.role == "assistant",
+                models.ChatMessage.content.contains(said, autoescape=True),
+            )
+            .limit(1)
+        )
+        if found is not None:
+            return language
+    return None
 
 
 def fixed_message(facts: dict, language: str | None) -> str:

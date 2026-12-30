@@ -22,7 +22,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import crud
 import models
-from services import coach_summary, plan_generation, plan_inputs, summary_pipeline
+from services import (
+    coach_summary,
+    opening_message,
+    plan_generation,
+    plan_inputs,
+    summary_pipeline,
+)
 
 # The plan-change trigger, narrated in the chat (services.coach_summary).
 SOURCE = "history_rebuild"
@@ -137,19 +143,22 @@ NOT_REBUILT = {
 }
 
 
-async def say_not_rebuilt(
-    db: AsyncSession, user_id: str, *, language: str | None
-) -> None:
-    """Keep the promise of the opening message when the rebuild failed. Nothing
-    without a plan, or when the plan had read every ride and nothing was promised."""
+async def say_not_rebuilt(db: AsyncSession, user_id: str) -> None:
+    """Keep the promise of the opening message when the rebuild failed, in its
+    language. Nothing without a plan, or when nothing was promised.
+
+    Asked of the message itself, not of when the onboarding ended: it often ends
+    while the import still runs, and the promise stands all the same.
+    """
     row = await crud.get_training_plan(db, user_id)
-    if row is None or not row.plan or await plan_inputs.read_every_ride(db, row):
+    language = await opening_message.promised_rebuild(db, user_id)
+    if row is None or not row.plan or language is None:
         return
     await crud.create_chat_message(
         db,
         user_id,
         role="assistant",
-        content=NOT_REBUILT.get(language or "English", NOT_REBUILT["English"]),
+        content=NOT_REBUILT[language],
         timestamp=datetime.now(timezone.utc).isoformat(),
     )
 
@@ -169,7 +178,7 @@ async def rebuild_from_imported_rides(
     with their streams, and the generation reads them from there. Without a
     plan nothing happens: onboarding builds the first plan itself, and its
     opening message comes first. With *in_onboarding* a first plan that had read
-    every ride stands as well: the opening message has said that they are in.
+    every ride stands as well, unless the opening message promised a rebuild.
 
     Raises what the generation raises (today's rebuilds used up, an answer that
     is no plan, a rate limit); the caller rolls back, and the dashboard's
@@ -178,7 +187,11 @@ async def rebuild_from_imported_rides(
     plan_row = await crud.get_training_plan(db, user.id)
     if plan_row is None or not plan_row.plan or not rides:
         return NOT_REVIEWED
-    if in_onboarding and await plan_inputs.read_every_ride(db, plan_row):
+    if (
+        in_onboarding
+        and await plan_inputs.read_every_ride(db, plan_row)
+        and await opening_message.promised_rebuild(db, user.id) is None
+    ):
         user.intervals_analysis_complete = True
         await _advance_cursor(db, user, rides[0])
         return NOT_REVIEWED

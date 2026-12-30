@@ -579,9 +579,20 @@ async def test_rides_stored_while_the_model_writes_are_not_in_the_plan(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("onboarded_before_the_import_ends", [True, False])
 async def test_a_rebuild_that_fails_keeps_the_promise_to_write(
-    provider, first_plan, monkeypatch
+    provider, first_plan, monkeypatch, onboarded_before_the_import_ends
 ):
+    ended, onboarded = asyncio.Event(), asyncio.Event()
+    wait = history_review.let_onboarding_finish
+
+    async def let_finish(session_maker, user_id):
+        ended.set()
+        if onboarded_before_the_import_ends:
+            await onboarded.wait()
+        return await wait(session_maker, user_id)
+
+    monkeypatch.setattr(history_review, "let_onboarding_finish", let_finish)
     user_id = await _create_user(email="fails@example.com")
     await _state(user_id, plan=False, onboarded=False)
     await _generate(user_id)
@@ -591,20 +602,63 @@ async def test_a_rebuild_that_fails_keeps_the_promise_to_write(
 
     monkeypatch.setattr(ai_service, "generate_training_plan", fail)
     importing = asyncio.create_task(_import(user_id, 30, analyse=True))
-    while (await _fitness_or_none(user_id)) is None:
-        await asyncio.sleep(0.02)
+    await asyncio.wait_for(ended.wait(), 20)
     await _finish_onboarding(user_id, "German")
+    onboarded.set()
     progress = await asyncio.wait_for(importing, 30)
 
     assert progress["status"] == "done" and progress["analysed"] is False
     opening, told = await _chat(user_id)
     assert COMING["German"] in opening
-    assert told == history_review.NOT_REBUILT["English"]
+    assert told == history_review.NOT_REBUILT["German"]
 
 
-async def _fitness_or_none(user_id: str):
+@pytest.mark.asyncio
+async def test_a_failed_rebuild_that_nobody_was_promised_stays_quiet(
+    provider, first_plan, monkeypatch
+):
+    user_id = await _create_user(email="quiet@example.com")
+    await _state(user_id, plan=True, onboarded=True)
+
+    async def fail(*_args, **_kwargs):
+        raise ai_service.AIResponseFormatError("no JSON")
+
+    monkeypatch.setattr(ai_service, "generate_training_plan", fail)
+    progress = await _import(user_id, 30, analyse=True)
+    assert progress["analysed"] is False
+    assert await _chat(user_id) == []
+
+
+@pytest.mark.asyncio
+async def test_a_promised_rebuild_comes_though_the_plan_had_read_every_ride(
+    provider, first_plan
+):
+    # The opening message was written while the import was in its last seconds.
+    user_id = await _create_user(email="last-seconds@example.com")
+    await _state(user_id, plan=False, onboarded=False)
+    await _import(user_id, 30)
+    await _generate(user_id)
     async with TestSessionLocal() as db:
-        return await crud.get_ride_metrics_history(db, user_id, limit=1) or None
+        await import_jobs.start(db, user_id, import_jobs.INTERVALS)
+        await db.commit()
+    await _finish_onboarding(user_id)
+    assert await _plan_read_all(user_id)
+
+    async with TestSessionLocal() as db:
+        user = await crud.get_user_by_id(db, user_id)
+        review = await history_review.rebuild_from_imported_rides(
+            db,
+            user,
+            [{"id": 1, "start_date_local": app_today().isoformat()}],
+            timezone_name=None,
+            language=None,
+            in_onboarding=True,
+        )
+        await db.commit()
+
+    assert review.analysed is True
+    opening, told = await _chat(user_id)
+    assert COMING["English"] in opening and "rebuilt" in told
 
 
 @pytest.mark.asyncio

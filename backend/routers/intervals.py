@@ -637,15 +637,14 @@ async def _review_history(
         logger.warning(
             "Intervals.icu history rebuild failed for user %s", user_id, exc_info=True
         )
-        if in_onboarding:
-            await _say_not_rebuilt(user_id, language)
+        await _say_not_rebuilt(user_id)
         return history_review.NOT_REVIEWED
 
 
-async def _say_not_rebuilt(user_id: str, language: str | None) -> None:
+async def _say_not_rebuilt(user_id: str) -> None:
     try:
         async with async_session_maker() as db:
-            await history_review.say_not_rebuilt(db, user_id, language=language)
+            await history_review.say_not_rebuilt(db, user_id)
             await db.commit()
     except Exception:  # noqa: BLE001
         logger.warning("Could not write to the chat of %s", user_id, exc_info=True)
