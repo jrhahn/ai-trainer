@@ -121,11 +121,10 @@ PLAN_TIMING_GUIDANCE = (
 # A summary advised a rest day for tomorrow above a plan that held a session
 # tomorrow (ai-trainer-ops#438).
 SUMMARY_PLAN_RULE = (
-    "The training plan, when it is given, is what stands, and the athlete reads it "
-    "right below this text. What you say about a coming day must match it: never "
-    "advise rest on a day that holds a session, or a session on a rest day. When "
-    "the recent load speaks against a planned session, name that session, say what "
-    "to watch for, and that they can ask you in the chat to change it."
+    "The athlete reads the training plan right below this text, so what you say about "
+    "a coming day must match it: never advise rest on a day that holds a session, or "
+    "a session on a rest day. When the recent load speaks against a planned session, "
+    "say what to watch for in it, and that they can ask you to change it."
 )
 
 SUMMARY_DAY_NAMING_RULE = (
