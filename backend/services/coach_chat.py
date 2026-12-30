@@ -527,6 +527,7 @@ async def apply_reply(
             source="coach_chat",
             timezone_name=timezone_name,
             gap_days_within=PLAN_HORIZON_DAYS,
+            over_automatic_writes=True,
         )
         persisted_updated_plan = commit.plan
         applied_changes.extend(commit.applied_changes)
