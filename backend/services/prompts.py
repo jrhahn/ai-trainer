@@ -1265,11 +1265,13 @@ def _parse_today(today: str) -> date | None:
         return None
 
 
-def _plan_window_section(today: str, days: int) -> str:
+def _plan_window_section(
+    today: str, days: int, training_days: list[str] | None = None
+) -> str:
     """The dated calendar for a planning window, or nothing if today is unusable."""
     start = _parse_today(today)
     # A malformed date should cost the calendar, not the whole plan request.
-    return plan_window_calendar(start, days) if start else ""
+    return plan_window_calendar(start, days, training_days) if start else ""
 
 
 # A session's numbers have to be ones the athlete can ride or run to
@@ -1500,7 +1502,7 @@ def generate_plan_user(
     events_section = f"\n{race_events_section}" if race_events_section else ""
     return (
         f"{app_date_context(timezone_name=timezone_name)}\n"
-        f"{_plan_window_section(today, PLAN_HORIZON_DAYS)}\n"
+        f"{_plan_window_section(today, PLAN_HORIZON_DAYS, profile.get('trainingDays'))}\n"
         f"Profile: {untrusted_text.marked_json(prompt_profile(profile, plan_today))}{race_profile_section}{assessment_section}{metrics_section}{weather_section}{events_section}{athlete_model_section}{profile_plan_rules(profile)}{power_targets_section(profile.get('currentFTP'))}\n"
         f"Generate a {PLAN_HORIZON_DAYS}-day training plan starting from today that reflects "
         "the athlete's actual fitness level from recent rides and any upcoming race context."
@@ -1727,7 +1729,7 @@ def adapt_plan_user(
     commitments_section = f"\n{plan_commitments}" if plan_commitments else ""
     return (
         f"{app_date_context(timezone_name=timezone_name)}\n"
-        f"{_plan_window_section(today, PLAN_HORIZON_DAYS)}\n"
+        f"{_plan_window_section(today, PLAN_HORIZON_DAYS, profile.get('trainingDays'))}\n"
         f"Profile: {untrusted_text.marked_json(prompt_profile(profile, app_today(timezone_name=timezone_name)))}{race_profile_section}{assessment_section}{load_section}{metrics_section}{weather_section}{events_section}{athlete_model_section}{taper_section}{profile_plan_rules(profile)}{power_targets_section(profile.get('currentFTP'))}{terrain_and_long_rides_section([*(recent_feedback or []), *(incomplete_days or [])])}\n"
         f"Recent feedback: {untrusted_text.marked_json(recent_feedback)}\n"
         f"Remaining plan days: {untrusted_text.marked_json(annotated_days)}"
@@ -2035,6 +2037,7 @@ def plan_change_summary_user(
     language_samples: list[str] | None = None,
     timezone_name: str | None = None,
     now: datetime | None = None,
+    dropped_section: str = "",
 ) -> str:
     """User prompt carrying the per-day old→new diff and athlete context (#439).
 
@@ -2078,7 +2081,7 @@ def plan_change_summary_user(
         f"{assessment_section}{load_section}{weather_section}\n"
         f"{athlete_language_section(language_samples)}"
         "Changes you just made (old → new):\n"
-        f"{diff_lines}\n"
+        f"{diff_lines}{dropped_section}\n"
         f"Write the summary and per-day reasons as instructed.{weather_rule}"
     )
 
