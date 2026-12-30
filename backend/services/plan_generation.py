@@ -9,6 +9,8 @@ turns that into a status code, and the nightly run into a log line.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import crud
@@ -21,6 +23,7 @@ from services import (
     plan_context,
     plan_inputs,
     plan_pipeline,
+    rest_days,
 )
 from services.dates import app_today, app_today_iso
 from services.llm import resolve_user_provider
@@ -75,6 +78,57 @@ async def generate_plan_for_user(
     is no plan, and lets ``AIRateLimitError`` through.
     """
     return (await rebuild_plan(db, user, timezone_name, source="generate")).plan
+
+
+# For this long after the coach's first message, a rebuild leaves the first session
+# where the athlete has read it.
+FIRST_SESSION_HOLDS_DAYS = 3
+
+
+def keep_first_session(
+    proposed: list[dict], standing: list[dict], today: str
+) -> list[dict]:
+    """``proposed`` with the standing plan's first session, when it would put the
+    first one off.
+
+    The plan is rebuilt minutes after sign-up, from the answers to the starting
+    questions or the rides a connection brought in. The coach had just announced
+    a first ride on Friday, the rebuild made Friday a rest day, and a motivated
+    athlete read five empty days. A first session on that day or before it is the
+    rebuild's to choose. What else holds, such as training days and constraints,
+    is enforced on the result as on any plan.
+    """
+
+    def ahead(plan: list[dict]) -> list[str]:
+        return sorted(
+            str(day.get("date"))
+            for day in plan
+            if str(day.get("date") or "") >= today and not rest_days.is_rest(day)
+        )
+
+    announced = ahead(standing)
+    if not announced or any(day <= announced[0] for day in ahead(proposed)):
+        return proposed
+    first = announced[0]
+    return sorted(
+        [day for day in proposed if str(day.get("date")) != first]
+        + [day for day in standing if str(day.get("date")) == first],
+        key=lambda day: (str(day.get("date")), day.get("slot") or 0),
+    )
+
+
+async def _holds_first_session(db: AsyncSession, user: models.User) -> bool:
+    """In the first days, and unless the athlete changed what the plan is for:
+    new training days or another sport move the first session rightly."""
+    told = user.opening_message_at
+    if told is None:
+        return False
+    if told.tzinfo is None:
+        told = told.replace(tzinfo=timezone.utc)
+    if datetime.now(timezone.utc) - told > timedelta(days=FIRST_SESSION_HOLDS_DAYS):
+        return False
+    changed = await plan_inputs.changes_since_generation(db, user)
+    return not plan_inputs.ATHLETE_REASONS.intersection(changed)
 
 
 async def rebuild_plan(
@@ -169,6 +223,10 @@ async def rebuild_plan(
         raise PlanGenerationFailed()
     existing_plan = await crud.get_training_plan(db, user.id)
     base_plan = existing_plan.plan if existing_plan is not None else []
+    if base_plan and await _holds_first_session(db, user):
+        plan = keep_first_session(
+            plan, base_plan, app_today_iso(timezone_name=timezone_name)
+        )
     commit = await plan_pipeline.commit_plan(
         db,
         user,
