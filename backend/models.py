@@ -1701,6 +1701,35 @@ class WeekGoal(Base):
     )
 
 
+class PhaseChange(Base):
+    """A new training phase the app noticed for an athlete (ai-trainer-ops#434).
+
+    One row per change, and one a week at most: the coach announces a phase once,
+    whatever a rebuild, a moved race or a second nightly run does.
+    """
+
+    __tablename__ = "phase_changes"
+    __table_args__ = (
+        UniqueConstraint("user_id", "week_start", name="uq_phase_changes_user_week"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id"), nullable=False
+    )
+    # The Monday of the week it was noticed in, ISO.
+    week_start: Mapped[str] = mapped_column(String(10), nullable=False)
+    # ``services.training_phase``'s name for it.
+    phase: Mapped[str] = mapped_column(String(20), nullable=False)
+    # The next race at the time, ISO: once it is ridden, the season may start over.
+    race_date: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # Whether the coach said so in the chat, or the change was only noted.
+    announced: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+
 class InviteCode(Base):
     """A single-use invitation to sign up (ops#108 option (b), #96).
 

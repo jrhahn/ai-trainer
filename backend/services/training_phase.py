@@ -404,6 +404,12 @@ def _phase(
     latitude: float | None,
     health: bool,
 ) -> TrainingPhase:
+    """The phase on ``today``. It changes on Mondays only: counted to the day, a
+    race on a Wednesday turned base into build in the middle of a written week
+    (ai-trainer-ops#434). Two things go by the date itself, because the race
+    does: a taper starts on its day, and the break on the day after the race.
+    """
+    monday = today - timedelta(days=today.weekday())
     races = sorted({d for d in (_as_date(r) for r in race_dates or []) if d})
     upcoming = [d for d in races if d >= today]
     past = [d for d in races if d < today]
@@ -412,9 +418,10 @@ def _phase(
 
     if (
         past
-        and (today - past[-1]).days <= POST_RACE_TRANSITION_DAYS
+        and (monday - past[-1]).days <= POST_RACE_TRANSITION_DAYS
         and (
-            next_race is None or (next_race - today).days > POST_RACE_NEXT_RACE_GAP_DAYS
+            next_race is None
+            or (next_race - monday).days > POST_RACE_NEXT_RACE_GAP_DAYS
         )
     ):
         days = (today - past[-1]).days
@@ -422,15 +429,16 @@ def _phase(
             TRANSITION, f"the last race was {days} day(s) ago", next_race, rhythm
         )
 
-    if next_race is not None and (next_race - today).days <= RACE_HORIZON_DAYS:
+    if next_race is not None and (next_race - monday).days <= RACE_HORIZON_DAYS:
         days = (next_race - today).days
+        from_monday = (next_race - monday).days
         weeks = days // 7
         away = f"the next race is {next_race.isoformat()}, {days} day(s) / {weeks} week(s) away"
         if days <= TAPER_DAYS:
             return TrainingPhase(TAPER, away, next_race, rhythm)
-        if days <= PEAK_DAYS:
+        if from_monday <= PEAK_DAYS:
             return TrainingPhase(PEAK, away, next_race, rhythm)
-        if days <= BUILD_DAYS:
+        if from_monday <= BUILD_DAYS:
             return TrainingPhase(BUILD, away, next_race, rhythm)
         return TrainingPhase(BASE, away, next_race, rhythm)
 
@@ -441,9 +449,9 @@ def _phase(
             HEALTH, "the athlete's goal is to stay healthy", next_race, rhythm
         )
 
-    month = _season_month(today, latitude)
+    month = _season_month(monday, latitude)
     if month in AUTUMN_TRANSITION_MONTHS:
-        if not _autumn_break_taken(rows, today):
+        if not _autumn_break_taken(rows, monday):
             return TrainingPhase(
                 TRANSITION,
                 "no race ahead, the season is over and no break has been taken yet this autumn",

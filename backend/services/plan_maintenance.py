@@ -20,6 +20,7 @@ from services import logged_sessions
 from services.dates import app_today_iso
 from services.llm import resolve_user_provider
 from services import plan_context
+from services import phase_announcement
 from services import plan_generation
 from services import plan_inputs
 from services import plan_pipeline
@@ -752,12 +753,38 @@ async def _translate_for_the_reader(
         )
 
 
+async def _nightly_step(
+    db: AsyncSession,
+    user: models.User,
+    *,
+    now: datetime | None,
+    timezone_name: str | None,
+) -> bool:
+    """The night's plan, then the word about a new phase (ai-trainer-ops#434),
+    which reads the plan as the night left it. A failed announcement leaves the
+    plan as written and is tried again the next night."""
+    updated = await maintain_user_training_plan(
+        db, user, now=now, timezone_name=timezone_name
+    )
+    if user.is_onboarded:
+        try:
+            async with db.begin_nested():
+                await phase_announcement.announce(
+                    db, user, date.fromisoformat(app_today_iso(now, timezone_name))
+                )
+        except Exception:
+            logger.warning(
+                "Phase announcement failed user_id=%s", user.id, exc_info=True
+            )
+    return updated
+
+
 # Run for every athlete with a plan by the shared loop (ai-trainer-ops#252). The
 # step is looked up when the job runs, so a test can replace it.
 JOB = PerUserJob(
     name="daily-plan-maintenance",
     label="Daily plan maintenance",
-    step=lambda db, user, *, now, timezone_name: maintain_user_training_plan(
+    step=lambda db, user, *, now, timezone_name: _nightly_step(
         db,
         user,
         now=now,

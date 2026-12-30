@@ -171,13 +171,15 @@ def test_one_heavy_recovery_week_does_not_make_the_next_one_recovery_too():
     assert not second.target.recovery
 
 
-@pytest.mark.xfail(strict=True, reason="ops#428: phases count from the race's weekday")
-def test_a_phase_never_changes_inside_a_week():
+def test_a_phase_changes_inside_a_week_only_for_the_race_itself():
+    """Into the taper and into the break after the race (ai-trainer-ops#434)."""
     for week in sim.simulate(sim.WITH_RACE):
-        assert len({day.phase for day in week.by_day}) == 1
+        assert {day.phase for day in week.by_day[1:]} - {week.by_day[0].phase} <= {
+            TAPER,
+            TRANSITION,
+        }
 
 
-@pytest.mark.xfail(strict=True, reason="ops#428: asks for a second hard day on Sunday")
 def test_sunday_does_not_ask_the_finished_week_for_another_hard_session():
     week = next(w for w in sim.simulate(sim.WITH_RACE) if w.number == 6)
     plan = sim.write_week(week.target, sim.WITH_RACE)
