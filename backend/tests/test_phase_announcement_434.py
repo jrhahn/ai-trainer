@@ -68,6 +68,22 @@ async def _train(
     await db.flush()
 
 
+async def _ridden_week(db, user, monday):
+    """One more load week behind the athlete."""
+    for day in (1, 2, 4, 5):
+        when = monday + timedelta(days=day)
+        db.add(
+            models.RideMetric(
+                user_id=user.id,
+                strava_activity_id=80_000 + when.toordinal(),
+                activity_date=when.isoformat(),
+                sport_type="Ride",
+                duration_seconds=95 * 60,
+            )
+        )
+    await db.flush()
+
+
 async def _plan(
     db, user, monday=BUILD_MONDAY, hard=HARD, days=7, saturday=165, easy=60
 ):
@@ -259,16 +275,40 @@ async def test_a_race_moved_there_and_back_is_not_announced_twice():
         later = BUILD_MONDAY + timedelta(weeks=1)
         user.race_date = (later + timedelta(days=110)).isoformat()
         user.training_goal = "race"
+        await _ridden_week(db, user, BUILD_MONDAY)
         await _plan(db, user, monday=later, hard={})
         assert not await phase_announcement.announce(db, user, later)
         assert (await crud.get_phase_changes(db, user.id))[-1].phase == "base"
         # ... and without it the build is back.
         user.race_date = None
         again = later + timedelta(weeks=1)
+        await _ridden_week(db, user, later)
         await _plan(db, user, monday=again)
         assert not await phase_announcement.announce(db, user, again)
         assert (await crud.get_phase_changes(db, user.id))[-1].phase == "build"
         assert len(await _messages(db, user)) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_phase_only_noted_a_short_while_ago_is_still_announced():
+    async with TestSessionLocal() as db:
+        user = await _rider(db)
+        await _train(db, user)
+        await _plan(db, user)
+        await _seen(db, user, "build", week=BUILD_MONDAY - timedelta(weeks=3))
+        await _seen(db, user, "base", week=BUILD_MONDAY - timedelta(weeks=1))
+        assert await phase_announcement.announce(db, user, BUILD_MONDAY)
+
+
+@pytest.mark.asyncio
+async def test_the_same_phase_goes_on_without_a_word_or_a_note():
+    async with TestSessionLocal() as db:
+        user = await _rider(db)
+        await _train(db, user)
+        await _plan(db, user)
+        await _seen(db, user, "build", week=BUILD_MONDAY - timedelta(weeks=6))
+        assert not await phase_announcement.announce(db, user, BUILD_MONDAY)
+        assert len(await crud.get_phase_changes(db, user.id)) == 1
 
 
 @pytest.mark.asyncio
@@ -424,6 +464,51 @@ def test_a_race_in_the_middle_of_a_week_changes_the_phase_on_a_monday():
     assert build.weekday() == peak.weekday() == 0
     assert taper == race - timedelta(days=training_phase.TAPER_DAYS)
     assert rest == race + timedelta(days=1)
+
+
+def _changes_inside_a_week(value) -> list[date]:
+    """The days on which ``value`` differs from its week's Monday, over a year."""
+    monday = date(2026, 8, 31)
+    return [
+        day
+        for week in range(53)
+        for offset in range(1, 7)
+        if value(day := monday + timedelta(weeks=week, days=offset))
+        != value(monday + timedelta(weeks=week))
+    ]
+
+
+def test_without_a_race_no_month_and_no_break_changes_a_written_week():
+    last_ride = date(2026, 10, 6)
+    rows = [
+        models.RideMetric(
+            activity_date=(last_ride - timedelta(days=n)).isoformat(),
+            duration_seconds=3600,
+            sport_type="Ride",
+        )
+        for n in range(60)
+    ]
+    seen = set()
+
+    def value(day: date):
+        ridden = [r for r in rows if r.activity_date < day.isoformat()]
+        phase = training_phase.training_phase(day, [], ridden)
+        seen.add(phase.phase)
+        return phase.phase, phase.focus
+
+    assert _changes_inside_a_week(value) == []
+    assert seen == {"maintenance", "transition", "base", "build"}
+
+
+def test_the_focus_of_a_build_changes_on_a_monday_too():
+    race = date(2027, 6, 16)
+
+    def value(day: date):
+        week = season_plan.season_weeks(day, [race], [], weekly_hours=8)[0]
+        return week.focus if week.phase == "build" else None
+
+    inside = _changes_inside_a_week(value)
+    assert inside == []
 
 
 # --- The nightly run ------------------------------------------------------------
