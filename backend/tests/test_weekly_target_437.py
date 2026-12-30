@@ -18,7 +18,7 @@ import pytest
 from scripts import periodisation_sim as sim
 from services import plan_priors, season_plan
 from services.season_plan import SeasonWeek
-from services.training_phase import BASE, BUILD
+from services.training_phase import BASE, BUILD, PEAK
 
 
 def _rider(name: str, stated: float | None, ridden: float) -> sim.Athlete:
@@ -145,6 +145,17 @@ def _from(week: int, hours: float, until: int = 99):
         return sim.write_week(target, athlete)
 
     return writer
+
+
+def test_a_peak_starts_as_a_share_of_the_load_weeks_before_it():
+    """Less volume on purpose, and none of a load week's room above the level."""
+    weeks = _season(sim.WITH_RACE, MIDDLE)
+    first = next(n for n, w in enumerate(weeks) if w.target.phase == PEAK)
+    level = max(w.ridden_hours for w in weeks[first - 3 : first])
+    low, high = season_plan.PHASE_BANDS[PEAK]
+    assert weeks[first].target.hours == pytest.approx(
+        (low * level, high * level), abs=0.25
+    )
 
 
 def test_who_really_rides_less_sees_the_target_follow():

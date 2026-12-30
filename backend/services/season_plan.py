@@ -16,11 +16,12 @@ rules #64 already has:
 - **Load or recovery.** The 3-up, 1-down rhythm, continued from the calendar
   weeks actually ridden. A transition or a taper starts a new cycle. The way back
   after time off has none: each of its weeks is below the earlier volume.
-- **Hours.** A band around the stated weekly hours, or around the recent
-  load weeks when none is stated. A load week's middle lies a little above the
-  load weeks ridden lately (``_load_level``, ai-trainer-ops#437) and its top below
-  the jump the ramp prior reports; a recovery week is a share of them. After time off it starts from the volume before the break, less
-  the longer the break was (``training_phase.comeback``, ai-trainer-ops#431).
+- **Hours.** A band around the stated weekly hours, or around the recent load
+  weeks when none is stated. A load week's middle lies a little above the load
+  weeks ridden lately (``_load_level``, ai-trainer-ops#437) and its top below
+  the jump the ramp prior reports; a recovery week is a share of them. After
+  time off it starts from the volume before the break, less the longer the break
+  was (``training_phase.comeback``, ai-trainer-ops#431).
 - **The long ride**, or run: the week's length for it (``long_sessions``,
   ai-trainer-ops#433).
 - **Hard sessions** as a minimum and a maximum, and the key session in words.
