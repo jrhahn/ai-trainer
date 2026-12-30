@@ -353,7 +353,7 @@ def holiday_day(message: str, today: date) -> tuple[bool, date | None]:
     the holiday ("über Ostern weg, der Cup ist am 6. Juni") leaves it to the model.
     """
     day = _holiday(message, today)
-    if _absolute(message, today) != day:
+    if _relative(message, today) or _absolute(message, today) != day:
         return False, None
     return day is not None or bool(_TWO_DAY_HOLIDAY.search(message)), day
 
@@ -385,13 +385,15 @@ def _absolute(sentence: str, today: date) -> date | None:
 def _race_sentence(
     message: str, today: date, *, has_goal: bool = False
 ) -> tuple[str, date] | None:
-    """The first sentence that names a race and a date, with that date.
+    """The first sentence that names a race and a date ahead, with that date;
+    with none ahead, the first that names a race and any date.
 
     ``has_goal``: the athlete has a goal on record, so "das Event" is it. A "no
     race" sentence never counts: that is :func:`no_race_scope`'s offer. The date
     may be past; the callers tell the two apart.
     """
     course = has_goal or bool(_COURSE.search(message))
+    first = None
     for sentence in _SENTENCE_END.split(message.replace("’", "'")):
         if _NO_RACE.search(sentence) or not (
             _RACE_WORD.search(sentence) or (course and _EVENT_WORD.search(sentence))
@@ -400,9 +402,13 @@ def _race_sentence(
         if _RACE_PAST.search(sentence):
             continue
         day = _relative(sentence, today) or _absolute(sentence, today)
-        if day is not None:
+        if day is None:
+            continue
+        # "Das Rennen im Mai 2025 war schön. Mein Rennen ist am 5. Juli."
+        if is_ahead(day, today):
             return sentence, day
-    return None
+        first = first or (sentence, day)
+    return first
 
 
 def race_off_on(message: str, today: date) -> date | None:

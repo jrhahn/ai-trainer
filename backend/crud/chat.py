@@ -292,7 +292,7 @@ async def delete_chat_messages(db: AsyncSession, user_id: str) -> None:
 
 async def get_offered_race_dates(
     db: AsyncSession, user_id: str, *, limit: int = 20
-) -> set[str]:
+) -> set[str | None]:
     """The days of the races offered under the athlete's latest messages, answered
     or not (ai-trainer-ops#432)."""
     offers = await db.scalars(
@@ -302,7 +302,7 @@ async def get_offered_race_dates(
         .limit(limit)
     )
     return {
-        offer["raceOffer"]["date"]
+        offer["raceOffer"].get("date")
         for offer in offers
         if offer and offer.get("raceOffer")
     }

@@ -75,6 +75,7 @@ def test_a_day_that_is_not_certain_is_not_guessed(message):
         ("Hill Six an Pfingsten", (True, None)),
         ("Über Ostern weg, Hill Six ist am 6. Juni", (False, None)),
         ("Hill Six im Mai", (False, None)),
+        ("Über Ostern bin ich weg, Hill Six ist in 3 Wochen", (False, None)),
     ],
 )
 def test_a_holiday_is_the_apps_to_work_out(message, expected):
@@ -108,6 +109,14 @@ def test_a_day_already_gone(message, past):
     assert race_intent.past_race_date(message, TODAY) == past
     if past:
         assert race_intent.stated_race_date(message, TODAY) is None
+
+
+def test_a_past_race_before_the_coming_one_does_not_hide_it():
+    message = "Mein Rennen am 3.5.2025 lief gut. Mein Rennen ist jetzt am 5. Juli."
+
+    assert race_intent.stated_race_date(message, TODAY) == date(2027, 7, 5)
+    assert race_intent.stated_race_move(message, TODAY)
+    assert race_intent.past_race_date(message, TODAY) is None
 
 
 @pytest.mark.parametrize(
@@ -453,6 +462,37 @@ async def test_of_several_races_the_named_one_moves(
     )["raceOffer"]
 
     assert offer["replaces"]["eventId"] == six
+
+
+@pytest.mark.asyncio
+async def test_the_only_race_in_the_calendar_called_off(
+    client, auth_headers, mock_ai_service
+):
+    [event_id] = await _with(_race(_in(50), "Club race"))
+
+    proposal = (
+        await _ask(client, auth_headers, mock_ai_service, "Das Rennen fällt aus")
+    )["raceProposal"]
+
+    assert proposal["eventId"] == event_id
+    assert proposal["raceDate"] == _in(50).isoformat()
+
+
+@pytest.mark.asyncio
+async def test_a_race_name_inside_another_word_is_not_that_race(
+    client, auth_headers, mock_ai_service
+):
+    await _with(_race(_in(50), "Cup"), _race(_in(70), "Hill Six"))
+
+    body = await _ask(
+        client,
+        auth_headers,
+        mock_ai_service,
+        "Das Rennen im Cupertino Park wurde abgesagt",
+    )
+
+    assert body["raceProposal"] is None
+    assert "race_which" in _notes(body)
 
 
 @pytest.mark.asyncio

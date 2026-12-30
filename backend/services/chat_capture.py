@@ -11,6 +11,7 @@ here knows HTTP.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import date as _date
 from datetime import datetime, timedelta, timezone
@@ -1065,11 +1066,7 @@ async def _race_proposal(
         off = _named_race(message, upcoming, race_intent.race_off_on(message, day))
         if off is None:
             return None, (reply_notes.RACE_WHICH, race_intent.RACE_WHICH_NOTE)
-        return {
-            "race_date": off.date,
-            "race_description": off.name,
-            "event_id": off.id,
-        }, None
+        return _proposal_for(off), None
     races = [_date.fromisoformat(e.date) for e in upcoming]
     # A race already run is history, not a race the offer would clear
     # (review of #934).
@@ -1077,12 +1074,24 @@ async def _race_proposal(
         races.append(_date.fromisoformat(str(user.race_date)[:10]))
     if not all(scope.covers(race) for race in races):
         return None, None
+    if not user.race_date and len(upcoming) == 1:
+        # Only the calendar holds it: name that race, not an empty profile.
+        return _proposal_for(upcoming[0]), None
     return {
         "race_date": user.race_date,
         "race_description": user.race_description,
         # Clearing also removes upcoming calendar races; the button says so.
         "calendar_races": len(upcoming),
     }, None
+
+
+def _proposal_for(event: models.RaceEvent) -> dict:
+    """The offer to remove this one race from the calendar."""
+    return {
+        "race_date": event.date,
+        "race_description": event.name,
+        "event_id": event.id,
+    }
 
 
 def _named_race(
@@ -1094,7 +1103,10 @@ def _named_race(
         event
         for event in events
         if (day is not None and event.date == day.isoformat())
-        or (event.name and event.name.casefold() in said)
+        or (
+            event.name
+            and re.search(rf"(?<!\w){re.escape(event.name.casefold())}(?!\w)", said)
+        )
     ]
     return found[0] if len(found) == 1 else None
 
