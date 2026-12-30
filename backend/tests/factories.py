@@ -10,6 +10,7 @@ from __future__ import annotations
 import crud
 import models
 from domain.passwords import hash_password
+from services import plan_inputs
 from tests.conftest import TestSessionLocal
 
 
@@ -37,6 +38,7 @@ async def create_user_row(email: str, plan: list[dict] | None = None, **fields) 
         await db.flush()
         if plan is not None:
             await crud.upsert_training_plan(db, user.id, plan)
+            await plan_inputs.record(db, user)
         await db.commit()
         return user.id
 

@@ -881,6 +881,7 @@ export const DE: Record<string, string> = {
   'your sports changed': 'deine Sportarten haben sich geändert',
   'your level changed': 'dein Niveau hat sich geändert',
   'your goal changed': 'dein Ziel hat sich geändert',
+  'it takes in all your settings, goals and races': 'er berücksichtigt alle deine Einstellungen, Ziele und Rennen',
   'The import stopped reporting its progress. Reload the page to see what arrived.':
     'Der Import meldet keinen Fortschritt mehr. Lade die Seite neu, um zu sehen, was angekommen ist.',
   'Give your coach your history': 'Gib deinem Coach deine bisherigen Fahrten',

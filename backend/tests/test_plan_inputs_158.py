@@ -61,9 +61,10 @@ def test_ten_more_activities_count_after_the_cold_start_too():
     assert plan_inputs.reasons(before, _now(activities=30)) == ["history"]
 
 
-def test_a_plan_without_a_record_is_not_offered_a_rebuild():
-    assert plan_inputs.reasons(None, _now(activities=50)) == []
-    assert plan_inputs.reasons({}, _now(activities=50)) == []
+def test_a_plan_without_a_record_says_so_and_nothing_else():
+    """Nothing to compare with (ai-trainer-ops#430)."""
+    for before in (None, {}, {"tried": {"on": "2026-12-30", "inputs": BASE}}):
+        assert plan_inputs.reasons(before, _now(activities=50)) == ["unrecorded"]
 
 
 def test_an_assumption_settled_before_the_plan_is_no_reason():

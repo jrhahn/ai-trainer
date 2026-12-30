@@ -7,7 +7,7 @@ import pytest
 import crud
 import models
 from domain.passwords import hash_password
-from services import plan_maintenance
+from services import plan_inputs, plan_maintenance
 from tests.conftest import TestSessionLocal
 
 
@@ -43,6 +43,7 @@ async def _create_user_with_plan(
         db.add(user)
         await db.flush()
         await crud.upsert_training_plan(db, user.id, plan)
+        await plan_inputs.record(db, user)
         await db.commit()
         return user.id
 

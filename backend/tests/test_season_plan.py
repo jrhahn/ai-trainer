@@ -11,7 +11,13 @@ import pytest
 import crud
 import models
 from domain.passwords import hash_password
-from services import ai_service, plan_context, plan_maintenance, plan_priors
+from services import (
+    ai_service,
+    plan_context,
+    plan_inputs,
+    plan_maintenance,
+    plan_priors,
+)
 from services import season_plan as sp
 from services import training_phase as tp
 
@@ -395,6 +401,7 @@ async def _nightly_user(plan: list[dict], fitted: str | None) -> str:
         db.add(user)
         await db.flush()
         await crud.upsert_training_plan(db, user.id, plan)
+        await plan_inputs.record(db, user)
         week = sp.season_weeks(JUNE, [], [])[0]
         row = await crud.save_week_goal(
             db, user.id, JUNE.isoformat(), fingerprint=sp.fingerprint(week), goal="Goal"
