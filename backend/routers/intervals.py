@@ -557,9 +557,15 @@ async def run_intervals_import(
             # The rides are in; the import's record says so before the coach
             # takes its time over the plan.
             progress["status"] = "analysing"
-            await history_review.let_onboarding_finish(async_session_maker, user_id)
+            in_onboarding = await history_review.let_onboarding_finish(
+                async_session_maker, user_id
+            )
             review = await _review_history(
-                user_id, activities, timezone_name=timezone_name, language=language
+                user_id,
+                activities,
+                timezone_name=timezone_name,
+                language=language,
+                in_onboarding=in_onboarding,
             )
             progress["analysed"] = review.analysed
             progress["plan_changes"] = review.plan_changes
@@ -586,6 +592,7 @@ async def _review_history(
     *,
     timezone_name: str | None,
     language: str | None,
+    in_onboarding: bool = False,
 ) -> history_review.HistoryReview:
     """The plan rebuilt once from the imported rides, in a session of its own.
 
@@ -610,7 +617,12 @@ async def _review_history(
             try:
                 user = await crud.get_user_by_id(db, user_id)
                 review = await history_review.rebuild_from_imported_rides(
-                    db, user, rides, timezone_name=timezone_name, language=language
+                    db,
+                    user,
+                    rides,
+                    timezone_name=timezone_name,
+                    language=language,
+                    in_onboarding=in_onboarding,
                 )
                 await db.commit()
                 return review
@@ -625,7 +637,18 @@ async def _review_history(
         logger.warning(
             "Intervals.icu history rebuild failed for user %s", user_id, exc_info=True
         )
+        if in_onboarding:
+            await _say_not_rebuilt(user_id, language)
         return history_review.NOT_REVIEWED
+
+
+async def _say_not_rebuilt(user_id: str, language: str | None) -> None:
+    try:
+        async with async_session_maker() as db:
+            await history_review.say_not_rebuilt(db, user_id, language=language)
+            await db.commit()
+    except Exception:  # noqa: BLE001
+        logger.warning("Could not write to the chat of %s", user_id, exc_info=True)
 
 
 async def _stored_by_unfinished_import(db: AsyncSession, user_id: str) -> set[int]:

@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import crud
 import models
-from services import coach_summary, plan_generation, summary_pipeline
+from services import coach_summary, plan_generation, plan_inputs, summary_pipeline
 
 # The plan-change trigger, narrated in the chat (services.coach_summary).
 SOURCE = "history_rebuild"
@@ -93,8 +93,9 @@ ONBOARDING_LOOK_S = 2.0
 
 async def let_onboarding_finish(
     session_maker: async_sessionmaker[AsyncSession], user_id: str
-) -> None:
-    """Return once no first plan is being written for this athlete.
+) -> bool:
+    """Return once no first plan is being written for this athlete: whether they
+    were in the onboarding when the import ended.
 
     A connect in the onboarding runs beside it. An import that ended while the
     first plan was being generated found no plan to rebuild, and that plan
@@ -106,16 +107,51 @@ async def let_onboarding_finish(
     """
     deadline = time.monotonic() + ONBOARDING_WAIT_S
     idle = 0
+    waited = False
     while time.monotonic() < deadline:
         async with session_maker() as db:
             user = await crud.get_user_by_id(db, user_id)
             if user is None or user.is_onboarded:
-                return
+                return waited
             planned = await crud.get_training_plan(db, user_id) is not None
+        waited = True
         idle = 0 if planned or plan_generation.is_generating(user_id) else idle + 1
         if idle == 2:
-            return
+            break
         await asyncio.sleep(ONBOARDING_LOOK_S)
+    return waited
+
+
+# Said when the first plan was announced as provisional and could not be rebuilt:
+# the coach had promised to come back.
+NOT_REBUILT = {
+    "German": (
+        "Deine Fahrten sind jetzt alle da. Den Plan konnte ich damit gerade nicht neu "
+        "aufbauen. Ich sehe ihn mir heute Nacht noch einmal an; bis dahin gilt er, wie "
+        "er ist."
+    ),
+    "English": (
+        "Your rides are all in now. I couldn't rebuild your plan from them just yet. "
+        "I'll look at it again tonight; until then it stands as it is."
+    ),
+}
+
+
+async def say_not_rebuilt(
+    db: AsyncSession, user_id: str, *, language: str | None
+) -> None:
+    """Keep the promise of the opening message when the rebuild failed. Nothing
+    without a plan, or when the plan had read every ride and nothing was promised."""
+    row = await crud.get_training_plan(db, user_id)
+    if row is None or not row.plan or await plan_inputs.read_every_ride(db, row):
+        return
+    await crud.create_chat_message(
+        db,
+        user_id,
+        role="assistant",
+        content=NOT_REBUILT.get(language or "English", NOT_REBUILT["English"]),
+        timestamp=datetime.now(timezone.utc).isoformat(),
+    )
 
 
 async def rebuild_from_imported_rides(
@@ -125,13 +161,15 @@ async def rebuild_from_imported_rides(
     *,
     timezone_name: str | None,
     language: str | None,
+    in_onboarding: bool = False,
 ) -> HistoryReview:
     """Rebuild the plan once from the history the connect brought in, and say so.
 
     *rides* are the imported rides, newest first. The import has stored them
     with their streams, and the generation reads them from there. Without a
     plan nothing happens: onboarding builds the first plan itself, and its
-    opening message comes first.
+    opening message comes first. With *in_onboarding* a first plan that had read
+    every ride stands as well: the opening message has said that they are in.
 
     Raises what the generation raises (today's rebuilds used up, an answer that
     is no plan, a rate limit); the caller rolls back, and the dashboard's
@@ -139,6 +177,10 @@ async def rebuild_from_imported_rides(
     """
     plan_row = await crud.get_training_plan(db, user.id)
     if plan_row is None or not plan_row.plan or not rides:
+        return NOT_REVIEWED
+    if in_onboarding and await plan_inputs.read_every_ride(db, plan_row):
+        user.intervals_analysis_complete = True
+        await _advance_cursor(db, user, rides[0])
         return NOT_REVIEWED
     # Their chat words first, the interface next (ai-trainer-ops#121, #258).
     reply_language = (

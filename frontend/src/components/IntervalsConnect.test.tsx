@@ -416,6 +416,15 @@ describe('connecting takes the last six months in (ai-trainer-ops#306)', () => {
     expect(await screen.findByText('Importing… 3 of 10 activities')).toBeInTheDocument()
   })
 
+  it.each([true, false])('says in the onboarding alone that one can go on (%s)', async (inOnboarding) => {
+    useAppStore.setState({ intervalsConnection: { athleteId: '0', keyHint: null } })
+    mockImportProgress.mockResolvedValue({ ...IMPORT, total: 90, processed: 50 })
+    render(<IntervalsConnect inOnboarding={inOnboarding} />)
+
+    expect(await screen.findByText('Importing… 50 of 90 activities')).toBeInTheDocument()
+    expect(screen.queryAllByText(/This runs by itself, so you can go on/)).toHaveLength(inOnboarding ? 1 : 0)
+  })
+
   it.each(['interrupted', 'error'])('goes on with an import that ended as %s', async (status) => {
     useAppStore.setState({ intervalsConnection: { athleteId: '0', keyHint: null } })
     mockImportProgress.mockResolvedValueOnce({ ...IMPORT, status, total: 90, processed: 50, imported: 50 })

@@ -13,17 +13,21 @@ from datetime import date, timedelta
 
 import httpx
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 import crud
 import models
 from routers import intervals as intervals_router
 from services import (
     activity_sync,
+    ai_service,
+    coach_summary,
     history_review,
     import_jobs,
     intervals_service,
+    opening_message,
     plan_generation,
+    plan_inputs,
     ride_ingest,
 )
 from services.dates import app_today
@@ -429,3 +433,188 @@ async def test_the_sync_and_the_longer_import_add_no_ride_twice(provider, monkey
     at_once = await _create_user(email="at-once@example.com")
     await _import(at_once, 730)
     assert (ctl, rides) == await _fitness(at_once)
+
+
+# The import ends before, during or after the first plan is written: the plan that
+# stands in the end has read every ride, and the chat says once that they are in.
+
+
+@pytest.fixture
+def first_plan(monkeypatch):
+    """The plan generation and the narration without a model."""
+    plans: list[int] = []
+
+    async def generate(_profile, **_kwargs):
+        plans.append(1)
+        return _fortnight(60 if len(plans) > 1 else 45)
+
+    async def narrate(*_args, **_kwargs):
+        return {"summary": "Your rides are in, and I rebuilt the plan.", "days": []}
+
+    monkeypatch.setattr(ai_service, "generate_training_plan", generate)
+    monkeypatch.setattr(coach_summary.ai_service, "summarize_plan_changes", narrate)
+    monkeypatch.setattr(history_review, "ONBOARDING_LOOK_S", 0.02)
+    return plans
+
+
+def _fortnight(minutes: int) -> list[dict]:
+    return [
+        {
+            "date": (app_today() + timedelta(days=n)).isoformat(),
+            "workoutType": "endurance",
+            "title": "Easy ride",
+            "description": "Steady.",
+            "durationMinutes": minutes,
+        }
+        for n in (1, 3, 5)
+    ]
+
+
+async def _generate(user_id: str) -> None:
+    async with TestSessionLocal() as db:
+        user = await crud.get_user_by_id(db, user_id)
+        await plan_generation.generate_plan_for_user(db, user, None)
+        await db.commit()
+
+
+async def _finish_onboarding(user_id: str, language: str = "English") -> None:
+    async with TestSessionLocal() as db:
+        user = await crud.get_user_by_id(db, user_id)
+        opening = await opening_message.compose_opening_message(
+            db, user, language=language, today=app_today()
+        )
+        user.is_onboarded = True
+        await opening_message.post_opening_message(db, user, opening)
+        await db.commit()
+
+
+async def _chat(user_id: str) -> list[str]:
+    async with TestSessionLocal() as db:
+        return list(
+            await db.scalars(
+                select(models.ChatMessage.content)
+                .where(models.ChatMessage.user_id == user_id)
+                .order_by(models.ChatMessage.timestamp)
+            )
+        )
+
+
+async def _plan_read_all(user_id: str) -> bool:
+    async with TestSessionLocal() as db:
+        row = await crud.get_training_plan(db, user_id)
+        return await plan_inputs.read_every_ride(db, row)
+
+
+IN = opening_message._RIDES_ARE_IN
+COMING = opening_message._RIDES_COMING_IN
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("language", ["English", "German"])
+async def test_an_import_done_before_the_plan_is_told_by_the_opening(
+    provider, first_plan, language
+):
+    user_id = await _create_user(email=f"before-{language}@example.com")
+    await _state(user_id, plan=False, onboarded=False)
+
+    progress = await _import(user_id, 30, analyse=True)
+    await _generate(user_id)
+    await _finish_onboarding(user_id, language)
+
+    assert progress["analysed"] is False
+    assert len(first_plan) == 1
+    assert await _plan_read_all(user_id)
+    [opening] = await _chat(user_id)
+    assert IN[language] in opening and COMING[language] not in opening
+
+
+@pytest.mark.asyncio
+async def test_a_plan_written_during_the_import_is_provisional_and_rebuilt_once(
+    provider, first_plan, monkeypatch
+):
+    monkeypatch.setattr(intervals_router, "IMPORT_BATCH", 5)
+    user_id = await _create_user(email="during@example.com")
+    await _state(user_id, plan=False, onboarded=False)
+    stored_some, go_on = asyncio.Event(), asyncio.Event()
+    listed_detail = provider.detail
+
+    async def detail(api_key, raw_id):
+        # The second batch waits until the test lets it in.
+        if len(provider.fetched) >= 5:
+            stored_some.set()
+            await go_on.wait()
+        return await listed_detail(api_key, raw_id)
+
+    monkeypatch.setattr(intervals_router, "fetch_activity_detail", detail)
+    importing = asyncio.create_task(_import(user_id, 30, analyse=True))
+    await asyncio.wait_for(stored_some.wait(), 20)
+    await _generate(user_id)
+    await _finish_onboarding(user_id)
+    go_on.set()
+    progress = await asyncio.wait_for(importing, 30)
+
+    assert progress["analysed"] is True
+    assert len(first_plan) == 2
+    assert await _plan_read_all(user_id)
+    opening, told = await _chat(user_id)
+    assert COMING["English"] in opening
+    assert told == "Your rides are in, and I rebuilt the plan."
+
+
+@pytest.mark.asyncio
+async def test_rides_stored_while_the_model_writes_are_not_in_the_plan(
+    provider, first_plan, monkeypatch
+):
+    user_id = await _create_user(email="meanwhile@example.com")
+    await _import(user_id, 30)
+    counted = iter([5])
+
+    async def count(db, user_id):
+        # Five when the plan reads them, all of them ever after.
+        return next(counted, None) or 15
+
+    monkeypatch.setattr(plan_inputs, "count_rides", count)
+    await _generate(user_id)
+    assert not await _plan_read_all(user_id)
+
+
+@pytest.mark.asyncio
+async def test_a_rebuild_that_fails_keeps_the_promise_to_write(
+    provider, first_plan, monkeypatch
+):
+    user_id = await _create_user(email="fails@example.com")
+    await _state(user_id, plan=False, onboarded=False)
+    await _generate(user_id)
+
+    async def fail(*_args, **_kwargs):
+        raise ai_service.AIResponseFormatError("no JSON")
+
+    monkeypatch.setattr(ai_service, "generate_training_plan", fail)
+    importing = asyncio.create_task(_import(user_id, 30, analyse=True))
+    while (await _fitness_or_none(user_id)) is None:
+        await asyncio.sleep(0.02)
+    await _finish_onboarding(user_id, "German")
+    progress = await asyncio.wait_for(importing, 30)
+
+    assert progress["status"] == "done" and progress["analysed"] is False
+    opening, told = await _chat(user_id)
+    assert COMING["German"] in opening
+    assert told == history_review.NOT_REBUILT["English"]
+
+
+async def _fitness_or_none(user_id: str):
+    async with TestSessionLocal() as db:
+        return await crud.get_ride_metrics_history(db, user_id, limit=1) or None
+
+
+@pytest.mark.asyncio
+async def test_an_import_cut_short_promises_nothing(provider, first_plan):
+    user_id = await _create_user(email="cut@example.com")
+    await _state(user_id, plan=True, onboarded=False)
+    async with TestSessionLocal() as db:
+        job = await import_jobs.start(db, user_id, import_jobs.INTERVALS)
+        await import_jobs.record(db, job, status="error", imported=3)
+        await db.commit()
+    await _finish_onboarding(user_id)
+    [opening] = await _chat(user_id)
+    assert IN["English"] not in opening and COMING["English"] not in opening

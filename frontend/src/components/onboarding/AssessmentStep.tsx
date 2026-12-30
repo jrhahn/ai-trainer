@@ -137,7 +137,7 @@ export default function AssessmentStep({
           )}
           {form.assessmentMethod === 'intervals' && (
             <div className="mt-4 space-y-3">
-              <IntervalsConnect onChange={clearError} />
+              <IntervalsConnect onChange={clearError} inOnboarding />
               {/* Where a friend gets stuck: the account, the device and the key, with screenshots (ai-trainer-ops#219). */}
               <SetupGuideLink href={setupGuideUrl(language)} label={t('Step-by-step guide with screenshots')} />
               {!intervalsConnected && (

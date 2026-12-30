@@ -535,6 +535,8 @@ export const DE: Record<string, string> = {
   'Imports your rides of the last six months and builds your plan from them.':
     'Importiert deine Fahrten der letzten sechs Monate und baut deinen Plan daraus.',
   'Continue the import': 'Import fortsetzen',
+  'This runs by itself, so you can go on. Your coach tells you in the chat when your rides are in.':
+    'Das läuft von allein, du kannst weitermachen. Dein Coach sagt dir im Chat, wenn deine Fahrten da sind.',
   'On Strava? Connect your Garmin, Wahoo or other device to intervals.icu (free) as well: rides that come only through Strava do not reach us.':
     'Bei Strava? Verbinde auch dein Garmin, Wahoo oder anderes Gerät mit intervals.icu (kostenlos): Fahrten, die nur über Strava kommen, erreichen uns nicht.',
   'Connect with Strava': 'Mit Strava verbinden',

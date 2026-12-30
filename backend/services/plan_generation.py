@@ -9,11 +9,8 @@ turns that into a status code, and the nightly run into a log line.
 
 from __future__ import annotations
 
-<<<<<<< HEAD
 from collections import Counter
-=======
 from datetime import datetime, timedelta, timezone
->>>>>>> origin/fix/first-session-stays
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -175,6 +172,9 @@ async def rebuild_plan(
         rider_assessment = schemas.RiderAssessmentSchema.model_validate(
             user.rider_assessment, from_attributes=True
         ).model_dump(by_alias=True)
+    # Counted as they are read: rides an import stores while the model writes are
+    # not in this plan.
+    rides_read = await plan_inputs.count_rides(db, user.id)
     recent_metrics = await crud.get_ride_metrics_history(db, user.id, limit=30)
     metrics_section = ride_metrics_context_section(
         recent_metrics, timezone_name=timezone_name
@@ -257,7 +257,7 @@ async def rebuild_plan(
     )
     # What this plan was built from, so the dashboard can tell when the coach
     # has learned enough to offer a rebuild (ai-trainer-ops#158).
-    await plan_inputs.record(db, user)
+    await plan_inputs.record(db, user, rides=rides_read)
     row = await crud.get_training_plan(db, user.id)
     if row is not None:
         plan_inputs.count_rebuild(row, day)

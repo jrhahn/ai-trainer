@@ -9,7 +9,7 @@ import {
   startIntervalsConnectImport,
   type IntervalsCheck,
 } from '../services/intervals'
-import { useIntervalsImport } from '../hooks/useIntervalsImport'
+import { importBusy, useIntervalsImport } from '../hooks/useIntervalsImport'
 import IntervalsImportStatus from './IntervalsImportStatus'
 import KeyRevealButton, { KEY_MASK } from './KeyRevealButton'
 import { note } from './ui'
@@ -59,7 +59,10 @@ function StravaWithheld({ count }: { count: number }) {
 
 /** `onChange` runs after a connect or a disconnect, so a page can drop what it
  *  said about the old connection: onboarding's analysis error (ai-trainer-ops#212). */
-export default function IntervalsConnect({ onChange }: { onChange?: () => void } = {}) {
+export default function IntervalsConnect({
+  onChange,
+  inOnboarding = false,
+}: { onChange?: () => void; inOnboarding?: boolean } = {}) {
   const authToken = useAppStore((s) => s.authToken)
   const intervalsConnection = useAppStore((s) => s.intervalsConnection)
   const setIntervalsConnection = useAppStore((s) => s.setIntervalsConnection)
@@ -183,6 +186,12 @@ export default function IntervalsConnect({ onChange }: { onChange?: () => void }
               <p className="text-sm text-gray-500">{keyCheckText(keyCheck, t)}</p>
             )}
             <IntervalsImportStatus intervalsImport={connectImport} />
+            {/* The coach's word on it is the opening message's, or the rebuild's. */}
+            {inOnboarding && importBusy(connectImport.progress) && (
+              <p className="text-sm text-gray-500">
+                {t('This runs by itself, so you can go on. Your coach tells you in the chat when your rides are in.')}
+              </p>
+            )}
             {/* Cut short, it goes on where it stopped: what is stored is not
                 fetched again. */}
             {(connectImport.progress?.status === 'interrupted' || connectImport.progress?.status === 'error') && (
