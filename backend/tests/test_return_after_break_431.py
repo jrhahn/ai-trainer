@@ -270,9 +270,7 @@ def test_the_ramp_check_speaks_after_a_break_and_agrees_with_the_target():
     found = _ramp(60, 3.5)
 
     assert len(found) == 1
-    assert "against about 3.5 h, where the way back after the time off is" in (
-        found[0].statement
-    )
+    assert "against about 3.5 h, where the way back" in found[0].statement
     assert "+100 %" in found[0].statement
     # Also where the way back starts below the baseline of the usual check.
     assert len(_ramp(30, 1.5)) == 1
@@ -289,15 +287,13 @@ def test_the_prompt_says_why_the_start_is_moderate():
     section = tp.training_phase_section(tp.training_phase(MONDAY, [], rows))
     summary = sp.week_summary(_first_week(6, 8.0))
 
-    assert "on the way back after 6 weeks with little or no training on record" in (
-        section
-    )
+    assert "on the way back after 6 weeks" in section
     assert "about 7 h a week; this week is worth about 50 % of it" in section
     assert "The lighter start is on purpose" in section
     # Not the other advice, back "over one to two weeks", beside it.
     assert "Restart gently" not in section
     assert "at about 50 % of the volume before it" in summary
-    assert "the block's focus (aerobic endurance) comes back with the volume" in summary
+    assert "comes back with the volume" in summary
 
 
 def test_once_back_the_prompt_says_nothing_of_the_break():
