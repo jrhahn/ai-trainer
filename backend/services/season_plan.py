@@ -17,9 +17,9 @@ rules #64 already has:
   weeks actually ridden. A transition or a taper starts a new cycle. The way back
   after time off has none: each of its weeks is below the earlier volume.
 - **Hours.** A band around the stated weekly hours, or around the recent
-  average when none is stated. From what was ridden lately it grows by at most
-  ``PROGRESSION_PER_WEEK`` a week, so a target never asks for the jump the ramp
-  prior reports. After time off it starts from the volume before the break, less
+  load weeks when none is stated. A load week's middle lies a little above the
+  load weeks ridden lately (``_load_level``, ai-trainer-ops#437) and its top below
+  the jump the ramp prior reports; a recovery week is a share of them. After time off it starts from the volume before the break, less
   the longer the break was (``training_phase.comeback``, ai-trainer-ops#431).
 - **The long ride**, or run: the week's length for it (``long_sessions``,
   ai-trainer-ops#433).
@@ -42,6 +42,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
+from math import floor
 
 from schemas import day_sport
 from services import long_sessions, plan_priors
@@ -82,9 +83,20 @@ COLD_START_KEY_SESSION = (
     "one easy long ride of about 90 minutes; the first rides measure the athlete"
 )
 PHASE_BANDS = {PEAK: (0.7, 0.9), TAPER: (0.4, 0.6), TRANSITION: (0.0, 0.5)}
-# Heuristic: from the recent average, a target grows by at most a tenth of it a
-# week. The current week then stays under the ramp prior's +30 %.
+# Heuristic: on the way back after a break, into a taper and through a transition,
+# a target further ahead is at most a tenth higher for each week.
 PROGRESSION_PER_WEEK = RETURN_GROWTH
+# Where the athlete's level is known (``_load_level``), a load week's top lies this
+# far above it and its bottom at this share of the top (ai-trainer-ops#437). Both
+# heuristic, chosen for what the middle does: 6 % above the level, so who rides
+# the middle grows slowly up to the stated hours, and who rides a tenth less sinks
+# by about 2 % a week. The targets came from the four-week average before, which
+# holds a recovery week: the middle was 12 % below the load weeks ridden, and every
+# month asked for less.
+LEVEL_BAND = (0.85, 1.0)
+LOAD_HEADROOM = 0.15
+# Phases that build or hold the volume. A peak has less on purpose.
+LOAD_PHASES = frozenset({BASE, BUILD, MAINTENANCE, HEALTH})
 # Without hours the athlete stated (ai-trainer-ops#116), the target is an
 # estimate from what is ridden, not a cap: it may reach the ramp prior's +30 %
 # above the recent average, so an athlete with more time is invited to use it,
@@ -195,6 +207,18 @@ def _half_hours(hours: float) -> float:
     return round(hours * 2) / 2
 
 
+def _load_level(weekly_hours: tuple[float, ...]) -> float:
+    """What the athlete rides in a normal load week: the second-highest of the
+    last four weeks, or their average where that is more.
+
+    The four hold a recovery week and may hold a lost one, and neither says what
+    the athlete can carry. Nor does one exceptional week, so not the highest; it
+    counts only through the average. Three weeks of really riding less are followed.
+    """
+    lately = weekly_hours[-4:]
+    return max(sorted(lately)[-2], sum(lately) / 4)
+
+
 def season_weeks(
     today: date,
     race_dates: Iterable[object],
@@ -216,6 +240,7 @@ def season_weeks(
     # As the phase prompt's cold-start note counts it.
     no_history = not any(rhythm.weekly_hours) and back is None
     recent = sum(rhythm.weekly_hours[-4:]) / 4
+    level = _load_level(rhythm.weekly_hours)
     ridden = recent >= plan_priors.RAMP_MIN_BASELINE_HOURS
     stated = weekly_hours if weekly_hours and weekly_hours > 0 else None
     reference = stated or (recent if ridden or back is not None else None)
@@ -252,6 +277,9 @@ def season_weeks(
         cold_start = no_history and index == 0
         hours = None
         if reference is not None:
+            low, high = (
+                RECOVERY_BAND if recovery else PHASE_BANDS.get(phase.phase, LOAD_BAND)
+            )
             growth = PROGRESSION_PER_WEEK * (index + 1)
             if back is not None:
                 # Weeks off pull the average down, and below the baseline the
@@ -262,18 +290,39 @@ def season_weeks(
                     back.before_hours * back.share_in(index),
                 )
                 ceiling = min(ceiling, stated or ceiling)
-            elif stated is None:
-                ceiling = recent * (1 + min(growth, UNSTATED_HEADROOM))
-            elif ridden:
-                ceiling = min(stated, recent * (1 + growth))
-            else:
+            elif stated is not None and not ridden:
                 ceiling = stated
-            low, high = (
-                RECOVERY_BAND if recovery else PHASE_BANDS.get(phase.phase, LOAD_BAND)
-            )
+            elif phase.phase in (TRANSITION, TAPER):
+                if stated is None:
+                    growth = min(growth, UNSTATED_HEADROOM)
+                ceiling = recent * (1 + growth)
+            else:
+                # The weeks ahead get the same: a target grows with what is
+                # ridden. Growing in the preview too, a week written a fortnight
+                # early came out above the ramp prior's limit.
+                ceiling = level
+                if phase.phase in LOAD_PHASES and not recovery:
+                    low, high = LEVEL_BAND
+                    # Without stated hours there is nothing to grow towards: the
+                    # middle keeps the level, and the top is the athlete's to use.
+                    headroom = LOAD_HEADROOM if stated else 2 / sum(LEVEL_BAND) - 1
+                    # A light week or two in the average must not make the target
+                    # a jump the ramp prior reports.
+                    ceiling = min(
+                        level * (1 + headroom), recent * plan_priors.RAMP_RATIO_MAX
+                    )
+            if stated is not None:
+                ceiling = min(stated, ceiling)
             if cold_start:
                 low, high = min(low, COLD_START_BAND[0]), min(high, COLD_START_BAND[1])
-            hours = (_half_hours(low * ceiling), _half_hours(high * ceiling))
+            bottom, top = _half_hours(low * ceiling), _half_hours(high * ceiling)
+            if ridden and back is None:
+                # Rounded up, the top would pass the ramp limit after all.
+                limit = plan_priors.RAMP_RATIO_MAX * recent
+                if top > limit:
+                    top = floor(limit * 2) / 2
+                    bottom = min(bottom, top)
+            hours = (bottom, top)
         elif phase.phase == HEALTH:
             hours = HEALTH_HOURS
         hard_sessions = (

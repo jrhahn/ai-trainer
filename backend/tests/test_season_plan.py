@@ -71,7 +71,8 @@ def test_three_ridden_load_weeks_make_this_week_the_recovery_week():
     )
 
     assert weeks[0].recovery
-    assert weeks[0].hours == (4.5, 5.5)
+    # Half to 65 % of a load week. 9 h is one: 10 h happened once (ops#437).
+    assert weeks[0].hours == (4.5, 6.0)
     assert weeks[0].hard_sessions == sp.RECOVERY_HARD_SESSIONS
     assert [w.load_week for w in weeks[1:4]] == [1, 2, 3]
     assert weeks[4].recovery
@@ -89,15 +90,15 @@ def test_a_target_grows_from_what_was_ridden_up_to_the_stated_hours():
 
 def test_without_stated_hours_the_target_follows_what_is_ridden_and_grows_with_it():
     """No hours asked in onboarding any more (ai-trainer-ops#116): the volume is
-    estimated from the rides, with room to grow, not capped at the average."""
+    estimated from the rides, with room to grow, not capped at the average. The
+    weeks ahead do not grow by themselves (ai-trainer-ops#437): a week written a
+    fortnight early came out above the ramp prior's limit."""
     weeks = sp.season_weeks(JUNE, [], _ridden(JUNE, [5] * 8))
     tops = [w.hours[1] for w in weeks if not w.recovery and w.hours]
 
     assert weeks[1].hours[1] > 5
     assert max(tops) <= 5 * plan_priors.RAMP_RATIO_MAX
-    assert tops == sorted(tops)
-    # Once at the +30 %, the target stays there: it grows with the rides, not by itself.
-    assert tops[1:] == [6.5] * (len(tops) - 1)
+    assert tops == [5.5] * len(tops)
     # More riding moves the estimate up.
     more = sp.season_weeks(JUNE, [], _ridden(JUNE, [8] * 8))
     assert more[1].hours[1] > weeks[1].hours[1]
