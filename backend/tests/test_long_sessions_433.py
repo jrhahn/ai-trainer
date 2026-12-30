@@ -79,6 +79,33 @@ def test_a_block_starts_a_step_above_the_last_ones_start_and_grows():
     assert _only(weeks[0]).low == 120 and _only(weeks[0]).high == 150
 
 
+def test_after_weeks_all_the_same_it_starts_at_the_usual_length():
+    weeks = _season(_rows([120, 120, 120, 70]))
+    assert [_only(w).minutes for w in weeks[:3]] == [120, 135, 150]
+
+
+def test_a_small_week_leaves_room_for_its_hard_sessions():
+    rows = _rows()
+    week = replace(_season(rows)[0], hours=(3.5, 4.5), hard_sessions=(2, 2))
+
+    def length(week) -> LongSession:
+        athlete = Athlete(stated_hours=8)
+        return long_sessions.targets([week], rows, "cycling", athlete)[week.start]
+
+    # Four hours less two hard ones; without them the ride could take 135.
+    assert (length(week).minutes, length(week).held_by) == (120, "hours")
+    assert length(replace(week, hard_sessions=(0, 0))).minutes == 135
+    # Half the week where the hard sessions would leave less.
+    assert length(replace(week, hours=(2.5, 3.5))).minutes == 90
+
+
+def test_the_apps_window_takes_no_upper_limit_for_a_length():
+    weeks = _season(_rows())
+    windows = season_plan.ride_windows(weeks)
+    assert windows[weeks[0].start] == (120, 150)
+    assert weeks[3].start not in windows
+
+
 def test_a_recovery_week_has_an_upper_limit_and_nothing_to_reach():
     rest = _only(_season(_rows())[3])
     assert rest.at_most and rest.low == 0
@@ -281,6 +308,10 @@ def test_every_plan_writer_is_held_to_it_and_no_day_carries_a_warning():
 
 def test_the_week_check_holds_the_ride_to_its_length_not_to_the_old_floor():
     week = replace(_season(_rows())[0], hours=(3.0, 9.0), hard_sessions=(0, 0))
+    # A quarter of ten hours was the old floor: longer than the week's own length.
+    big = replace(week, hours=(10.0, 12.0))
+    old = season_plan.find_week_departures(_plan(130), [big], MONDAY)
+    assert not any("no ride of" in d.statement for d in old)
     short = season_plan.find_week_departures(_plan(100), [week], MONDAY)
     assert any("1 h 40 min" in d.statement for d in short)
     fits = season_plan.find_week_departures(_plan(130), [week], MONDAY)
@@ -356,3 +387,48 @@ async def test_the_athletes_words_and_states_reach_the_target():
     assert held is not None and held.high <= 70
     assert _only(by_start[monday + timedelta(weeks=2)]).high > 70
     assert inputs["long_sessions"] == season_plan.long_session_targets(weeks)
+
+
+@pytest.mark.asyncio
+async def test_the_athlete_is_read_whole_for_the_target():
+    """Level, sports, the asked length, an illness and an injury."""
+    today = app_today()
+    monday = today - timedelta(days=today.weekday())
+    next_saturday = monday + timedelta(days=12)
+    async with TestSessionLocal() as db:
+        user = models.User(
+            email="long-session-whole@example.com",
+            name="Rider",
+            hashed_password=hash_password("Str0ng!Pass"),
+            fitness_level="advanced",
+            sports=["running"],
+        )
+        db.add(user)
+        await db.flush()
+        for kind, ends in (("ill", 1), ("injury", 3)):
+            db.add(
+                models.AthleteState(
+                    user_id=user.id,
+                    kind=kind,
+                    starts_on=(today - timedelta(days=2)).isoformat(),
+                    ends_on=(today + timedelta(days=ends)).isoformat(),
+                )
+            )
+        db.add(
+            models.AthleteAvailabilityConstraint(
+                user_id=user.id,
+                constraint_type="required_workout",
+                constraint_date=next_saturday.isoformat(),
+                required_workout={
+                    "workoutType": "endurance",
+                    "minDurationMinutes": 200,
+                },
+            )
+        )
+        await db.flush()
+        athlete = await plan_context._long_session_athlete(db, user, today)
+
+    assert (athlete.level, athlete.sports) == ("advanced", ("running",))
+    assert athlete.asked == {monday + timedelta(weeks=1): 200}
+    assert today in athlete.easy_days
+    assert set(athlete.injured_days) == {today + timedelta(days=n) for n in range(4)}

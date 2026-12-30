@@ -496,7 +496,7 @@ def long_session_departures(plan, today: date, targets) -> list[LongSessionDepar
                 for when, day in sessions
                 if when >= today and not day.get("completed")
             )
-            if target.at_most or not open_days:
+            if not open_days:
                 continue
             longest = max(duration_range(day)[1] or 0 for _, day in sessions)
             if (

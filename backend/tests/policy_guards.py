@@ -674,12 +674,6 @@ GUARDS: tuple[PolicyGuard, ...] = (
         tests=("tests/test_long_sessions_433.py",),
     ),
     PolicyGuard(
-        target="services.long_sessions:LEVEL_CAP_MINUTES[cycling][intermediate]",
-        decides="the length the long ride grows to by itself",
-        moved_to="400",
-        tests=("tests/test_long_sessions_433.py",),
-    ),
-    PolicyGuard(
         target="services.long_sessions:OUTLIER_STEPS",
         decides="how far one single long day moves the usual length",
         moved_to="8",
