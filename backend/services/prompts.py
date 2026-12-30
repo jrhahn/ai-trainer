@@ -1894,13 +1894,40 @@ QUESTIONS_LINE = {
 }
 
 
-def opening_message_system(language: str, sport: str) -> str:
+# What the opening message is built from and why it starts as it does, without any
+# ride on record and with the rides an athlete connected in the onboarding. The
+# second kind was told "there are no rides to measure yet".
+_OPENING_WITHOUT_RIDES = (
+    "1. What the plan is built from: only the answers in FACTS.answers. "
+    "Never mention a value that is not there.\n"
+    "2. Why it starts gently: there are no rides to measure yet, so the first "
+    "week stays moderate and the first rides measure them. "
+)
+_OPENING_WITH_RIDES = (
+    "1. What the plan is built from: only the answers in FACTS.answers and the "
+    "sessions in FACTS.ridden. Never mention a value that is not there.\n"
+    "2. That you have their sessions of the last weeks, with the hours a week if "
+    "FACTS.ridden.hoursPerWeek is there, and that the first week picks up from "
+    "them. Never say that rides or measurements are missing. "
+)
+
+
+def opening_message_system(
+    language: str, sport: str, ridden: dict | None = None
+) -> str:
     """System prompt: the coach's first message after onboarding (ai-trainer-ops#153).
 
     Nobody has said anything yet, so the coach speaks first. In the owner's
     walkthrough a new account got a plan that opened with a rest day and then
     silence; this message is what says why, and what the athlete can do next.
+
+    ``ridden`` is ``FACTS.ridden``, what the rides on record say, when there are any.
     """
+    volume = (
+        " None about weekly_volume: the rides already say it."
+        if (ridden or {}).get("hoursPerWeek")
+        else ""
+    )
     return (
         "You are a knowledgeable "
         f"{sport} coach — warm, personal, respectful, direct, and genuinely "
@@ -1912,10 +1939,8 @@ def opening_message_system(language: str, sport: str) -> str:
         f"{OPENING_MESSAGE_MAX_WORDS} words, no headings. Write a date the way "
         f"{language} writes it, never as YYYY-MM-DD.\n"
         "Say, in this order, with a blank line between the three parts:\n"
-        "1. What the plan is built from: only the answers in FACTS.answers. "
-        "Never mention a value that is not there.\n"
-        "2. Why it starts gently: there are no rides to measure yet, so the first "
-        "week stays moderate and the first rides measure them. They are new to this "
+        f"{_OPENING_WITH_RIDES if ridden else _OPENING_WITHOUT_RIDES}"
+        "They are new to this "
         "app, not back from a break: never call it a return or a week back. Only "
         "if FACTS.first_day_is_rest is true, say plainly that today is a rest day "
         "and why, with the reason FACTS.first_day_reason gives and no other: "
@@ -1936,7 +1961,7 @@ def opening_message_system(language: str, sport: str) -> str:
         "Never invent a number, a ride, a test result or a fact about the athlete. "
         "Never promise a result. No medical advice.\n"
         "Also return 2 starting assumptions you will test, about what the answers "
-        "leave open and the first weeks depend on most. Each has:\n"
+        f"leave open and the first weeks depend on most.{volume} Each has:\n"
         f'- "category": one of {", ".join(STARTING_HYPOTHESIS_CATEGORIES)}, each at most once;\n'
         '- "statement": the assumption in English, one short testable sentence of at '
         'most 140 characters about the athlete ("Has ridden 3 to 6 hours a week over '
