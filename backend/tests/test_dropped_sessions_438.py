@@ -74,6 +74,14 @@ def test_the_sentence_names_only_what_the_message_left_out():
     assert "strength on Tuesday" in dropped_sessions.with_the_dropped(
         other, gone, "English"
     )
+    # Nor does another day's rest, in the same sentence or the same list.
+    for other in (
+        "Dienstag ist Ruhetag, Donnerstag wird hart.",
+        "- Dienstag frei\n- Donnerstag hart",
+    ):
+        assert "harte Einheit am Donnerstag" in dropped_sessions.with_the_dropped(
+            other, gone, "German"
+        )
     assert dropped_sessions.with_the_dropped("Done.", gone, None).endswith(
         "without a replacement: strength on Tuesday, 4 May, "
         "hard session on Thursday, 6 May."

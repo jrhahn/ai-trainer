@@ -31,7 +31,10 @@ _LINE = {
     "German": "Nicht mehr im Plan, ohne Ersatz: {sessions}",
 }
 _LOSS_WORDS = re.compile(
-    r"\b(?:ruhetag\w*|frei|pause|entf(?:ä|ae)ll\w*|f(?:ä|ae)llt|gestrichen|raus|weg|"
+    # Put off, in the words ``coach_summary`` reads as such.
+    r"\b(?:verschoben|verlegt|abgesagt|ausgesetzt|postponed|cancell?ed|skipped|"
+    r"pushed\s+back|called\s+off|"
+    r"ruhetag\w*|frei|pause|entf(?:ä|ae)ll\w*|f(?:ä|ae)llt|gestrichen|raus|weg|"
     r"statt|ersetz\w*|nicht\s+mehr|locker\w*|rest|free|off|gone|dropped|removed|"
     r"replac\w*|instead|no\s+longer|easy|easier)\b",
     re.IGNORECASE,
@@ -99,16 +102,16 @@ def prompt_section(sessions: list[tuple[date, str]]) -> str:
 
 
 def _said(text: str, when: date, kind: str) -> bool:
-    """Whether a sentence of ``text`` names the day and says it lost something. A
+    """Whether a clause of ``text`` names the day and says it lost something. A
     weekday named for another reason does not count: then the app's sentence is
     one too many, which is better than a session gone without a word."""
     if kind == STRENGTH and not _STRENGTH_WORDS.search(text):
         return False
     names = (WEEKDAYS_DE[when.weekday()], WEEKDAYS_EN[when.weekday()])
     return any(
-        _LOSS_WORDS.search(sentence)
-        and any(name.casefold() in sentence.casefold() for name in names)
-        for sentence in re.split(r"(?<=[.!?])\s+", text)
+        _LOSS_WORDS.search(clause)
+        and any(name.casefold() in clause.casefold() for name in names)
+        for clause in re.split(r"(?<=[.!?,;:])\s+|\n", text)
     )
 
 
