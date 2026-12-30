@@ -169,14 +169,15 @@ export function useIntervalsImport() {
         if (importBusy(found)) {
           setProgress(found)
           follow(authToken)
-        } else if (found.status === 'interrupted') {
-          setProgress(found)
         } else if (importBusy(useAppStore.getState().intervalsImport)) {
           // It ended while no page followed it, after Settings was left mid-import,
           // say: the store still said busy, and the dashboard's analysis waits on
           // it (review of #1178).
           if (found.status === 'idle') setProgress(null)
           else void settle(authToken, found)
+        } else if (found.status === 'interrupted' || found.status === 'error') {
+          // Said after a reload as well: it can be continued.
+          setProgress(found)
         }
       })
       .catch(() => {

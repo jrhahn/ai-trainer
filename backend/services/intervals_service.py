@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import ssl
 import time
 from datetime import date
+from functools import lru_cache
 from typing import Any
 
 import httpx
@@ -55,24 +57,35 @@ class Pace:
     def __init__(self, calls_per_second: float) -> None:
         self._gap = 1 / calls_per_second
         self._next = 0.0
+        self._held_until = 0.0
 
     async def turn(self) -> None:
-        now = time.monotonic()
-        at = max(now, self._next)
-        self._next = at + self._gap
-        if at > now:
-            await asyncio.sleep(at - now)
+        while True:
+            now = time.monotonic()
+            at = max(now, self._next, self._held_until)
+            self._next = at + self._gap
+            if at > now:
+                await asyncio.sleep(at - now)
+            # A hold that came while this call waited sends it back in line.
+            if at >= self._held_until:
+                return
 
     def hold(self, seconds: float) -> None:
         """No call before ``seconds`` from now: the provider said to wait."""
-        self._next = max(self._next, time.monotonic() + seconds)
+        self._held_until = max(self._held_until, time.monotonic() + seconds)
 
 
 # Below the 10 it allows, so that a page asking beside an import still fits.
 PACE = Pace(calls_per_second=8)
-# Reading the certificates anew for each client blocks the event loop for tens of
-# milliseconds, and an import makes hundreds of calls.
-_TLS = httpx.create_ssl_context()
+
+
+@lru_cache(maxsize=1)
+def _tls() -> ssl.SSLContext:
+    """Reading the certificates anew for each client blocks the event loop for tens
+    of milliseconds, and an import makes hundreds of calls."""
+    return httpx.create_ssl_context()
+
+
 # The longest wait asked by a 429 that is waited for. A used-up day is hours.
 MAX_RETRY_AFTER_S = 60.0
 
@@ -235,7 +248,7 @@ async def _fetch_activity_list(
     )
     await PACE.turn()
     try:
-        async with httpx.AsyncClient(timeout=LISTING_TIMEOUT, verify=_TLS) as client:
+        async with httpx.AsyncClient(timeout=LISTING_TIMEOUT, verify=_tls()) as client:
             resp = await client.get(
                 f"{INTERVALS_API_BASE}/athlete/{athlete_id or '0'}/activities",
                 params={
@@ -266,7 +279,7 @@ async def _fetch_activity_list(
 async def fetch_activity_detail(api_key: str, activity_id: Any) -> dict[str, Any]:
     await PACE.turn()
     try:
-        async with httpx.AsyncClient(verify=_TLS) as client:
+        async with httpx.AsyncClient(verify=_tls()) as client:
             resp = await client.get(
                 f"{INTERVALS_API_BASE}/activity/{activity_id}",
                 # Include the structured interval breakdown (``icu_intervals``) so
@@ -298,7 +311,7 @@ async def fetch_activity_detail(api_key: str, activity_id: Any) -> dict[str, Any
 async def fetch_activity_streams(api_key: str, activity_id: Any) -> dict[str, Any]:
     await PACE.turn()
     try:
-        async with httpx.AsyncClient(verify=_TLS) as client:
+        async with httpx.AsyncClient(verify=_tls()) as client:
             resp = await client.get(
                 f"{INTERVALS_API_BASE}/activity/{activity_id}/streams",
                 params={"types": INTERVALS_STREAM_TYPES},

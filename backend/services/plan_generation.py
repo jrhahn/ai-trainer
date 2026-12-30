@@ -9,6 +9,8 @@ turns that into a status code, and the nightly run into a log line.
 
 from __future__ import annotations
 
+from collections import Counter
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import crud
@@ -67,11 +69,11 @@ async def mark_rebuilt(
 
 # The athletes whose plan is being generated on their own request right now, in
 # this process alone (docs/multi_replica.md). An import that ends meanwhile asks.
-_generating: set[str] = set()
+_generating: Counter[str] = Counter()
 
 
 def is_generating(user_id: str) -> bool:
-    return user_id in _generating
+    return _generating[user_id] > 0
 
 
 async def generate_plan_for_user(
@@ -84,11 +86,13 @@ async def generate_plan_for_user(
     is no plan, and lets ``AIRateLimitError`` through.
     """
     user_id = user.id
-    _generating.add(user_id)
+    _generating[user_id] += 1
     try:
         return (await rebuild_plan(db, user, timezone_name, source="generate")).plan
     finally:
-        _generating.discard(user_id)
+        _generating[user_id] -= 1
+        if not _generating[user_id]:
+            del _generating[user_id]
 
 
 async def rebuild_plan(

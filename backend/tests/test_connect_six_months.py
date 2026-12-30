@@ -8,6 +8,7 @@ and very tired in the first weeks.
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from datetime import date, timedelta
 
 import httpx
@@ -231,6 +232,26 @@ async def test_the_calls_keep_their_distance_and_wait_when_told(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_a_hold_reaches_a_call_already_waiting(monkeypatch):
+    now, slept = [100.0], []
+    pace = intervals_service.Pace(calls_per_second=8)
+
+    async def sleep(seconds):
+        if not slept:
+            pace.hold(10)
+        slept.append(round(seconds, 3))
+        now[0] += seconds
+
+    monkeypatch.setattr(intervals_service.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(intervals_service.asyncio, "sleep", sleep)
+    await pace.turn()
+    await pace.turn()
+
+    assert now[0] == pytest.approx(110)
+    assert len(slept) == 2
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("headers", "seconds"),
     [({"Retry-After": "7"}, 7), ({}, 1), ({"Retry-After": "soon"}, 1)],
@@ -270,14 +291,14 @@ async def test_the_rebuild_waits_for_the_first_plan_and_message(monkeypatch):
     the onboarding, instead of finding no plan and leaving the partial one."""
     user_id = await _create_user(email="waits@example.com")
     await _state(user_id, plan=False, onboarded=False)
-    monkeypatch.setattr(plan_generation, "_generating", {user_id})
+    monkeypatch.setattr(plan_generation, "_generating", Counter([user_id]))
     looks = 0
 
     async def sleep(_seconds):
         nonlocal looks
         looks += 1
         if looks == 3:
-            plan_generation._generating.discard(user_id)
+            plan_generation._generating.clear()
             await _state(user_id, plan=True, onboarded=False)
         if looks == 5:
             await _state(user_id, plan=True, onboarded=True)
