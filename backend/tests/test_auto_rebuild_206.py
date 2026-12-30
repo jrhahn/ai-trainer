@@ -233,12 +233,11 @@ async def test_new_history_rebuilds_once_in_the_nightly_run(
     client, auth_headers, mock_ai_service, monkeypatch
 ):
     await _first_plan(client, auth_headers, mock_ai_service)
-    real = plan_inputs.current_inputs
 
-    async def more_rides(db, user):
-        return {**(await real(db, user)), "activities": 40}
+    async def more_rides(_db, _user_id):
+        return 40
 
-    monkeypatch.setattr(plan_inputs, "current_inputs", more_rides)
+    monkeypatch.setattr(plan_inputs, "count_rides", more_rides)
 
     assert await _nightly() is True
     # The rebuild recorded the new count, so the next night has nothing to do:

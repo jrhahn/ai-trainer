@@ -9,6 +9,7 @@ turns that into a status code, and the nightly run into a log line.
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -68,6 +69,15 @@ async def mark_rebuilt(
         await db.flush()
 
 
+# The athletes whose plan is being generated on their own request right now, in
+# this process alone (docs/multi_replica.md). An import that ends meanwhile asks.
+_generating: Counter[str] = Counter()
+
+
+def is_generating(user_id: str) -> bool:
+    return _generating[user_id] > 0
+
+
 async def generate_plan_for_user(
     db: AsyncSession, user: models.User, timezone_name: str | None
 ) -> list[dict]:
@@ -77,7 +87,14 @@ async def generate_plan_for_user(
     rebuilds are used up, :class:`PlanGenerationFailed` when the model's answer
     is no plan, and lets ``AIRateLimitError`` through.
     """
-    return (await rebuild_plan(db, user, timezone_name, source="generate")).plan
+    user_id = user.id
+    _generating[user_id] += 1
+    try:
+        return (await rebuild_plan(db, user, timezone_name, source="generate")).plan
+    finally:
+        _generating[user_id] -= 1
+        if not _generating[user_id]:
+            del _generating[user_id]
 
 
 # For this long after the coach's first message, a rebuild leaves the first session
@@ -155,6 +172,9 @@ async def rebuild_plan(
         rider_assessment = schemas.RiderAssessmentSchema.model_validate(
             user.rider_assessment, from_attributes=True
         ).model_dump(by_alias=True)
+    # Counted as they are read: rides an import stores while the model writes are
+    # not in this plan.
+    rides_read = await plan_inputs.count_rides(db, user.id)
     recent_metrics = await crud.get_ride_metrics_history(db, user.id, limit=30)
     metrics_section = ride_metrics_context_section(
         recent_metrics, timezone_name=timezone_name
@@ -237,7 +257,7 @@ async def rebuild_plan(
     )
     # What this plan was built from, so the dashboard can tell when the coach
     # has learned enough to offer a rebuild (ai-trainer-ops#158).
-    await plan_inputs.record(db, user)
+    await plan_inputs.record(db, user, rides=rides_read)
     row = await crud.get_training_plan(db, user.id)
     if row is not None:
         plan_inputs.count_rebuild(row, day)

@@ -2,7 +2,7 @@
 
 Connecting intervals.icu in Settings checked the key and nothing more: the
 rides came in on the next dashboard visit, unseen, and the plan was only read
-again (ai-trainer-ops#306). The connect imports the last weeks
+again (ai-trainer-ops#306). The connect imports the last months
 (``routers.intervals``), and the coach looked at them once and adapted the
 coming days. The owner's answer on #136, 2026-10-26, (c): the connect rebuilds
 the whole plan at once from the new history, through the generation the night
@@ -13,14 +13,22 @@ history: one change, told once, not a second one in the morning.
 
 from __future__ import annotations
 
+import asyncio
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import crud
 import models
-from services import coach_summary, plan_generation, summary_pipeline
+from services import (
+    coach_summary,
+    opening_message,
+    plan_generation,
+    plan_inputs,
+    summary_pipeline,
+)
 
 # The plan-change trigger, narrated in the chat (services.coach_summary).
 SOURCE = "history_rebuild"
@@ -32,11 +40,11 @@ REBUILT_FOR = "history"
 # import, and silence read as nothing having happened.
 REBUILT_UNCHANGED = {
     "German": (
-        "Ich habe deinen Plan aus deinen Fahrten der letzten Wochen neu aufgebaut. "
+        "Ich habe deinen Plan aus deinen Fahrten der letzten Monate neu aufgebaut. "
         "Er ist dabei gleich geblieben, also bleibt er, wie er ist."
     ),
     "English": (
-        "I've rebuilt your plan from your rides of the last few weeks. It came out "
+        "I've rebuilt your plan from your rides of the last few months. It came out "
         "the same, so it stays as it is."
     ),
 }
@@ -45,11 +53,11 @@ REBUILT_UNCHANGED = {
 # silent (jrhahn/ai-trainer#664).
 REBUILT = {
     "German": (
-        "Ich habe deinen Plan aus deinen Fahrten der letzten Wochen neu aufgebaut. "
+        "Ich habe deinen Plan aus deinen Fahrten der letzten Monate neu aufgebaut. "
         "Was sich geändert hat, steht bei den Planänderungen."
     ),
     "English": (
-        "I've rebuilt your plan from your rides of the last few weeks. What changed "
+        "I've rebuilt your plan from your rides of the last few months. What changed "
         "is listed under the plan changes."
     ),
 }
@@ -82,6 +90,79 @@ async def _advance_cursor(db: AsyncSession, user: models.User, newest: dict) -> 
     user.last_intervals_activity_id = newest["id"]
 
 
+# How long the end of an import waits for an onboarding in progress, and how
+# often it looks. Writing the first plan and the first message takes about half
+# a minute.
+ONBOARDING_WAIT_S = 120.0
+ONBOARDING_LOOK_S = 2.0
+
+
+async def let_onboarding_finish(
+    session_maker: async_sessionmaker[AsyncSession], user_id: str
+) -> bool:
+    """Return once no first plan is being written for this athlete: whether they
+    were in the onboarding when the import ended.
+
+    A connect in the onboarding runs beside it. An import that ended while the
+    first plan was being generated found no plan to rebuild, and that plan
+    stood on the part of the history that was there when it was begun. So the
+    rebuild waits for the plan and for the coach's first message, which comes
+    first. With no plan and none on the way there is nothing to wait for: the
+    generation still to come reads the whole import. Asked twice, because a
+    generated plan is committed a moment after the generation ends.
+    """
+    deadline = time.monotonic() + ONBOARDING_WAIT_S
+    idle = 0
+    waited = False
+    while time.monotonic() < deadline:
+        async with session_maker() as db:
+            user = await crud.get_user_by_id(db, user_id)
+            if user is None or user.is_onboarded:
+                return waited
+            planned = await crud.get_training_plan(db, user_id) is not None
+        waited = True
+        idle = 0 if planned or plan_generation.is_generating(user_id) else idle + 1
+        if idle == 2:
+            break
+        await asyncio.sleep(ONBOARDING_LOOK_S)
+    return waited
+
+
+# Said when the first plan was announced as provisional and could not be rebuilt:
+# the coach had promised to come back.
+NOT_REBUILT = {
+    "German": (
+        "Deine Fahrten sind jetzt alle da. Den Plan konnte ich damit gerade nicht neu "
+        "aufbauen. Ich sehe ihn mir heute Nacht noch einmal an; bis dahin gilt er, wie "
+        "er ist."
+    ),
+    "English": (
+        "Your rides are all in now. I couldn't rebuild your plan from them just yet. "
+        "I'll look at it again tonight; until then it stands as it is."
+    ),
+}
+
+
+async def say_not_rebuilt(db: AsyncSession, user_id: str) -> None:
+    """Keep the promise of the opening message when the rebuild failed, in its
+    language. Nothing without a plan, or when nothing was promised.
+
+    Asked of the message itself, not of when the onboarding ended: it often ends
+    while the import still runs, and the promise stands all the same.
+    """
+    row = await crud.get_training_plan(db, user_id)
+    language = await opening_message.promised_rebuild(db, user_id)
+    if row is None or not row.plan or language is None:
+        return
+    await crud.create_chat_message(
+        db,
+        user_id,
+        role="assistant",
+        content=NOT_REBUILT[language],
+        timestamp=datetime.now(timezone.utc).isoformat(),
+    )
+
+
 async def rebuild_from_imported_rides(
     db: AsyncSession,
     user: models.User,
@@ -89,13 +170,15 @@ async def rebuild_from_imported_rides(
     *,
     timezone_name: str | None,
     language: str | None,
+    in_onboarding: bool = False,
 ) -> HistoryReview:
     """Rebuild the plan once from the history the connect brought in, and say so.
 
     *rides* are the imported rides, newest first. The import has stored them
     with their streams, and the generation reads them from there. Without a
     plan nothing happens: onboarding builds the first plan itself, and its
-    opening message comes first.
+    opening message comes first. With *in_onboarding* a first plan that had read
+    every ride stands as well, unless the opening message promised a rebuild.
 
     Raises what the generation raises (today's rebuilds used up, an answer that
     is no plan, a rate limit); the caller rolls back, and the dashboard's
@@ -103,6 +186,14 @@ async def rebuild_from_imported_rides(
     """
     plan_row = await crud.get_training_plan(db, user.id)
     if plan_row is None or not plan_row.plan or not rides:
+        return NOT_REVIEWED
+    if (
+        in_onboarding
+        and await plan_inputs.read_every_ride(db, plan_row)
+        and await opening_message.promised_rebuild(db, user.id) is None
+    ):
+        user.intervals_analysis_complete = True
+        await _advance_cursor(db, user, rides[0])
         return NOT_REVIEWED
     # Their chat words first, the interface next (ai-trainer-ops#121, #258).
     reply_language = (

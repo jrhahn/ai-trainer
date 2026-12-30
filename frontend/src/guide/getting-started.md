@@ -31,12 +31,12 @@ Onboarding asks about your rides later on. Have the intervals.icu account from s
 ## 3. Connect your device to intervals.icu
 
 1. In intervals.icu, open **Settings**: <https://intervals.icu/settings>. Choose the **Connections** tab at the top (German: *Verbindungen*).
-2. Connect your device or app there, for example **Garmin Connect**, **Wahoo**, **Zwift**, **COROS**, **Suunto** or **Polar**.
+2. Connect your device or app there, for example **Garmin Connect**, **Wahoo**, **Zwift**, **MyWhoosh**, **COROS**, **Suunto** or **Polar**.
 3. Sign in to that service and allow the access.
 
 A connected service has a tick at **Download activities**. From now on, every new ride lands in intervals.icu by itself.
 
-If you ride on **Zwift**, connect Zwift itself: Zwift rides do not come in through Garmin or Wahoo.
+If you ride on **Zwift** or **MyWhoosh**, connect the app itself: Zwift rides do not come in through Garmin or Wahoo. MyWhoosh sends new rides only, not older ones.
 
 ![Settings → Connections, here with Garmin Connect connected](img/02-verbindungen-garmin.png)
 

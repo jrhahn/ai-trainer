@@ -21,7 +21,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import crud
@@ -30,6 +30,8 @@ import schemas
 from domain import age_health
 from services import (
     ai_service,
+    import_jobs,
+    plan_inputs,
     plan_translations,
     prompts,
     starting_hypotheses,
@@ -370,6 +372,78 @@ def assumptions_block(lines: list[str], language: str | None) -> str:
     )
 
 
+# What becomes of the rides a connection is bringing in, under the message's three
+# parts. The app's own words: whether the plan is provisional is a fact, and a
+# promise the import keeps (``history_review``). ``promised_rebuild`` finds a promise
+# by these words: messages already sent keep the old ones after an edit here.
+_RIDES_COMING_IN = {
+    "German": (
+        "Deine Fahrten der letzten sechs Monate kamen noch herein, während ich den "
+        "Plan geschrieben habe. Er ist deshalb vorläufig: Sobald alle da sind, baue "
+        "ich ihn einmal neu auf und schreibe dir hier."
+    ),
+    "English": (
+        "Your rides of the last six months were still coming in while I wrote the "
+        "plan, so it is provisional: once they are all here, I'll rebuild it once and "
+        "write to you here."
+    ),
+}
+_RIDES_ARE_IN = {
+    "German": "Deine Fahrten der letzten sechs Monate sind da, und der Plan berücksichtigt sie schon.",
+    "English": "Your rides of the last six months are in, and the plan already takes them into account.",
+}
+
+
+async def _rides_line(
+    db: AsyncSession, user_id: str, plan_row: models.TrainingPlan | None, language
+) -> str:
+    """What the message says about an intervals.icu import, or nothing without one.
+
+    Still running, or finished after the plan had read the rides: provisional.
+    One that was cut short promises nothing.
+    """
+    job = await import_jobs.latest(db, user_id, import_jobs.INTERVALS)
+    if job is None or plan_row is None:
+        return ""
+    if job.status == "running":
+        said = _RIDES_COMING_IN
+    elif job.status == "done" and job.imported:
+        read = await plan_inputs.read_every_ride(db, plan_row)
+        said = _RIDES_ARE_IN if read else _RIDES_COMING_IN
+    else:
+        return ""
+    return said.get(language or "English", said["English"])
+
+
+def _utc(at: datetime) -> datetime:
+    return at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+
+
+async def promised_rebuild(db: AsyncSession, user_id: str) -> str | None:
+    """The language in which the opening message promised a rebuild after the
+    latest import, or None. The promise is about the import that was running when
+    the message was written: one started later was promised nothing."""
+    job = await import_jobs.latest(db, user_id, import_jobs.INTERVALS)
+    told = await db.scalar(
+        select(models.User.opening_message_at).where(models.User.id == user_id)
+    )
+    if job is None or told is None or _utc(job.started_at) > _utc(told):
+        return None
+    for language, said in _RIDES_COMING_IN.items():
+        found = await db.scalar(
+            select(models.ChatMessage.id)
+            .where(
+                models.ChatMessage.user_id == user_id,
+                models.ChatMessage.role == "assistant",
+                models.ChatMessage.content.contains(said, autoescape=True),
+            )
+            .limit(1)
+        )
+        if found is not None:
+            return language
+    return None
+
+
 def fixed_message(facts: dict, language: str | None) -> str:
     """The message without a model: same three parts, in German or English. The
     assumptions are listed under it as under the model's (ai-trainer-ops#230)."""
@@ -540,12 +614,14 @@ async def compose_opening_message(
     ``MODEL_TIMEOUT_SECONDS``) holds no lock on the account or the database.
     ``language`` is "German", "English" or None (English).
     """
+    rides_line = ""
     try:
         # In a savepoint: a failed read would otherwise leave a Postgres
         # transaction aborted, and the onboarding write after it would fail.
         async with db.begin_nested():
             plan_row = await crud.get_training_plan(db, user.id)
             rides = await crud.get_ride_metrics_history(db, user.id, limit=120)
+            rides_line = await _rides_line(db, user.id, plan_row, language)
         facts = build_facts(
             user,
             plan_row.plan if plan_row else None,
@@ -607,6 +683,8 @@ async def compose_opening_message(
         )
         shown = await _shown_statements(db, user, hypotheses, language) or ([], {})
     lines, translations = shown
+    if rides_line:
+        content = f"{content}\n\n{rides_line}"
     # An athlete of 60 or more, or one who wants to stay healthy, is asked once
     # about their health before the first session (ai-trainer-ops#182).
     if age_health.health_check_due(user.training_goal, user.birth_year, today):

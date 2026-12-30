@@ -662,7 +662,7 @@ describe('OnboardingPage', () => {
     const user = userEvent.setup()
     await goToAssessment(user)
 
-    await user.click(screen.getByRole('button', { name: /Analyses your last 7 rides with your intervals/ }))
+    await user.click(screen.getByRole('button', { name: /Imports your rides of the last six months/ }))
 
     expect(screen.getByText(/Connect intervals.icu to continue, or choose/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
@@ -674,7 +674,7 @@ describe('OnboardingPage', () => {
     const user = userEvent.setup()
     await goToAssessment(user)
 
-    const intervals = screen.getByRole('button', { name: /Analyses your last 7 rides with your intervals/ })
+    const intervals = screen.getByRole('button', { name: /Imports your rides of the last six months/ })
     const without = screen.getByRole('button', { name: /Without for now/ })
     expect(intervals).toHaveAttribute('aria-pressed', 'false')
     expect(without).toHaveAttribute('aria-pressed', 'false')
@@ -717,7 +717,7 @@ describe('OnboardingPage', () => {
     )
     expect(screen.queryByText(/Empfohlen/)).not.toBeInTheDocument()
     expect(screen.getByText('Wähl einen Weg, um weiterzumachen.')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Wertet deine letzten 7 Fahrten/ }))
+    await user.click(screen.getByRole('button', { name: /Importiert deine Fahrten der letzten sechs Monate/ }))
     expect(screen.getByText('Verbinde intervals.icu, um weiterzumachen, oder wähl „Erst mal ohne“.')).toBeInTheDocument()
   })
 
@@ -740,7 +740,7 @@ describe('OnboardingPage', () => {
 
     // Step 4 preselects nothing for a new account (ai-trainer-ops#391 U7).
     expect(screen.queryByRole('link', { name: 'Step-by-step guide with screenshots' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Analyses your last 7 rides with your intervals/ }))
+    await user.click(screen.getByRole('button', { name: /Imports your rides of the last six months/ }))
     expect(screen.getByRole('link', { name: 'Step-by-step guide with screenshots' })).toHaveAttribute(
       'href',
       '/guide',
@@ -864,7 +864,7 @@ describe('OnboardingPage', () => {
     render(<OnboardingPage />)
     const user = userEvent.setup()
     await goToAssessment(user)
-    await user.click(screen.getByRole('button', { name: /Analyses your last 7 rides with your intervals/ }))
+    await user.click(screen.getByRole('button', { name: /Imports your rides of the last six months/ }))
     // IntervalsConnect saves the key in-page and writes the connection to the
     // store; no redirect, so no saved progress to restore.
     useAppStore.setState({ intervalsConnection: { athleteId: '0', athleteName: 'Alex' } })
@@ -888,7 +888,7 @@ describe('OnboardingPage', () => {
   })
 
   it.each([
-    ['intervals', 'intervals.icu (last 7 rides)'],
+    ['intervals', 'intervals.icu (last 6 months)'],
     ['strava', 'Strava (last 7 rides)'],
     ['manual', 'Manual'],
   ])('names the %s assessment in the summary after a reload', (method, label) => {
@@ -943,8 +943,8 @@ describe('OnboardingPage', () => {
 
     expect(screen.queryByText('alex@example.com')).not.toBeInTheDocument()
     expect(screen.getByText('cycling')).toBeInTheDocument()
-    // As typed: `capitalize` turned "intervals.icu (last 7 rides)" into
-    // "intervals.icu (last 7 Rides)" (ai-trainer-ops#223).
+    // As typed: `capitalize` turned "intervals.icu (last 6 months)" into
+    // "intervals.icu (last 6 Months)" (ai-trainer-ops#223).
     expect(screen.getByText('cycling')).not.toHaveClass('capitalize')
     expect(screen.getByText('Tue Thu Sat Sun')).toBeInTheDocument()
     // No hours: the coach learns them from the training (ai-trainer-ops#116).

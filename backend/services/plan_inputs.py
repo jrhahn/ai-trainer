@@ -63,13 +63,18 @@ ATHLETE_REASONS = frozenset(
 )
 
 
-async def current_inputs(db: AsyncSession, user: models.User) -> dict:
-    """What a plan generated now would be built from, as plain JSON."""
-    activities = await db.scalar(
+async def count_rides(db: AsyncSession, user_id: str) -> int:
+    count = await db.scalar(
         select(func.count())
         .select_from(models.RideMetric)
-        .where(models.RideMetric.user_id == user.id)
+        .where(models.RideMetric.user_id == user_id)
     )
+    return int(count or 0)
+
+
+async def current_inputs(db: AsyncSession, user: models.User) -> dict:
+    """What a plan generated now would be built from, as plain JSON."""
+    activities = await count_rides(db, user.id)
     settled = await db.scalars(
         select(models.AthleteHypothesis.id)
         .where(
@@ -85,7 +90,7 @@ async def current_inputs(db: AsyncSession, user: models.User) -> dict:
     return {
         "trainingDays": sorted(user.training_days or []),
         "ftp": user.current_ftp,
-        "activities": int(activities or 0),
+        "activities": activities,
         "race": user.race_date
         if user.training_goal == "race" or user.race_date
         else None,
@@ -148,13 +153,25 @@ def reasons(before: dict | None, now: dict) -> list[str]:
     return [reason for reason in REASONS if reason in found]
 
 
-async def record(db: AsyncSession, user: models.User) -> None:
-    """Remember what the plan was just generated from."""
+async def record(
+    db: AsyncSession, user: models.User, *, rides: int | None = None
+) -> None:
+    """Remember what the plan was just generated from. ``rides`` is how many were
+    on record when it read them; without it, how many there are now."""
     row = await crud.get_training_plan(db, user.id)
     if row is None:
         return
-    row.generated_inputs = await current_inputs(db, user)
+    inputs = await current_inputs(db, user)
+    if rides is not None:
+        inputs["activities"] = rides
+    row.generated_inputs = inputs
     await db.flush()
+
+
+async def read_every_ride(db: AsyncSession, row: models.TrainingPlan) -> bool:
+    """Whether every ride on record now was there when the plan was generated."""
+    read = (row.generated_inputs or {}).get("activities")
+    return read is not None and read >= await count_rides(db, row.user_id)
 
 
 async def changes_since_generation(db: AsyncSession, user: models.User) -> list[str]:

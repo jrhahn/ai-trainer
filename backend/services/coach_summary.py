@@ -55,7 +55,7 @@ _RUN_CONTEXT = {
         "a look at the rides of the last weeks you just brought in from intervals.icu"
     ),
     "history_rebuild": (
-        "a rebuild of your whole plan from the rides of the last weeks you just "
+        "a rebuild of your whole plan from the rides of the last months you just "
         "brought in from intervals.icu, so it is built from what you actually rode"
     ),
 }

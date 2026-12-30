@@ -9,7 +9,7 @@ import {
   startIntervalsConnectImport,
   type IntervalsCheck,
 } from '../services/intervals'
-import { useIntervalsImport } from '../hooks/useIntervalsImport'
+import { importBusy, useIntervalsImport } from '../hooks/useIntervalsImport'
 import IntervalsImportStatus from './IntervalsImportStatus'
 import KeyRevealButton, { KEY_MASK } from './KeyRevealButton'
 import { note } from './ui'
@@ -59,7 +59,10 @@ function StravaWithheld({ count }: { count: number }) {
 
 /** `onChange` runs after a connect or a disconnect, so a page can drop what it
  *  said about the old connection: onboarding's analysis error (ai-trainer-ops#212). */
-export default function IntervalsConnect({ onChange }: { onChange?: () => void } = {}) {
+export default function IntervalsConnect({
+  onChange,
+  inOnboarding = false,
+}: { onChange?: () => void; inOnboarding?: boolean } = {}) {
   const authToken = useAppStore((s) => s.authToken)
   const intervalsConnection = useAppStore((s) => s.intervalsConnection)
   const setIntervalsConnection = useAppStore((s) => s.setIntervalsConnection)
@@ -105,7 +108,7 @@ export default function IntervalsConnect({ onChange }: { onChange?: () => void }
       try {
         const check = await checkIntervals(authToken)
         setKeyCheck(check)
-        // A key that finds rides takes the last six weeks in at once, and the
+        // A key that finds rides takes the last six months in at once, and the
         // coach looks at them: connecting used to change nothing anyone could
         // see (ai-trainer-ops#306).
         if (check.usable > 0) void connectImport.start(startIntervalsConnectImport)
@@ -183,6 +186,23 @@ export default function IntervalsConnect({ onChange }: { onChange?: () => void }
               <p className="text-sm text-gray-500">{keyCheckText(keyCheck, t)}</p>
             )}
             <IntervalsImportStatus intervalsImport={connectImport} />
+            {/* The coach's word on it is the opening message's, or the rebuild's. */}
+            {inOnboarding && importBusy(connectImport.progress) && (
+              <p className="text-sm text-gray-500">
+                {t('This runs by itself, so you can go on. Your coach tells you in the chat when your rides are in.')}
+              </p>
+            )}
+            {/* Cut short, it goes on where it stopped: what is stored is not
+                fetched again. */}
+            {(connectImport.progress?.status === 'interrupted' || connectImport.progress?.status === 'error') && (
+              <button
+                type="button"
+                onClick={() => void connectImport.start(startIntervalsConnectImport)}
+                className="min-h-11 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+              >
+                {t('Continue the import')}
+              </button>
+            )}
             {keyCheck === 'rejected' && (
               <p role="alert" className="text-sm text-red-700">
                 {t('intervals.icu did not accept this key. Disconnect, copy the whole API key again and reconnect.')}

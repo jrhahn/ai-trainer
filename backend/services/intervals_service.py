@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import ssl
+import time
 from datetime import date
+from functools import lru_cache
 from typing import Any
 
 import httpx
@@ -40,6 +44,61 @@ class IntervalsAPIError(Exception):
         self.status_code = status_code
 
 
+class Pace:
+    """When the next call to Intervals.icu may start.
+
+    It allows 10 calls a second per IP address, and every athlete on this server
+    shares ours. One import at a time never came near that; several rides fetched
+    side by side would. So each call takes its turn here, whichever import or
+    sync it belongs to. In this process alone, as the app runs as one
+    (docs/multi_replica.md).
+    """
+
+    def __init__(self, calls_per_second: float) -> None:
+        self._gap = 1 / calls_per_second
+        self._free_at = 0.0
+
+    async def turn(self) -> None:
+        # Asked again after each wait, not booked ahead: turns booked ahead all
+        # come due at once when the event loop stalls, and a hold would not reach
+        # the calls already waiting.
+        while (wait := self._free_at - time.monotonic()) > 0:
+            await asyncio.sleep(wait)
+        self._free_at = time.monotonic() + self._gap
+
+    def hold(self, seconds: float) -> None:
+        """No call before ``seconds`` from now: the provider said to wait."""
+        self._free_at = max(self._free_at, time.monotonic() + seconds)
+
+
+# Below the 10 it allows, so that a page asking beside an import still fits.
+PACE = Pace(calls_per_second=8)
+
+
+@lru_cache(maxsize=1)
+def _tls() -> ssl.SSLContext:
+    """Reading the certificates anew for each client blocks the event loop for tens
+    of milliseconds, and an import makes hundreds of calls."""
+    return httpx.create_ssl_context()
+
+
+# The longest wait asked by a 429 that is waited for. A used-up day is hours.
+MAX_RETRY_AFTER_S = 60.0
+
+
+def _retry_after(resp: Any) -> float | None:
+    """The seconds a refused call is told to wait; ``PACE`` holds for them."""
+    if resp.status_code != 429:
+        return None
+    try:
+        seconds = max(0.0, float(resp.headers.get("Retry-After")))
+    except (AttributeError, TypeError, ValueError):
+        # The limit per second names no wait.
+        seconds = 1.0
+    PACE.hold(min(seconds, MAX_RETRY_AFTER_S))
+    return seconds
+
+
 class IntervalsDataUnavailable(Exception):
     """Streams/detail couldn't be fetched due to a transient error (429/5xx/network).
 
@@ -50,12 +109,20 @@ class IntervalsDataUnavailable(Exception):
     import-level handler. See #352 (parallels #325).
 
     ``status_code`` is the provider's answer when there was one (``None`` for a
-    network failure), so a caller can tell a rate limit (429) from an outage.
+    network failure), so a caller can tell a rate limit (429) from an outage, and
+    ``retry_after`` the seconds a 429 asked to wait.
     """
 
-    def __init__(self, message: str = "", *, status_code: int | None = None) -> None:
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        status_code: int | None = None,
+        retry_after: float | None = None,
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
+        self.retry_after = retry_after
 
 
 class IntervalsActivityNotFound(Exception):
@@ -175,8 +242,9 @@ async def _fetch_activity_list(
             "power_field",
         )
     )
+    await PACE.turn()
     try:
-        async with httpx.AsyncClient(timeout=LISTING_TIMEOUT) as client:
+        async with httpx.AsyncClient(timeout=LISTING_TIMEOUT, verify=_tls()) as client:
             resp = await client.get(
                 f"{INTERVALS_API_BASE}/athlete/{athlete_id or '0'}/activities",
                 params={
@@ -195,6 +263,7 @@ async def _fetch_activity_list(
     if resp.status_code in (401, 403):
         raise IntervalsAuthError("Intervals.icu credentials were rejected")
     if not resp.is_success:
+        _retry_after(resp)
         raise IntervalsAPIError(
             f"Intervals.icu list error {resp.status_code}",
             status_code=resp.status_code,
@@ -204,8 +273,9 @@ async def _fetch_activity_list(
 
 
 async def fetch_activity_detail(api_key: str, activity_id: Any) -> dict[str, Any]:
+    await PACE.turn()
     try:
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(verify=_tls()) as client:
             resp = await client.get(
                 f"{INTERVALS_API_BASE}/activity/{activity_id}",
                 # Include the structured interval breakdown (``icu_intervals``) so
@@ -224,6 +294,7 @@ async def fetch_activity_detail(api_key: str, activity_id: Any) -> dict[str, Any
         raise IntervalsDataUnavailable(
             f"transient Intervals.icu status {resp.status_code} for activity {activity_id}",
             status_code=resp.status_code,
+            retry_after=_retry_after(resp),
         )
     if resp.status_code == 404:
         raise IntervalsActivityNotFound(f"Intervals.icu has no activity {activity_id}")
@@ -234,8 +305,9 @@ async def fetch_activity_detail(api_key: str, activity_id: Any) -> dict[str, Any
 
 
 async def fetch_activity_streams(api_key: str, activity_id: Any) -> dict[str, Any]:
+    await PACE.turn()
     try:
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(verify=_tls()) as client:
             resp = await client.get(
                 f"{INTERVALS_API_BASE}/activity/{activity_id}/streams",
                 params={"types": INTERVALS_STREAM_TYPES},
@@ -251,6 +323,7 @@ async def fetch_activity_streams(api_key: str, activity_id: Any) -> dict[str, An
         raise IntervalsDataUnavailable(
             f"transient Intervals.icu status {resp.status_code} for activity {activity_id}",
             status_code=resp.status_code,
+            retry_after=_retry_after(resp),
         )
     if not resp.is_success:
         return {}

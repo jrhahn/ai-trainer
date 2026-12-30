@@ -126,8 +126,11 @@ async def _plan(user_id: str, *, recorded: bool = False) -> list[dict]:
     plan = _days()
     async with async_session_maker() as db:
         await crud.upsert_training_plan(db, user_id, plan)
+        user = await crud.get_user_by_id(db, user_id)
+        # With a plan in Settings, not in the middle of the onboarding.
+        user.is_onboarded = True
         if recorded:
-            await plan_inputs.record(db, await crud.get_user_by_id(db, user_id))
+            await plan_inputs.record(db, user)
         await db.commit()
     return plan
 
@@ -183,13 +186,13 @@ async def _connect(client, auth_headers) -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_connect_asks_for_six_weeks_and_a_rebuild(
+async def test_the_connect_asks_for_six_months_and_a_rebuild(
     client, auth_headers, started_imports
 ):
     await _connect(client, auth_headers)
 
     response = await client.post(
-        "/api/v1/intervals/import-history?days=42&analyse=true",
+        "/api/v1/intervals/import-history?analyse=true",
         headers={
             **auth_headers,
             "X-App-Language": "de",
@@ -200,7 +203,7 @@ async def test_the_connect_asks_for_six_weeks_and_a_rebuild(
     assert response.status_code == 202
     assert response.json() == {"status": "started"}
     [job] = started_imports
-    assert job["oldest"] == app_today() - timedelta(days=42)
+    assert job["oldest"] == app_today() - timedelta(days=183)
     assert job["newest"] == app_today() + timedelta(days=1)
     assert job["analyse"] is True
     assert job["language"] == "German"

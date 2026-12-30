@@ -29,7 +29,7 @@ export function importBusy(progress: ImportProgress | null | undefined): boolean
  * An intervals.icu import, followed one progress question at a time.
  *
  * Started by the cold-start note's button (24 months) and by a connect (six
- * weeks and the coach's one look, ai-trainer-ops#306). Asked about once as a
+ * months and the coach's one look, ai-trainer-ops#306). Asked about once as a
  * page that shows it appears, so an import still running, or one a restart cut
  * short, shows after a reload as well (ai-trainer-ops#284). The progress lives
  * in the store: the dashboard's own analysis waits while an import runs.
@@ -169,14 +169,15 @@ export function useIntervalsImport() {
         if (importBusy(found)) {
           setProgress(found)
           follow(authToken)
-        } else if (found.status === 'interrupted') {
-          setProgress(found)
         } else if (importBusy(useAppStore.getState().intervalsImport)) {
           // It ended while no page followed it, after Settings was left mid-import,
           // say: the store still said busy, and the dashboard's analysis waits on
           // it (review of #1178).
           if (found.status === 'idle') setProgress(null)
           else void settle(authToken, found)
+        } else if (found.status === 'interrupted' || found.status === 'error') {
+          // Said after a reload as well: it can be continued.
+          setProgress(found)
         }
       })
       .catch(() => {

@@ -29,12 +29,12 @@ Das Onboarding fragt später nach deinen Fahrten. Halte bis dahin das intervals.
 ## 3. Dein Gerät mit intervals.icu verbinden
 
 1. Öffne in intervals.icu die **Einstellungen** (*Settings*): <https://intervals.icu/settings>. Wähle dort oben den Reiter **Verbindungen**.
-2. Verbinde dort dein Gerät oder deine App, zum Beispiel **Garmin Connect**, **Wahoo**, **Zwift**, **COROS**, **Suunto** oder **Polar**.
+2. Verbinde dort dein Gerät oder deine App, zum Beispiel **Garmin Connect**, **Wahoo**, **Zwift**, **MyWhoosh**, **COROS**, **Suunto** oder **Polar**.
 3. Melde dich beim jeweiligen Dienst an und erlaube den Zugriff.
 
 Ein verbundener Dienst hat einen Haken bei **Aktivitäten herunterladen**. Ab jetzt landet jede neue Fahrt automatisch in intervals.icu.
 
-Fährst du mit **Zwift**, verbinde Zwift selbst: Über Garmin oder Wahoo kommen Zwift-Fahrten nicht an.
+Fährst du mit **Zwift** oder **MyWhoosh**, verbinde die App selbst: Über Garmin oder Wahoo kommen Zwift-Fahrten nicht an. MyWhoosh überträgt nur neue Fahrten, keine älteren.
 
 ![Einstellungen → Verbindungen, hier mit verbundenem Garmin Connect](img/02-verbindungen-garmin.png)
 

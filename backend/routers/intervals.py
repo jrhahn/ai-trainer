@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import date, timedelta
 
@@ -15,10 +16,11 @@ import crud
 import models
 import schemas
 from database import async_session_maker, get_db
-from services import history_review, import_jobs, ride_ingest
+from services import history_review, import_jobs, load_chain_replay, ride_ingest
 from services.athlete_language import interface_language
 from services.dates import app_today, request_timezone
 from services.intervals_service import (
+    MAX_RETRY_AFTER_S,
     IntervalsAPIError,
     IntervalsActivityNotFound,
     IntervalsAuthError,
@@ -364,12 +366,19 @@ async def get_intervals_activities(
     return response_result
 
 
+# What connecting intervals.icu takes in: six months. The fitness value starts from
+# zero at the window's edge with a time constant of 42 days, so after six weeks
+# of rides it has reached 63 % of what it should be, after six months 99 %. A new
+# athlete read as untrained and very tired.
+CONNECT_IMPORT_DAYS = 183
+
+
 @router.post("/intervals/import-history", status_code=202)
 async def import_intervals_history(
     request: Request,
     background_tasks: BackgroundTasks,
     current_user: models.User = Depends(auth.get_current_user),
-    months: int = 3,
+    months: int | None = None,
     days: int | None = None,
     analyse: bool = False,
 ) -> dict[str, str]:
@@ -377,9 +386,8 @@ async def import_intervals_history(
     the plan from it once afterwards (ai-trainer-ops#306; it looked at it until
     the owner's (c) on #136).
 
-    *days* sets the window instead of *months*: the connect imports six weeks,
-    which hold the four the athlete thinks of and the 42 days the fitness value
-    is built from.
+    *days* sets the window instead of *months*. With *analyse* and neither, it
+    is the connect's own, ``CONNECT_IMPORT_DAYS``.
     """
     token = current_user.intervals_token
     if token is None:
@@ -388,7 +396,9 @@ async def import_intervals_history(
     # Drop stale completed entries so the store can't grow without bound (#326).
     prune_progress(_intervals_import_progress)
 
-    months = max(1, min(months, 24))
+    if analyse and days is None and months is None:
+        days = CONNECT_IMPORT_DAYS
+    months = max(1, min(3 if months is None else months, 24))
     if days is not None:
         days = max(7, min(days, 730))
     oldest, newest = _intervals_activity_window(months, days=days)
@@ -493,6 +503,7 @@ async def run_intervals_import(
     _intervals_import_progress[user_id] = progress
     try:
         async with async_session_maker() as db:
+            stored = await _stored_by_unfinished_import(db, user_id)
             job_id = await import_jobs.start(db, user_id, import_jobs.INTERVALS)
             await db.commit()
         logger.info(
@@ -516,17 +527,21 @@ async def run_intervals_import(
             _activity_log_sample(activities),
         )
         progress["total"] = len(activities)
+        missing = [
+            activity
+            for activity in activities
+            if activity.get("id") is None
+            or _hashed_activity_id(activity["id"]) not in stored
+        ]
+        progress["processed"] = progress["imported"] = len(activities) - len(missing)
 
-        for first in range(0, len(activities), IMPORT_BATCH):
-            rides: list[dict] = []
-            for offset, activity in enumerate(activities[first : first + IMPORT_BATCH]):
-                ride = await _fetch_ride(
-                    api_key, user_id, activity, progress["failed_activities"]
-                )
-                if ride is not None:
-                    rides.append(ride)
-                progress["processed"] = first + offset + 1
-                progress["skipped"] = len(progress["failed_activities"])
+        # Listed newest first, and stored that way: the last weeks, which the
+        # coach's first message reads, are there after the first batch. Each
+        # batch replays the load chain, so the order leaves no trace in it.
+        for first in range(0, len(missing), IMPORT_BATCH):
+            rides = await _fetch_batch(
+                api_key, user_id, missing[first : first + IMPORT_BATCH], progress
+            )
             await _store_batch(user_id, rides, ftp, job_id=job_id, progress=progress)
 
         logger.info(
@@ -536,13 +551,21 @@ async def run_intervals_import(
             progress["skipped"],
             progress["failed_activities"][:10],
         )
+        await _refresh_chart(user_id)
         await _close_job(job_id, "done", progress)
         if analyse:
             # The rides are in; the import's record says so before the coach
             # takes its time over the plan.
             progress["status"] = "analysing"
+            in_onboarding = await history_review.let_onboarding_finish(
+                async_session_maker, user_id
+            )
             review = await _review_history(
-                user_id, activities, timezone_name=timezone_name, language=language
+                user_id,
+                activities,
+                timezone_name=timezone_name,
+                language=language,
+                in_onboarding=in_onboarding,
             )
             progress["analysed"] = review.analysed
             progress["plan_changes"] = review.plan_changes
@@ -569,6 +592,7 @@ async def _review_history(
     *,
     timezone_name: str | None,
     language: str | None,
+    in_onboarding: bool = False,
 ) -> history_review.HistoryReview:
     """The plan rebuilt once from the imported rides, in a session of its own.
 
@@ -593,7 +617,12 @@ async def _review_history(
             try:
                 user = await crud.get_user_by_id(db, user_id)
                 review = await history_review.rebuild_from_imported_rides(
-                    db, user, rides, timezone_name=timezone_name, language=language
+                    db,
+                    user,
+                    rides,
+                    timezone_name=timezone_name,
+                    language=language,
+                    in_onboarding=in_onboarding,
                 )
                 await db.commit()
                 return review
@@ -608,23 +637,124 @@ async def _review_history(
         logger.warning(
             "Intervals.icu history rebuild failed for user %s", user_id, exc_info=True
         )
+        await _say_not_rebuilt(user_id)
         return history_review.NOT_REVIEWED
+
+
+async def _say_not_rebuilt(user_id: str) -> None:
+    try:
+        async with async_session_maker() as db:
+            await history_review.say_not_rebuilt(db, user_id)
+            await db.commit()
+    except Exception:  # noqa: BLE001
+        logger.warning("Could not write to the chat of %s", user_id, exc_info=True)
+
+
+async def _stored_by_unfinished_import(db: AsyncSession, user_id: str) -> set[int]:
+    """The rides already stored, when the last import was cut short.
+
+    Starting it again fetches the rest only. After an import that finished,
+    another one fetches everything again, to bring stored rides up to date.
+    """
+    last = await import_jobs.latest(db, user_id, import_jobs.INTERVALS)
+    if last is None or last.status == "done":
+        return set()
+    return {
+        ride.strava_activity_id
+        for ride in await crud.get_all_ride_metrics_ordered(db, user_id)
+    }
+
+
+async def _refresh_chart(user_id: str) -> None:
+    """The chain and the chart's own copies of it, once over the whole history.
+
+    The rides are stored either way, so a failure here is logged."""
+    try:
+        async with async_session_maker() as db:
+            user = await crud.get_user_by_id(db, user_id)
+            if user is not None:
+                await load_chain_replay.replay_user(db, user)
+                await db.commit()
+    except Exception:  # noqa: BLE001
+        logger.warning(
+            "Could not refresh the chart after the import user=%s",
+            user_id,
+            exc_info=True,
+        )
+
+
+# Rides fetched side by side. The calls themselves are paced for the whole
+# server (``intervals_service.PACE``); this only keeps the pace reachable when
+# an answer takes its time.
+IMPORT_PARALLEL = 6
+# A ride the provider could not give right now is asked for this often, with a
+# growing pause. A 429 holds every call for the time it names besides.
+FETCH_ATTEMPTS = 3
+FETCH_PAUSE_S = 1.0
+
+
+async def _fetch_batch(
+    api_key: str, user_id: str, activities: list[dict], progress: dict
+) -> list[dict]:
+    """The activities as rides to price, in their order, without the failed ones."""
+    gate = asyncio.Semaphore(IMPORT_PARALLEL)
+
+    async def fetch(activity: dict) -> dict | None:
+        async with gate:
+            ride = await _fetch_ride(
+                api_key, user_id, activity, progress["failed_activities"]
+            )
+        progress["processed"] += 1
+        progress["skipped"] = len(progress["failed_activities"])
+        return ride
+
+    tasks = [asyncio.ensure_future(fetch(activity)) for activity in activities]
+    try:
+        rides = await asyncio.gather(*tasks)
+    except BaseException:
+        # A refused key ends the import: nothing more is asked with it.
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise
+    return [ride for ride in rides if ride is not None]
+
+
+async def _fetch_detail_and_streams(api_key: str, raw_id) -> tuple[dict, dict]:
+    """Ask again after a passing failure. A rate limit that does not pass ends
+    the import, which can be continued later: the rides after this one would
+    only be refused as well."""
+    for attempt in range(1, FETCH_ATTEMPTS + 1):
+        try:
+            detail = await fetch_activity_detail(api_key, raw_id)
+            return detail, sanitize_intervals_streams(
+                await fetch_activity_streams(api_key, raw_id)
+            )
+        except IntervalsDataUnavailable as exc:
+            too_long = (exc.retry_after or 0) > MAX_RETRY_AFTER_S
+            if attempt == FETCH_ATTEMPTS or too_long:
+                if exc.status_code == 429:
+                    raise IntervalsAPIError(
+                        "Intervals.icu keeps refusing calls (rate limit)",
+                        status_code=429,
+                    ) from exc
+                raise
+        await asyncio.sleep(FETCH_PAUSE_S * 2 ** (attempt - 1))
+    raise AssertionError("unreachable")
 
 
 async def _fetch_ride(
     api_key: str, user_id: str, activity: dict, failed: list[dict]
 ) -> dict | None:
     """One listed activity with its detail and streams, as a ride to price, or
-    ``None`` with the reason added to ``failed``. A refused key ends the import."""
+    ``None`` with the reason added to ``failed``. A refused key ends the import,
+    and so does a rate limit that does not pass."""
     raw_id = activity.get("id")
     detail: dict = {}
     streams: dict = {}
     try:
         if raw_id is not None:
-            detail = await fetch_activity_detail(api_key, raw_id)
-            streams = sanitize_intervals_streams(
-                await fetch_activity_streams(api_key, raw_id)
-            )
+            detail, streams = await _fetch_detail_and_streams(api_key, raw_id)
         ride = map_activity_to_ride_input(activity, detail, streams)
         if ride is None:
             logger.warning(
@@ -634,7 +764,7 @@ async def _fetch_ride(
             )
             failed.append(_failure(activity, "Missing activity id or start date"))
         return ride
-    except IntervalsAuthError:
+    except (IntervalsAuthError, IntervalsAPIError):
         raise
     except IntervalsActivityNotFound:
         # Listed but no longer fetchable — report it as skipped instead
