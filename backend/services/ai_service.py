@@ -1565,7 +1565,7 @@ async def write_opening_message(
     ``[]`` for the assumptions. The caller then falls back to its fixed text
     and assumptions.
     """
-    system_prompt = opening_message_system(language, sport)
+    system_prompt = opening_message_system(language, sport, facts.get("ridden"))
     user_msg = opening_message_user(facts)
     raw = await _chat(
         provider, system_prompt, user_msg, json_mode=True, task=TASK_FEEDBACK

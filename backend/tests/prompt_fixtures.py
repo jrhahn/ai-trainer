@@ -96,6 +96,9 @@ BUILDERS: dict[str, Callable[[], str]] = {
         "English", "cycling"
     ),
     "opening_message_de_running": lambda: p.opening_message_system("German", "running"),
+    "opening_message_de_with_rides": lambda: p.opening_message_system(
+        "German", "cycling", {"sessions": 17, "hoursPerWeek": 7.5}
+    ),
     "plan_change_summary": p.plan_change_summary_system,
     "update_memory": p.update_memory_system,
     "extract_athlete_facts": p.extract_athlete_facts_system,

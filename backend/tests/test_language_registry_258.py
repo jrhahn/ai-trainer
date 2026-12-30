@@ -17,6 +17,7 @@ from tests.prompt_fixtures import BUILDERS
 NAMED = {
     "opening_message_en_cycling": "to them in English",
     "opening_message_de_running": "to them in German",
+    "opening_message_de_with_rides": "to them in German",
     "plan_text_translation_de": "German, the language the athlete uses the app in",
 }
 
