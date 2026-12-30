@@ -4,7 +4,8 @@ import AddRaceDialog from './AddRaceDialog'
 import { button, note, textButton } from './ui'
 import { localeTag, useLanguage, useT } from '../i18n'
 import { parseLocalDate } from '../utils/workout'
-import { updateCurrentUser, updateRaceEventRemote } from '../services/user'
+import { updateCurrentUser } from '../services/user'
+import { useRaceActions } from '../hooks/useRaceActions'
 import type { RaceMovedFrom } from '../services/ai'
 import { useAppStore } from '../store/useAppStore'
 import { rememberOfferAnswer } from '../services/chatOffers'
@@ -38,12 +39,9 @@ export default function RaceOffer({
   const t = useT()
   const language = useLanguage()
   const [state, setState] = useState<State>('asking')
-  const { authToken, raceEvents, updateRaceEvent } = useAppStore(
-    useShallow((s) => ({
-      authToken: s.authToken,
-      raceEvents: s.raceEvents,
-      updateRaceEvent: s.updateRaceEvent,
-    })),
+  const { save: saveRace } = useRaceActions()
+  const { authToken, raceEvents } = useAppStore(
+    useShallow((s) => ({ authToken: s.authToken, raceEvents: s.raceEvents })),
   )
 
   if (state === 'dismissed') return null
@@ -75,14 +73,8 @@ export default function RaceOffer({
       } else {
         const event = raceEvents.find((e) => e.id === replaces.eventId)
         if (!event) throw new Error('The race is not in the calendar any more.')
-        updateRaceEvent(
-          await updateRaceEventRemote(authToken, event.id, {
-            date,
-            startTime: event.startTime ?? null,
-            distanceKm: event.distanceKm,
-            elevationM: event.elevationM,
-          }),
-        )
+        const { id, ...facts } = event
+        await saveRace(id, { ...facts, date })
       }
       setState('moved')
       rememberOfferAnswer(authToken, messageId, 'raceOffer', 'accepted')

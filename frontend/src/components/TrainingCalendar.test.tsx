@@ -1,20 +1,23 @@
-import { describe, expect, it, vi } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import TrainingCalendar from './TrainingCalendar'
 import { useAppStore } from '../store/useAppStore'
 import type { TrainingDay } from '../store/useAppStore'
 import { setPlan } from '../queries/plan'
+import { getProfile } from '../queries/profile'
 
 const {
   mockCreateRaceEvent,
   mockDeleteRaceEventRemote,
   mockUpdateRaceEventRemote,
+  mockFetchCurrentUser,
 } = vi.hoisted(() => ({
   mockCreateRaceEvent: vi.fn(),
   mockDeleteRaceEventRemote: vi.fn(),
   mockUpdateRaceEventRemote: vi.fn(),
+  mockFetchCurrentUser: vi.fn(),
 }))
 
 const mockNavigate = vi.fn()
@@ -27,6 +30,7 @@ vi.mock('../services/user', () => ({
   createRaceEvent: mockCreateRaceEvent,
   deleteRaceEventRemote: mockDeleteRaceEventRemote,
   updateRaceEventRemote: mockUpdateRaceEventRemote,
+  fetchCurrentUser: mockFetchCurrentUser,
 }))
 
 function makeDay(date: string, workoutType: TrainingDay['workoutType'] = 'endurance'): TrainingDay {
@@ -53,6 +57,13 @@ function dayFromToday(days: number): string {
   return formatIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, 12))
 }
 
+function asPhone(phone: boolean) {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => ({ matches: phone, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
+  )
+}
+
 function monthDate(monthOffset: number, day: number): string {
   const now = new Date()
   return formatIsoDate(new Date(now.getFullYear(), now.getMonth() + monthOffset, day, 12))
@@ -69,6 +80,7 @@ beforeEach(() => {
   mockCreateRaceEvent.mockReset()
   mockDeleteRaceEventRemote.mockReset()
   mockUpdateRaceEventRemote.mockReset()
+  mockFetchCurrentUser.mockReset().mockResolvedValue({ profile: { name: 'Lena' } })
 })
 
 describe('TrainingCalendar', () => {
@@ -124,169 +136,170 @@ describe('TrainingCalendar', () => {
     expect(workoutCells.length).toBeGreaterThan(0)
   })
 
-  it('navigates to a future month and saves a race event there', async () => {
-    const futureDate = monthDate(1, 10)
-    mockCreateRaceEvent.mockResolvedValue({
-      id: 'race-1',
-      date: futureDate,
-      startTime: null,
-      distanceKm: 120,
-      elevationM: 1800,
+  describe('races (ai-trainer-ops#429)', () => {
+    const race = { id: 'race-1', date: '', startTime: null, name: 'Hill Six', distanceKm: 120, elevationM: 1800 }
+    const calendar = () =>
+      render(
+        <MemoryRouter>
+          <TrainingCalendar showLoggedActivities editableEvents />
+        </MemoryRouter>
+      )
+    const openDay = (date: string) =>
+      userEvent.click(screen.getByRole('button', { name: `Calendar day ${date}` }))
+    const withRace = (date: string) => useAppStore.setState({ raceEvents: [{ ...race, date }] })
+    const nextMonth = () => userEvent.click(screen.getByRole('button', { name: /next month/i }))
+    afterEach(() => vi.restoreAllMocks())
+
+    it('adds a race over a fixed time, without a distance, on a free day months ahead', async () => {
+      const date = monthDate(1, 10)
+      const saved = { ...race, date, distanceKm: null, elevationM: 3000, durationMinutes: 360, fixedTime: true }
+      mockCreateRaceEvent.mockResolvedValue(saved)
+      mockFetchCurrentUser.mockResolvedValue({ profile: { name: 'Lena', raceDate: date } })
+      calendar()
+      await nextMonth()
+      await openDay(date)
+
+      const dialog = within(screen.getByRole('dialog', { name: 'Add race' }))
+      expect(dialog.getByLabelText('Date')).toHaveValue(date)
+      await userEvent.type(dialog.getByLabelText('Name'), 'Hill Six')
+      await userEvent.click(dialog.getByRole('button', { name: 'a fixed time' }))
+      await userEvent.type(dialog.getByLabelText(/^Duration/), '6')
+      await userEvent.type(dialog.getByLabelText(/^Climb/), '3000')
+      await userEvent.selectOptions(dialog.getByLabelText(/^Discipline/), 'MTB')
+      await userEvent.click(dialog.getByRole('button', { name: 'Add race' }))
+
+      await waitFor(() =>
+        expect(mockCreateRaceEvent).toHaveBeenCalledWith('tok-123', {
+          date,
+          startTime: null,
+          name: 'Hill Six',
+          distanceKm: null,
+          elevationM: 3000,
+          durationMinutes: 360,
+          fixedTime: true,
+          discipline: 'mtb',
+        })
+      )
+      expect(useAppStore.getState().raceEvents).toEqual([saved])
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: `Calendar day ${date}` })).toHaveTextContent('Hill Six')
+      // The countdown's race is the server's, read again.
+      await waitFor(() => expect(getProfile()?.raceDate).toBe(date))
     })
 
-    render(
-      <MemoryRouter>
-        <TrainingCalendar editableEvents />
-      </MemoryRouter>
-    )
+    it('opens a race for a change, and shows the month it moved to', async () => {
+      const date = monthDate(1, 15)
+      const moved = monthDate(2, 20)
+      withRace(date)
+      mockUpdateRaceEventRemote.mockResolvedValue({ ...race, date: moved })
+      calendar()
+      await nextMonth()
+      await openDay(date)
 
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: /next month/i }))
-    await user.click(screen.getByRole('button', { name: `Calendar day ${futureDate}` }))
+      await userEvent.clear(screen.getByLabelText('Date'))
+      await userEvent.type(screen.getByLabelText('Date'), moved)
+      await userEvent.click(screen.getByRole('button', { name: 'Save race' }))
 
-    expect(screen.getByLabelText(/Date/)).toHaveValue(futureDate)
-
-    await user.type(screen.getByLabelText(/Distance/), '120')
-    await user.type(screen.getByLabelText(/Climb/), '1800')
-    await user.click(screen.getByRole('button', { name: /Add event/i }))
-
-    await waitFor(() => {
-      expect(mockCreateRaceEvent).toHaveBeenCalledWith('tok-123', {
-        date: futureDate,
-        startTime: null,
-        distanceKm: 120,
-        elevationM: 1800,
-      })
+      await waitFor(() =>
+        expect(mockUpdateRaceEventRemote).toHaveBeenCalledWith('tok-123', 'race-1', {
+          date: moved,
+          startTime: null,
+          name: 'Hill Six',
+          distanceKm: 120,
+          elevationM: 1800,
+          durationMinutes: null,
+          fixedTime: false,
+          discipline: null,
+        })
+      )
+      expect(await screen.findByRole('button', { name: `Calendar day ${moved}` })).toHaveTextContent('Hill Six')
     })
-    expect(useAppStore.getState().raceEvents).toEqual([
-      {
-        id: 'race-1',
-        date: futureDate,
-        startTime: null,
-        distanceKm: 120,
-        elevationM: 1800,
-      },
-    ])
-  })
 
-  it('deletes an existing race event from a day cell', async () => {
-    const date = monthDate(0, 15)
-    const event = { id: 'race-1', date, startTime: null, distanceKm: 120, elevationM: 1800 }
-    useAppStore.setState({ raceEvents: [event as never] })
-    mockDeleteRaceEventRemote.mockResolvedValue(undefined)
-    const onRemoved = vi.fn()
+    it('deletes a race after asking', async () => {
+      const date = monthDate(1, 15)
+      withRace(date)
+      mockDeleteRaceEventRemote.mockResolvedValue(undefined)
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+      calendar()
+      await nextMonth()
+      await openDay(date)
 
-    render(
-      <MemoryRouter>
-        <TrainingCalendar editableEvents onRaceEventRemoved={onRemoved} />
-      </MemoryRouter>
-    )
+      await userEvent.click(screen.getByRole('button', { name: 'Delete race' }))
+      expect(mockDeleteRaceEventRemote).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: 'Delete race' }))
 
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: `Calendar day ${date}` }))
-    await user.click(screen.getByRole('button', { name: /Remove race event/i }))
-
-    await waitFor(() =>
+      await waitFor(() => expect(useAppStore.getState().raceEvents).toEqual([]))
       expect(mockDeleteRaceEventRemote).toHaveBeenCalledWith('tok-123', 'race-1')
-    )
-    expect(useAppStore.getState().raceEvents).toEqual([])
-    expect(onRemoved).toHaveBeenCalledWith(event)
-  })
+      expect(confirm).toHaveBeenCalledTimes(2)
+      expect(mockFetchCurrentUser).toHaveBeenCalled()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
 
-  it('edits an existing race event', async () => {
-    const date = monthDate(0, 15)
-    const event = { id: 'race-1', date, startTime: null, distanceKm: 120, elevationM: 1800 }
-    useAppStore.setState({ raceEvents: [event as never] })
-    mockUpdateRaceEventRemote.mockResolvedValue({ ...event, distanceKm: 150 })
+    it('says so when a save or a deletion fails, and keeps the race', async () => {
+      const date = monthDate(1, 15)
+      withRace(date)
+      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      mockUpdateRaceEventRemote.mockRejectedValue(new Error('Save exploded'))
+      mockDeleteRaceEventRemote.mockRejectedValue(new Error('Delete exploded'))
+      calendar()
+      await nextMonth()
+      await openDay(date)
 
-    render(
-      <MemoryRouter>
-        <TrainingCalendar editableEvents />
-      </MemoryRouter>
-    )
+      await userEvent.click(screen.getByRole('button', { name: 'Save race' }))
+      expect(await screen.findByText('Save exploded')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Delete race' }))
+      expect(await screen.findByText('Delete exploded')).toBeInTheDocument()
+      expect(useAppStore.getState().raceEvents).toHaveLength(1)
+    })
 
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: `Calendar day ${date}` }))
-    await user.click(screen.getByRole('button', { name: /Edit race event/i }))
+    it.each([false, true])('keeps opening a planned day, and takes no new race in the past (phone: %s)', async (phone) => {
+      asPhone(phone)
+      try {
+        const planned = monthDate(1, 12)
+        setPlan([makeDay(planned)])
+        calendar()
+        // Last month on both layouts: every free day there is over.
+        await userEvent.click(screen.getByRole('button', { name: /previous month/i }))
+        const past = screen.queryByRole('button', { name: `Calendar day ${monthDate(-1, 10)}` })
+        if (phone) expect(past).not.toBeInTheDocument()
+        else await userEvent.click(past!)
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
-    const distance = screen.getByLabelText(/Distance/)
-    await user.clear(distance)
-    await user.type(distance, '150')
-    await user.click(screen.getByRole('button', { name: /Save event/i }))
+        await nextMonth()
+        await nextMonth()
+        await openDay(planned)
+        expect(mockNavigate).toHaveBeenCalledWith(`/workout/${planned}`)
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
 
-    await waitFor(() =>
-      expect(mockUpdateRaceEventRemote).toHaveBeenCalledWith('tok-123', 'race-1', {
-        date,
-        startTime: null,
-        distanceKm: 150,
-        elevationM: 1800,
-      })
-    )
-    expect(useAppStore.getState().raceEvents[0].distanceKm).toBe(150)
-  })
+    it('has a way to add a race on a day that holds a session', async () => {
+      calendar()
+      await userEvent.click(screen.getByRole('button', { name: 'Add race' }))
 
-  it('shows an error when saving a race event fails', async () => {
-    const futureDate = monthDate(1, 10)
-    mockCreateRaceEvent.mockRejectedValue(new Error('Save exploded'))
+      expect(screen.getByLabelText('Date')).toHaveValue('')
+      await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
 
-    render(
-      <MemoryRouter>
-        <TrainingCalendar editableEvents />
-      </MemoryRouter>
-    )
+    it('shows a race with what is known of it, never "0 km"', () => {
+      asPhone(true)
+      try {
+        useAppStore.setState({
+          raceEvents: [
+            { ...race, date: dayFromToday(0), distanceKm: null, elevationM: 3000, durationMinutes: 360, fixedTime: true, discipline: 'mtb' },
+          ],
+        })
+        calendar()
 
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: /next month/i }))
-    await user.click(screen.getByRole('button', { name: `Calendar day ${futureDate}` }))
-    await user.type(screen.getByLabelText(/Distance/), '120')
-    await user.type(screen.getByLabelText(/Climb/), '1800')
-    await user.click(screen.getByRole('button', { name: /Add event/i }))
-
-    expect(await screen.findByText('Save exploded')).toBeInTheDocument()
-  })
-
-  it('shows an error when deleting a race event fails', async () => {
-    const date = monthDate(0, 15)
-    const event = { id: 'race-1', date, startTime: null, distanceKm: 120, elevationM: 1800 }
-    useAppStore.setState({ raceEvents: [event as never] })
-    mockDeleteRaceEventRemote.mockRejectedValue(new Error('Delete exploded'))
-
-    render(
-      <MemoryRouter>
-        <TrainingCalendar editableEvents />
-      </MemoryRouter>
-    )
-
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: `Calendar day ${date}` }))
-    await user.click(screen.getByRole('button', { name: /Remove race event/i }))
-
-    expect(await screen.findByText('Delete exploded')).toBeInTheDocument()
-    expect(useAppStore.getState().raceEvents).toHaveLength(1)
-  })
-
-  it('closes the event editor and resets the edit form via "New"', async () => {
-    const date = monthDate(0, 15)
-    const event = { id: 'race-1', date, startTime: null, distanceKm: 120, elevationM: 1800 }
-    useAppStore.setState({ raceEvents: [event as never] })
-
-    render(
-      <MemoryRouter>
-        <TrainingCalendar editableEvents />
-      </MemoryRouter>
-    )
-
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: `Calendar day ${date}` }))
-    // Enter edit mode, then reset to a blank "New" form
-    await user.click(screen.getByRole('button', { name: /Edit race event/i }))
-    expect(screen.getByLabelText(/Distance/)).toHaveValue(120)
-    await user.click(screen.getByRole('button', { name: /^New$/i }))
-    expect(screen.getByRole('button', { name: /Add event/i })).toBeInTheDocument()
-
-    // Close the editor entirely
-    await user.click(screen.getByRole('button', { name: /Close race event editor/i }))
-    expect(screen.queryByLabelText(/Distance/)).not.toBeInTheDocument()
+        const day = screen.getByRole('button', { name: `Calendar day ${dayFromToday(0)}` })
+        expect(day).toHaveTextContent('Hill Six · MTB · 6 h · 3000 m climbing')
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
   })
 
   it('overlays logged activities when showLoggedActivities is set', () => {
@@ -826,13 +839,6 @@ describe('TrainingCalendar in German (ai-trainer-ops#104)', () => {
 })
 
 describe('TrainingCalendar on a phone (ai-trainer-ops#338 A7)', () => {
-  function asPhone(phone: boolean) {
-    vi.stubGlobal(
-      'matchMedia',
-      vi.fn(() => ({ matches: phone, addEventListener: vi.fn(), removeEventListener: vi.fn() })),
-    )
-  }
-
   it('lists the days with their whole titles instead of a seven-column grid', async () => {
     asPhone(true)
     try {
@@ -877,7 +883,7 @@ describe('TrainingCalendar on a phone (ai-trainer-ops#338 A7)', () => {
     }
   })
 
-  it('lists every day where races are edited, and a tap opens the editor', async () => {
+  it('lists every free day ahead where races are edited, and a tap adds a race', async () => {
     asPhone(true)
     try {
       setPlan([])
@@ -888,11 +894,12 @@ describe('TrainingCalendar on a phone (ai-trainer-ops#338 A7)', () => {
         </MemoryRouter>,
       )
 
+      await userEvent.click(screen.getByRole('button', { name: /next month/i }))
       const days = screen.getAllByRole('listitem')
       expect(days.length).toBeGreaterThanOrEqual(28)
-      expect(days[0]).toHaveTextContent('Add race')
+      expect(within(days[0]).getByLabelText('Add race')).toBeInTheDocument()
 
-      const date = monthDate(0, 20)
+      const date = monthDate(1, 20)
       await userEvent.click(screen.getByRole('button', { name: `Calendar day ${date}` }))
       expect(screen.getByLabelText(/Date/)).toHaveValue(date)
     } finally {

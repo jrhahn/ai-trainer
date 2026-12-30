@@ -72,6 +72,24 @@ async def count_rides(db: AsyncSession, user_id: str) -> int:
     return int(count or 0)
 
 
+def _race_input(event: models.RaceEvent) -> list:
+    """What of a race the plan is built from. Its name is not.
+
+    The duration, whether the race is over that time, and the discipline stand
+    behind the course only when there is one to say: every record from before
+    ai-trainer-ops#429 has three values, and a longer row for the same race
+    would have rebuilt every plan with a race.
+    """
+    course = [event.date, event.distance_km, event.elevation_m]
+    kind = [event.duration_minutes, bool(event.fixed_time), event.discipline]
+    return course + kind if any(kind) else course
+
+
+def _race_order(race: list) -> list[tuple[bool, object]]:
+    # A missing distance does not compare with a number.
+    return [(value is not None, value if value is not None else 0) for value in race]
+
+
 async def current_inputs(db: AsyncSession, user: models.User) -> dict:
     """What a plan generated now would be built from, as plain JSON."""
     activities = await count_rides(db, user.id)
@@ -96,7 +114,7 @@ async def current_inputs(db: AsyncSession, user: models.User) -> dict:
         else None,
         "assumptions": list(settled),
         "hours": user.weekly_hours,
-        "raceEvents": sorted([e.date, e.distance_km, e.elevation_m] for e in events),
+        "raceEvents": sorted((_race_input(e) for e in events), key=_race_order),
         # Both can be changed in Settings and in the chat (ai-trainer-ops#202).
         "sports": sorted(user.sports or []),
         "level": user.fitness_level,

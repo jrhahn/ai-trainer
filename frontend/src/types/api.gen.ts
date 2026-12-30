@@ -1122,16 +1122,24 @@ export type RaceEventFeedbackResponse = {
 
 export type RaceEventRequest = {
   date: string
-  distanceKm: number
-  elevationM: number
+  discipline?: string | null
+  distanceKm?: number | null
+  durationMinutes?: number | null
+  elevationM?: number | null
+  fixedTime?: boolean
+  name?: string | null
   startTime?: string | null
 }
 
 export type RaceEventResponse = {
   date: string
-  distanceKm: number
-  elevationM: number
+  discipline?: string | null
+  distanceKm?: number | null
+  durationMinutes?: number | null
+  elevationM?: number | null
+  fixedTime?: boolean
   id: string
+  name?: string | null
   startTime?: string | null
 }
 

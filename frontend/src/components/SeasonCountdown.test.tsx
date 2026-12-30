@@ -35,6 +35,15 @@ describe('SeasonCountdown', () => {
     expect(screen.getByText('Time-trial championship')).toBeInTheDocument()
   })
 
+  it("names a calendar race by its own name, not by the profile's line for the coach", () => {
+    const date = formatLocalDate(addDays(new Date(), 38))
+    setProfile(date, 'Calendar race: over a fixed time of 6 h')
+    useAppStore.setState({ raceEvents: [{ id: 'r1', date, durationMinutes: 360, fixedTime: true, discipline: 'mtb' }] })
+    render(<SeasonCountdown />)
+
+    expect(screen.getByText('MTB · 6 h')).toBeInTheDocument()
+  })
+
   it('says race day rather than "0 days"', () => {
     setProfile(formatLocalDate(new Date()), 'Club road race')
     render(<SeasonCountdown />)

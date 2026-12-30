@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
-from typing import Sequence
+from typing import Any, Sequence
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,39 +38,21 @@ async def get_race_event(
 
 
 async def create_race_event(
-    db: AsyncSession,
-    user_id: str,
-    *,
-    date: str,
-    start_time: str | None,
-    distance_km: float,
-    elevation_m: int,
+    db: AsyncSession, user_id: str, *, date: str, **facts: Any
 ) -> models.RaceEvent:
-    event = models.RaceEvent(
-        user_id=user_id,
-        date=date,
-        start_time=start_time,
-        distance_km=distance_km,
-        elevation_m=elevation_m,
-    )
+    """``facts`` are the other columns of :class:`models.RaceEvent`."""
+    event = models.RaceEvent(user_id=user_id, date=date, **facts)
     db.add(event)
     await db.flush()
     return event
 
 
 async def update_race_event(
-    db: AsyncSession,
-    event: models.RaceEvent,
-    *,
-    date: str,
-    start_time: str | None,
-    distance_km: float,
-    elevation_m: int,
+    db: AsyncSession, event: models.RaceEvent, **facts: Any
 ) -> models.RaceEvent:
-    event.date = date
-    event.start_time = start_time
-    event.distance_km = distance_km
-    event.elevation_m = elevation_m
+    """Write ``facts`` and leave every column not named as it is."""
+    for name, value in facts.items():
+        setattr(event, name, value)
     await db.flush()
     return event
 

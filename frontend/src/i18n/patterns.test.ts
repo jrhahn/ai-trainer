@@ -61,10 +61,23 @@ describe('server messages with numbers, in German', () => {
     )
     expect(translate('de', '2027-05-01: 42.2 km, 350 m climbing')).toBe('01.05.2027: 42,2 km, 350 Höhenmeter')
     expect(translate('en', '2027-05-01: 42.2 km, 350 m climbing')).toBe('2027-05-01: 42.2 km, 350 m climbing')
+    // A name, a discipline and a duration; no distance (ai-trainer-ops#429).
+    expect(
+      translate('de', '2027-06-12: "Hill, up and down", MTB marathon, over a fixed time of 6 h, 3000 m climbing')
+    ).toBe('12.06.2027: „Hill, up and down“, MTB-Marathon, über eine feste Zeit von 6 h, 3000 Höhenmeter')
+    expect(translate('de', '2027-06-12: MTB cross-country (XC) race, expected to take about 1 h 30 min')).toBe(
+      '12.06.2027: MTB-Cross-Country (XC), erwartet etwa 1 h 30 min'
+    )
+    expect(translate('de', '2027-06-12: "Club race"')).toBe('12.06.2027: „Club race“')
+    expect(translate('de', '2027-06-12: race')).toBe('12.06.2027: Rennen')
     const source = readFileSync(resolve(__dirname, '../../../backend/routers/users/races.py'), 'utf8')
       .replace(/(["'])\s*\n\s*f?\1/g, '')
     expect(source).toContain('time_part = f" at {event.start_time}" if event.start_time else ""')
-    expect(source).toContain('f"{event.date}{time_part}: {event.distance_km:g} km, {event.elevation_m} m climbing"')
+    expect(source).toContain('return f"{event.date}{time_part}: {facts}"')
+    const facts = readFileSync(resolve(__dirname, '../../../backend/domain/race_facts.py'), 'utf8')
+    for (const [, words] of facts.matchAll(/^ {4}"[a-z_]+": "([^"]+)",$/gm)) {
+      expect(translate('de', `2027-06-12: ${words}`), words).toMatch(/^12\.06\.2027: /)
+    }
   })
 
   it('words the limits the chat stores, every session and a weekday (ai-trainer-ops#185, #231)', () => {

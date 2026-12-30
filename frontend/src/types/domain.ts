@@ -156,8 +156,15 @@ export interface RaceEvent {
   id: string
   date: string
   startTime?: string | null
-  distanceKm: number
-  elevationM: number
+  /** Null for a race from before the form asked for one (ai-trainer-ops#429). */
+  name?: string | null
+  distanceKm?: number | null
+  elevationM?: number | null
+  /** The race's own duration when `fixedTime`, else what the athlete expects. */
+  durationMinutes?: number | null
+  fixedTime?: boolean
+  /** A key of `DISCIPLINES` in `utils/raceEvent.ts`. */
+  discipline?: string | null
 }
 
 export interface ChatMessage {
