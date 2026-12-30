@@ -346,6 +346,39 @@ async def test_the_plan_writer_and_the_week_goals_get_the_race(client, auth_head
     assert "distanceKm" not in goals
 
 
+@pytest.mark.asyncio
+async def test_the_week_goals_get_no_id_of_a_race(client, auth_headers, monkeypatch):
+    from services import season_plan, week_goals
+
+    week = season_plan.SeasonWeek(
+        start=date(2027, 1, 4),
+        phase="base",
+        focus="endurance",
+        recovery=False,
+        load_week=1,
+        hours=(5.0, 7.0),
+        hard_sessions=(1, 2),
+        key_session="long ride",
+        next_race=None,
+    )
+    await _add(client, auth_headers, **SIX_HOURS)
+    seen: list[dict] = []
+
+    async def generate(*args, race_events, **kwargs):
+        seen.extend(race_events)
+        return {}
+
+    monkeypatch.setattr(week_goals.ai_service, "write_week_goals", generate)
+    async with TestSessionLocal() as db:
+        user = await db.scalar(select(models.User))
+        await week_goals.ensure_week_goals(
+            db, user, [week], date(2027, 1, 4), source="test"
+        )
+
+    assert seen[0]["discipline"] == "mtb"
+    assert "id" not in seen[0]
+
+
 # --- one list of disciplines --------------------------------------------------
 
 

@@ -39,7 +39,10 @@ async def ensure_week_goals(
     if not missing:
         return goals
     profile = schemas.UserProfileSchema.from_user(user).model_dump(by_alias=True)
-    race_events = await plan_context.race_events_for_prompt(db, user.id)
+    race_events = [
+        {key: value for key, value in race.items() if key != "id"}
+        for race in await plan_context.race_events_for_prompt(db, user.id)
+    ]
     goals_section = await plan_context.goal_section_for_user(db, user.id, today)
     # Nobody asked for these sentences, so there is no athlete turn whose
     # language they could mirror (#658).

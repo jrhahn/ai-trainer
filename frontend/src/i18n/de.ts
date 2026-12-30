@@ -2174,7 +2174,7 @@ const GERMAN_DISCIPLINE: Record<string, string> = {
   race: 'Rennen',
 }
 const RACE_FACT = `(?:${[
-  ...Object.keys(GERMAN_DISCIPLINE).map((name) => name.replace(/[()]/g, '\\$&')),
+  ...Object.keys(GERMAN_DISCIPLINE).map((name) => name.replace(/[\\()]/g, '\\$&')),
   '(?:over a fixed time of|expected to take about) [\\dhmin ]+',
   '\\d+(?:\\.\\d+)? km',
   '\\d+ m climbing',
