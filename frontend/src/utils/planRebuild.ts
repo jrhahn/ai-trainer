@@ -13,6 +13,7 @@ export const REASON_TEXT: Record<string, string> = {
   race: 'your race changed',
   assumptions: 'you answered my questions about you',
   hours: 'the hours you can train changed',
+  unrecorded: 'it takes in all your settings, goals and races',
 }
 
 /** A rebuild older than this is old news on the dashboard. */

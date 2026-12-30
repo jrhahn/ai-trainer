@@ -341,6 +341,17 @@ async def prior_inputs(db, user_id: str, today, activity_rows: list) -> dict | N
         "done_minutes_by_date": plan_priors.recorded_minutes_by_date(
             activity_rows, today
         ),
+        # The recovery weeks and their hours, which a plan is held to (#419).
+        "recovery_weeks": season_plan.recovery_targets(
+            await season_weeks_for_user(db, user_id, today, activity_rows)
+        ),
+        # The calendar week before this one: a recovery week holds less (#419).
+        "last_week_minutes": round(
+            training_phase.load_rhythm(
+                activity_rows, today - timedelta(days=today.weekday())
+            ).weekly_hours[-1]
+            * 60
+        ),
     }
 
 

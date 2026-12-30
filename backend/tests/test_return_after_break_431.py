@@ -355,7 +355,6 @@ async def test_the_stored_rides_reach_both_and_the_long_ride_stays_as_written():
             [saturday],
             asked={plan_pipeline._key(saturday)},
             base_by_key={},
-            trigger="generate",
             today=MONDAY.isoformat(),
         )
         assert await crud.get_ride_metrics_history(db, user.id, limit=5)
@@ -364,3 +363,41 @@ async def test_the_stored_rides_reach_both_and_the_long_ride_stays_as_written():
     assert weeks[0].return_share == pytest.approx(0.7)
     # Three-hour Saturdays before the break would widen it to 120-240 minutes.
     assert written == [saturday]
+
+
+def test_the_recovery_check_starts_with_the_recovery_week_after_the_way_back():
+    """A week on the way back is no recovery week, so it is not held to one's
+    hours (ai-trainer-ops#419); the first recovery week after it is."""
+    weeks = sp.season_weeks(
+        MONDAY, [], _weeks([7.0] * 10 + [0.0] * 6), weekly_hours=8.0
+    )
+    back = [week.start for week in weeks if week.return_share is not None]
+    targets = sp.recovery_targets(weeks)
+
+    assert back[0] == MONDAY
+    assert targets
+    assert not set(back) & set(targets)
+
+    def held(monday: date) -> list[str]:
+        """What the check finds with ten hours planned in ``monday``'s."""
+        plan = [
+            {
+                "date": (monday + timedelta(days=day)).isoformat(),
+                "workoutType": "endurance",
+                "title": "Ride",
+                "durationMinutes": 200,
+            }
+            for day in (1, 3, 5)
+        ]
+        return [
+            found.prior
+            for found in plan_priors.find_prior_departures(
+                plan, MONDAY, recovery_weeks=targets, last_week_minutes=0
+            )
+            if found.prior == plan_priors.PRIOR_RECOVERY_WEEK
+        ]
+
+    first = min(targets)
+    assert first > max(back)
+    assert held(first) == [plan_priors.PRIOR_RECOVERY_WEEK]
+    assert held(back[0]) == []

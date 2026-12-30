@@ -29,7 +29,8 @@ rhythm or next race changes. A new race therefore rewrites the goals of the
 weeks it moves, and no others.
 
 Where the plan departs from the targets is reported to the writer like the
-planning priors (#26). Nothing is enforced.
+planning priors (#26). One target is held as well: a recovery week planned
+above its hours costs the writer one rewrite (``plan_priors``, ai-trainer-ops#419).
 
 Pure: rows in, weeks out. ``plan_context`` reads the database.
 """
@@ -297,6 +298,15 @@ def season_weeks(
             )
         )
     return weeks
+
+
+def recovery_targets(weeks: list[SeasonWeek]) -> dict[date, tuple[float, float]]:
+    """The target hours of each recovery week that has any, by its Monday."""
+    return {
+        week.start: week.hours
+        for week in weeks
+        if week.recovery and week.hours is not None
+    }
 
 
 def fingerprint(week: SeasonWeek) -> str:

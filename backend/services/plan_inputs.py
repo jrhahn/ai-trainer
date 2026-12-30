@@ -18,6 +18,12 @@ No model call: a handful of reads, cheap enough for every dashboard load.
 The record is written by a full generation only. A change the coach chat or
 the nightly job makes to some days does not refresh it: the comparison is with
 what the whole plan was last built from.
+
+A plan from before the record has nothing to compare with, and was never
+rebuilt: a race its athlete added stayed out of it, although the app had said
+the plan is rebuilt toward it (ai-trainer-ops#430). Filling the record from
+today's inputs would hide exactly that race, so such a plan is rebuilt once
+(``UNRECORDED``), which writes the record.
 """
 
 from __future__ import annotations
@@ -43,6 +49,9 @@ FTP_CHANGE = 0.05
 # a chat message, which ``enforce_ai_rate_limit`` limits, and does not count.
 DAILY_REBUILDS = 6
 
+# Nobody wrote down what the plan was built from (ai-trainer-ops#430).
+UNRECORDED = "unrecorded"
+
 # The reasons, in the order the notice names them.
 REASONS = (
     "training_days",
@@ -54,6 +63,7 @@ REASONS = (
     "race",
     "assumptions",
     "hours",
+    UNRECORDED,
 )
 # Changes the athlete made by hand, in Settings or by accepting a chat offer:
 # they expect the plan to follow at once (ai-trainer-ops#206). The others (new
@@ -61,6 +71,12 @@ REASONS = (
 ATHLETE_REASONS = frozenset(
     {"training_days", "sports", "level", "goal", "ftp", "race", "hours"}
 )
+# What rebuilds on the athlete's visit. A plan without a record is among them:
+# the change that brought them here cannot be told from one made long ago.
+VISIT_REASONS = ATHLETE_REASONS | {UNRECORDED}
+
+# Beside the inputs in the same column, and no inputs themselves.
+_NOT_INPUTS = frozenset({"rebuiltFor", "rebuiltAt", "tried"})
 
 
 async def count_rides(db: AsyncSession, user_id: str) -> int:
@@ -108,11 +124,11 @@ async def current_inputs(db: AsyncSession, user: models.User) -> dict:
 def reasons(before: dict | None, now: dict) -> list[str]:
     """Why ``now`` differs enough from ``before`` to rebuild, in ``REASONS`` order.
 
-    No record means no comparison: a plan from before this existed is not
-    offered a rebuild until its next generation records what it came from.
+    Without a record there is nothing to compare: ``UNRECORDED`` alone.
     """
-    if not before:
-        return []
+    before = before or {}
+    if not set(before) - _NOT_INPUTS:
+        return [UNRECORDED]
     found: set[str] = set()
     if sorted(before.get("trainingDays") or []) != now["trainingDays"]:
         found.add("training_days")
@@ -174,11 +190,40 @@ async def read_every_ride(db: AsyncSession, row: models.TrainingPlan) -> bool:
     return read is not None and read >= await count_rides(db, row.user_id)
 
 
-async def changes_since_generation(db: AsyncSession, user: models.User) -> list[str]:
+async def changes_since_generation(
+    db: AsyncSession, user: models.User, *, today: str | None = None
+) -> list[str]:
+    """Why the plan is out of date. With *today*, the athlete's ISO date, a plan
+    without a record that was tried on that day already waits for the nightly
+    run, unless the athlete changed something since: the app asks on every load,
+    and a model that fails would be called on each of them (ai-trainer-ops#430).
+    """
     row = await crud.get_training_plan(db, user.id)
     if row is None:
         return []
-    return reasons(row.generated_inputs, await current_inputs(db, user))
+    now = await current_inputs(db, user)
+    found = reasons(row.generated_inputs, now)
+    if found != [UNRECORDED]:
+        return found
+    if not row.plan:
+        return []
+    tried = (row.generated_inputs or {}).get("tried") or {}
+    if today and tried.get("on") == today:
+        if not ATHLETE_REASONS.intersection(reasons(tried.get("inputs"), now)):
+            return []
+    return found
+
+
+async def note_attempt(db: AsyncSession, user: models.User, today: str) -> None:
+    """Before a rebuild of a plan without a record: that it is tried on *today*,
+    and with which inputs. The generation replaces it with the record."""
+    row = await crud.get_training_plan(db, user.id)
+    if row is not None:
+        row.generated_inputs = {
+            **(row.generated_inputs or {}),
+            "tried": {"on": today, "inputs": await current_inputs(db, user)},
+        }
+        await db.flush()
 
 
 def mark_rebuilt(row: models.TrainingPlan, reasons: list[str], at: str) -> None:

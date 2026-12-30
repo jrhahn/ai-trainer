@@ -18,7 +18,13 @@ from sqlalchemy import func, select
 import crud
 import models
 from domain.passwords import hash_password
-from services import coach_summary, plan_maintenance, plan_pipeline, rest_days
+from services import (
+    coach_summary,
+    plan_inputs,
+    plan_maintenance,
+    plan_pipeline,
+    rest_days,
+)
 from services.dates import app_today
 from tests.conftest import TestSessionLocal
 
@@ -214,6 +220,7 @@ async def _athlete(email: str, plan: list[dict]) -> str:
         db.add(user)
         await db.flush()
         await crud.upsert_training_plan(db, user.id, plan)
+        await plan_inputs.record(db, user)
         await db.commit()
         return user.id
 
