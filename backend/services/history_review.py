@@ -22,8 +22,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import crud
 import models
+from services.dates import app_today
 from services import (
     coach_summary,
+    dropped_sessions,
     opening_message,
     plan_generation,
     plan_inputs,
@@ -220,11 +222,19 @@ async def rebuild_from_imported_rides(
     )
     if told is None:
         said = REBUILT if commit.applied_changes else REBUILT_UNCHANGED
+        said_in = "German" if reply_language == "German" else "English"
         await crud.create_chat_message(
             db,
             user.id,
             role="assistant",
-            content=said.get(reply_language or "English", said["English"]),
+            content=dropped_sessions.with_the_dropped(
+                said[said_in],
+                dropped_sessions.dropped(
+                    commit.applied_changes,
+                    app_today(timezone_name=user.timezone_name or timezone_name),
+                ),
+                said_in,
+            ),
             timestamp=datetime.now(timezone.utc).isoformat(),
         )
     return HistoryReview(analysed=True, plan_changes=len(commit.applied_changes))
