@@ -11,8 +11,9 @@ import { useT } from '../i18n'
  *  a row (three chips in Settings) give one rebuild, not three. */
 export const REBUILD_SETTLE_MS = 2500
 
-/** The reasons the athlete made by hand (``plan_inputs.ATHLETE_REASONS``). */
-const ATHLETE_REASONS = new Set(['training_days', 'sports', 'level', 'goal', 'ftp', 'race', 'hours'])
+/** What rebuilds on a visit (``plan_inputs.VISIT_REASONS``): the changes made by
+ *  hand, and a plan nobody recorded the inputs of (ai-trainer-ops#430). */
+const VISIT_REASONS = new Set(['training_days', 'sports', 'level', 'goal', 'ftp', 'race', 'hours', 'unrecorded'])
 
 /** What the plan is built from, as far as the athlete can change it here. */
 function inputsSignature(profile: UserProfile | null, raceEvents: RaceEvent[]): string {
@@ -87,7 +88,7 @@ export function usePlanAutoRebuild() {
         // finished loading is no change, and the rebuild itself spends from
         // the app's AI allowance (ai-trainer-ops#183).
         const changed = await fetchPlanInputsChanged(authToken)
-        if (!changed.reasons.some((reason) => ATHLETE_REASONS.has(reason))) return
+        if (!changed.reasons.some((reason) => VISIT_REASONS.has(reason))) return
         // Seconds to a minute of a plan that then changes by itself: said while
         // it runs, not only afterwards (review of 2026-11-01, ai-trainer-ops#338 F2).
         setPlanRebuilding(true)

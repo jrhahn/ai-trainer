@@ -129,10 +129,13 @@ _LOCAL_RULE = (
     "hurts, ask once. Explain nothing about what happens in the body and name "
     "no cause."
 )
+# No list of symptoms here. The rule used to spell out what counts as fatigue
+# ("tiredness, heavy legs, poor sleep or low motivation"), and an athlete who
+# had only said "müde" was told their legs felt heavy (ai-trainer-ops#424).
 _GENERAL_RULE = (
-    "This message reports general fatigue (tiredness, heavy legs, poor sleep "
-    "or low motivation): make the coming sessions lighter overall, with less "
-    "intensity, until the athlete feels better."
+    "This message reports general fatigue: make the coming sessions "
+    "lighter overall, with less intensity, until the athlete feels better. "
+    "Speak of it as they did and add no other symptom, not even as an example."
 )
 _BOTH_RULE = (
     "Both apply: the local complaint decides which sessions leave out the "

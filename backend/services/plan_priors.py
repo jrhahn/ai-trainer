@@ -16,6 +16,11 @@ The priors and their evidence:
   so without one this prior is silent and the volume is estimated from the rides.
   Not a science question.
 * **Training days** (athlete-stated). ``trainingDays`` from onboarding (#43).
+* **Recovery week** (heuristic). A calendar week the season plan makes a
+  recovery week holds no more than the top of its target hours
+  (``season_plan.RECOVERY_BAND``, #64's "about 60 %"), and no more than the
+  week before it. The prompt gave the target already, and a fortnight still
+  came back with far more in one (ai-trainer-ops#419).
 * **Taper** (strong). Bosquet et al. 2007 (meta-analysis), Mujika & Padilla
   2003: in the last one to two weeks volume drops by about 40-60 %, intensity
   and frequency stay; Wang et al. 2023 (meta-analysis) found the same
@@ -138,6 +143,7 @@ EVIDENCE_PRACTICE = "practice"
 
 PRIOR_STATED_HOURS = "stated-hours"
 PRIOR_TRAINING_DAYS = "training-days"
+PRIOR_RECOVERY_WEEK = "recovery-week"
 PRIOR_TAPER_VOLUME = "taper-volume"
 PRIOR_TAPER_INTENSITY = "taper-intensity"
 PRIOR_RAMP = "ramp"
@@ -213,8 +219,9 @@ class PriorDeparture:
     # held to, so it is held to the departures on the days it changed
     # (ai-trainer-ops#87).
     dates: tuple[date, ...] = ()
-    # A week over the stated hours: the hours it holds and the hours the athlete
-    # stated, for the note under a reply that leaves it so.
+    # A week over the stated hours, or a recovery week over its target: the hours
+    # it holds and the hours it may hold, for the note under a reply that leaves
+    # it so.
     week_hours: tuple[float, float] | None = None
 
 
@@ -290,40 +297,15 @@ def _stated_hours(plan, today, weekly_hours, done_minutes) -> list[PriorDepartur
     if not weekly_hours or weekly_hours <= 0:
         return []
     limit = weekly_hours * 60 + STATED_HOURS_SLACK_MINUTES
-    planned: dict[date, int] = {}
-    for day in plan or []:
-        if not isinstance(day, dict) or day.get("completed"):
-            continue
-        when = _as_date(day.get("date"))
-        if when is not None:
-            planned[when] = planned.get(when, 0) + planned_upper_minutes(day)
-    done = done_minutes or {}
-
-    def day_minutes(day: date) -> int:
-        if day < today:
-            return done.get(day, 0)
-        if day > today:
-            return planned.get(day, 0)
-        # A ride this morning may be today's session, not yet marked done: the
-        # larger of the two, not both (review of #928).
-        return max(done.get(day, 0), planned.get(day, 0))
-
-    def is_done(day: date) -> bool:
-        return day < today or (day == today and done.get(day, 0) > planned.get(day, 0))
-
+    planned = _coming_minutes(plan, planned_upper_minutes)
     this_monday = today - timedelta(days=today.weekday())
     found = []
     for monday in (this_monday, this_monday + timedelta(days=WEEK_DAYS)):
-        days = [monday + timedelta(days=offset) for offset in range(WEEK_DAYS)]
-        minutes = sum(day_minutes(day) for day in days)
+        days = _week_days(monday)
+        ridden, sessions = _week_minutes(days, today, planned, done_minutes or {})
+        minutes = ridden + sum(length for _, length in sessions)
         if minutes <= limit:
             continue
-        ridden = sum(day_minutes(day) for day in days if is_done(day))
-        sessions = [
-            (day, day_minutes(day))
-            for day in days
-            if not is_done(day) and day_minutes(day) > 0
-        ]
         # The whole week: a chat reply is held on any day of it that it changes.
         # The notes go on its sessions only (``plan_pipeline._with_prior_notes``).
         found.append(
@@ -343,8 +325,116 @@ def _stated_hours(plan, today, weekly_hours, done_minutes) -> list[PriorDepartur
     return found
 
 
+def _week_days(monday: date) -> list[date]:
+    return [monday + timedelta(days=offset) for offset in range(WEEK_DAYS)]
+
+
+def _coming_minutes(plan, minutes_of) -> dict[date, int]:
+    """Minutes per date of the sessions not marked done, each as ``minutes_of`` reads it."""
+    planned: dict[date, int] = {}
+    for day in plan or []:
+        if not isinstance(day, dict) or day.get("completed"):
+            continue
+        when = _as_date(day.get("date"))
+        if when is not None:
+            planned[when] = planned.get(when, 0) + minutes_of(day)
+    return planned
+
+
+def _week_minutes(
+    days: list[date], today: date, planned: dict[date, int], done: dict[date, int]
+) -> tuple[int, list[tuple[date, int]]]:
+    """The minutes already done on ``days``, and the sessions still to come."""
+    ridden = 0
+    sessions = []
+    for day in days:
+        # A ride this morning may be today's session, not yet marked done: the
+        # larger of the two, not both (review of #928).
+        if day < today or (day == today and done.get(day, 0) > planned.get(day, 0)):
+            ridden += done.get(day, 0)
+        elif planned.get(day, 0) > 0:
+            sessions.append((day, planned[day]))
+    return ridden, sessions
+
+
+def _recovery_weeks(
+    plan, today, targets, done_minutes, last_week_minutes
+) -> list[PriorDeparture]:
+    """Recovery weeks planned above their target hours, or above the week before
+    them (ai-trainer-ops#419).
+
+    ``targets`` maps the Monday of each recovery week to its target hours
+    (``season_plan``). Counted as the season plan counts a week, so the check
+    and the target the writer reads agree: each session at the middle of its
+    window, a race left out. A day the plan leaves out counts as nothing. A week
+    with nothing left to plan is over because of what was ridden: no writer can
+    change that.
+
+    A week inside its target and longer than the load week before it is no
+    recovery either, so that week is the limit where it is the lower one. Never
+    below the bottom of the target: after a week lost to illness or travel the
+    recovery week does not have to be shorter still. ``last_week_minutes`` is
+    what was ridden in the calendar week before this one.
+    """
+
+    def training_minutes(day: dict) -> int:
+        return 0 if _workout_type(day) == "race" else planned_minutes(day)
+
+    done = done_minutes or {}
+    planned = _coming_minutes(plan, training_minutes)
+    load = _coming_minutes(plan, planned_minutes)
+
+    def week_total(days: list[date], minutes: dict[date, int]) -> int:
+        ridden, sessions = _week_minutes(days, today, minutes, done)
+        return ridden + sum(length for _, length in sessions)
+
+    found = []
+    for monday, (low, high) in sorted((targets or {}).items()):
+        if monday <= today:
+            before = last_week_minutes
+        else:
+            before = week_total(_week_days(monday - timedelta(days=WEEK_DAYS)), load)
+        limit = round(high * 60)
+        if before is not None:
+            limit = max(min(limit, before), round(low * 60))
+        days = _week_days(monday)
+        ridden, sessions = _week_minutes(days, today, planned, done)
+        minutes = week_total(days, planned)
+        if not sessions or minutes <= limit + STATED_HOURS_SLACK_MINUTES:
+            continue
+        found.append(
+            PriorDeparture(
+                PRIOR_RECOVERY_WEEK,
+                EVIDENCE_HEURISTIC,
+                f"The week of {monday.isoformat()} is a recovery week with a target "
+                f"of {low:g}-{high:g} h, and it holds {_hours(minutes)}"
+                + (" with what is already done" if ridden else "")
+                + (
+                    f", more than the week before it ({_hours(before)})"
+                    if before is not None and minutes > before
+                    else ""
+                )
+                + ". "
+                + _hours_arithmetic(
+                    sessions,
+                    ridden,
+                    limit,
+                    "week before's" if limit == before else "target's",
+                )
+                + " Shorten the longest sessions first; a recovery week needs no "
+                "long ride.",
+                tuple(days),
+                (round(minutes / 60, 1), round(limit / 60, 1)),
+            )
+        )
+    return found
+
+
 def _hours_arithmetic(
-    sessions: list[tuple[date, int]], done_minutes: int, stated_minutes: int
+    sessions: list[tuple[date, int]],
+    done_minutes: int,
+    stated_minutes: int,
+    whose: str = "stated",
 ) -> str:
     """The sum behind a week over the stated hours, worked out for the coach.
 
@@ -363,7 +453,7 @@ def _hours_arithmetic(
         return done + "Nothing planned is left in that week to take out."
     allowed = max(stated_minutes - done_minutes, 0)
     return (
-        f"{done}Planned: {listed}, {planned} min in all. To keep to the stated "
+        f"{done}Planned: {listed}, {planned} min in all. To keep to the {whose} "
         f"{stated_minutes} min, the planned days of that week may hold at most "
         f"{allowed} min together: {planned - allowed} min less than now."
     )
@@ -482,12 +572,23 @@ def _taper(
     return found
 
 
-def _ramp(totals, today, recent_weekly_hours) -> list[PriorDeparture]:
+def _ramp(
+    totals, today, recent_weekly_hours, return_hours=None
+) -> list[PriorDeparture]:
     recent = [h for h in (recent_weekly_hours or ())][-4:]
     if len(recent) < 4:
         return []
     baseline = sum(recent) / len(recent)
-    if baseline < RAMP_MIN_BASELINE_HOURS:
+    against = f"against {baseline:.1f} h a week over the last four weeks"
+    # After time off the average says little, and below the baseline this prior
+    # was silent: the level the season plan starts the way back from
+    # (ai-trainer-ops#431).
+    if return_hours is not None and return_hours > baseline:
+        baseline = return_hours
+        against = (
+            f"against about {baseline:.1f} h, where the way back after the time off is"
+        )
+    if return_hours is None and baseline < RAMP_MIN_BASELINE_HOURS:
         return []
     minutes = _window_minutes(totals, today)
     if minutes is None or minutes <= RAMP_RATIO_MAX * baseline * 60:
@@ -496,8 +597,8 @@ def _ramp(totals, today, recent_weekly_hours) -> list[PriorDeparture]:
         PriorDeparture(
             PRIOR_RAMP,
             EVIDENCE_HEURISTIC,
-            f"The next 7 days plan {_hours(minutes)} against {baseline:.1f} h a week "
-            f"over the last four weeks, +{round(100 * (minutes / 60 / baseline - 1))} %.",
+            f"The next 7 days plan {_hours(minutes)} {against}, "
+            f"+{round(100 * (minutes / 60 / baseline - 1))} %.",
         )
     ]
 
@@ -1118,6 +1219,9 @@ def find_prior_departures(
     states: list[athlete_states.StatedState] | None = None,
     longest_ride: float | None = None,
     done_minutes_by_date: dict[date, int] | None = None,
+    return_hours: float | None = None,
+    recovery_weeks: dict[date, tuple[float, float]] | None = None,
+    last_week_minutes: int | None = None,
 ) -> list[PriorDeparture]:
     """Where ``plan`` departs from each prior. Empty when it sits inside all of them."""
     totals = _minutes_by_date(plan)
@@ -1125,10 +1229,13 @@ def find_prior_departures(
     return [
         *_stated_hours(plan, today, weekly_hours, done_minutes_by_date),
         *_training_days(plan, today, training_days),
+        *_recovery_weeks(
+            plan, today, recovery_weeks, done_minutes_by_date, last_week_minutes
+        ),
         *_taper(plan, totals, today, race_dates, covered),
         *_race_eve(plan, today, race_dates),
         *_race_week(plan, today, race_dates),
-        *_ramp(totals, today, recent_weekly_hours),
+        *_ramp(totals, today, recent_weekly_hours, return_hours),
         *_states(plan, today, states),
         *_back_to_back(plan, today, race_dates, covered),
         *_ride_length(plan, today, longest_ride, recent_weekly_hours),
@@ -1220,12 +1327,17 @@ REPLY_PRIORS = HARD_PRIORS | STATE_PRIORS | {PRIOR_STATED_HOURS}
 # advice only, the rebuild after a beginner accepted three hours a week planned
 # 3.75 to 5.25 h into the next week, in 20 runs of 20 (#321). The owner chose one
 # rewrite with the week's sum, as a chat reply gets, over a cut by code
-# (2026-10-30).
-UNATTENDED_PRIORS = HARD_PRIORS | STATE_PRIORS | {PRIOR_STATED_HOURS}
+# (2026-10-30). A recovery week over its target hours gets the same
+# (ai-trainer-ops#419). It is no reply prior: a change the athlete asked for in
+# the chat stays as it is, and the note under the reply says what the week holds.
+UNATTENDED_PRIORS = (
+    HARD_PRIORS | STATE_PRIORS | {PRIOR_STATED_HOURS, PRIOR_RECOVERY_WEEK}
+)
 
 # What a day's note names: whatever any writer is held to and left in after its
-# rewrite. A week over the stated hours is noted on its sessions (#116).
+# rewrite. A week over its hours is noted on its sessions (#116).
 NOTED_PRIORS = UNATTENDED_PRIORS
+WEEK_HOURS_PRIORS = frozenset({PRIOR_STATED_HOURS, PRIOR_RECOVERY_WEEK})
 
 
 def hard_departures_on(

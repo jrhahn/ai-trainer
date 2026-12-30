@@ -145,6 +145,7 @@ from domain import (
     complaint,
     learning_hygiene,
     uncertainty_lifecycle,
+    unstated_feelings,
 )
 
 MAX_CONVERSATION_HISTORY = 10
@@ -1650,6 +1651,10 @@ _PRIOR_NOTE_LABELS = {
         "more hours in a week than you said you have",
         "mehr Stunden in einer Woche, als du angegeben hast",
     ),
+    plan_priors.PRIOR_RECOVERY_WEEK: (
+        "a recovery week with too many hours",
+        "eine Erholungswoche mit zu vielen Stunden",
+    ),
     plan_priors.PRIOR_ILLNESS: (
         "intensity while you are ill or just after",
         "Intensität während oder kurz nach deiner Krankheit",
@@ -1844,6 +1849,13 @@ class _Findings:
     # What the fields say about such a span, where the span check applies:
     # not a finding, the count beside it (ai-trainer-ops#266).
     span_fields: str | None = None
+    # Recovery weeks the reply's change makes longer than their target. Not a
+    # finding: the change may be what the athlete asked for, so it stays and the
+    # note says what the week holds (ai-trainer-ops#419).
+    recovery_weeks: tuple[PriorDeparture, ...] = ()
+    # A symptom or a recovery value the reply puts on the athlete that nobody
+    # gave (ai-trainer-ops#424).
+    unstated: unstated_feelings.Unstated = unstated_feelings.Unstated()
 
     def __bool__(self) -> bool:
         return bool(
@@ -1859,6 +1871,8 @@ class _Findings:
             or self.unmentioned
             or self.durations
             or self.promise
+            or self.unstated.symptoms
+            or self.unstated.recovery_value
         )
 
     def only_language(self) -> bool:
@@ -1885,6 +1899,8 @@ class _Findings:
             ("promise", self.promise),
             ("span", self.span_claim),
             ("left_in_span", self.left_in_span),
+            ("symptom", self.unstated.symptoms),
+            ("recovery_value", self.unstated.recovery_value),
         )
         return [name for name, value in found if value]
 
@@ -1975,6 +1991,61 @@ def _title_activities(title: object) -> frozenset[str]:
     )
 
 
+# How a session is to be ridden, where only its words can say it: on the flat or
+# in the hills, seated or standing, without big gears, at a cadence. For a sore
+# knee the coach is told to change exactly these (``domain.complaint``), and the
+# plan has no field for them (ai-trainer-ops#427). A cue without a figure
+# ("smooth cadence") is still wording.
+_RIDING_RULES = tuple(
+    (kind, re.compile(pattern, re.IGNORECASE))
+    for kind, pattern in (
+        ("flat", r"\b(?:flat|flach\w*|eben(?:e[nrs]?|em)\s+(?:strecke\w*|gelände))\b"),
+        (
+            "climbs",
+            r"\b(?:climb\w*|hills?|hilly|uphill|steep|anstieg\w*|steigung\w*"
+            r"|steil\w*|hügel\w*|berg(?:e|en|ig\w*|auf|fahrten)?)\b",
+        ),
+        (
+            "position",
+            r"\b(?:standing|seated|out\s+of\s+the\s+saddle|wiegetritt|sitzend\w*"
+            r"|im\s+sitzen|im\s+stehen)\b",
+        ),
+        (
+            "gear",
+            r"\b(?:big[- ]gear\w*|heavy\s+gear\w*|low[- ]cadence|torque"
+            r"|dicke[nr]?\s+gäng\w*|niedrige[nr]?\s+(?:tritt|kadenz)\w*)\b",
+        ),
+    )
+)
+# "Avoid steep climbs", "ohne Wiegetritt": the opposite rule, not the same one.
+_RULED_OUT = re.compile(
+    r"\b(?:avoid\w*|no|not|without|never|kein\w*|ohne|nicht|vermeid\w*|meide)\s+"
+    r"(?:[\w-]+\s+){0,4}$",
+    re.IGNORECASE,
+)
+_CADENCE = re.compile(r"\b(\d{2,3})\s*(?:rpm|u/min|umdrehungen)", re.IGNORECASE)
+
+
+def _riding_rules(day: dict) -> frozenset[str]:
+    points = day.get("keyFocusPoints")
+    text = " ".join(
+        str(part)
+        for part in (
+            day.get("title") or "",
+            day.get("description") or "",
+            *(points if isinstance(points, list) else ()),
+        )
+    )
+    return frozenset(
+        [
+            f"no {kind}" if _RULED_OUT.search(text[: match.start()]) else kind
+            for kind, pattern in _RIDING_RULES
+            for match in pattern.finditer(text)
+        ]
+        + [f"cadence {rpm}" for rpm in _CADENCE.findall(text)]
+    )
+
+
 def _changes_the_ride(update: dict, plan: list[dict] | None) -> bool:
     """Whether ``update`` changes what the athlete rides on its day, not only
     how the day is worded (ai-trainer-ops#150).
@@ -2020,8 +2091,11 @@ def _changes_the_ride(update: dict, plan: list[dict] | None) -> bool:
             _title_activities(day.get("title")),
             _title_activities(update["title"]),
         )
-        return bool(before and after and before != after)
-    return False
+        if before and after and before != after:
+            return True
+    # "90 minutes on flat roads, above 85 rpm" for a sore knee: another ride with
+    # every field the same (ai-trainer-ops#427).
+    return bool(_riding_rules({**day, **update}) - _riding_rules(day))
 
 
 # A day as a reply names it: the weekday in either language, today, tomorrow
@@ -2424,12 +2498,17 @@ def _reply_findings(
     plan: list[dict] | None = None,
     today: datetime.date | None = None,
     summaries_held: bool = True,
+    athlete_words: str = "",
+    given_data: str = "",
 ) -> _Findings:
     """The numbers a reply cannot trace, the priors it breaks or leaves broken,
     and a change it claims but does not carry.
 
     ``summaries_held``: whether the response schema held the reply, so that a
     changed day without a summary is one the reply left out (ai-trainer-ops#266).
+    ``athlete_words`` is what the athlete wrote in this conversation, and
+    ``given_data`` the prompt's sections about them: what a symptom or a
+    recovery value in the reply can come from (ai-trainer-ops#424).
     """
     updates = result.get("plan_updates") or []
     context = _with_plan_change(audited_context, updates)
@@ -2442,7 +2521,10 @@ def _reply_findings(
     held = prior_check(updates) if prior_check else []
     touched = [u.get("date") for u in updates if isinstance(u, dict)]
     departures = plan_priors.hard_departures_on(held, touched, plan_priors.REPLY_PRIORS)
-    standing = [d for d in held if d not in departures]
+    recovery_weeks = tuple(
+        d for d in held if d.prior == plan_priors.PRIOR_RECOVERY_WEEK
+    )
+    standing = [d for d in held if d not in departures and d not in recovery_weeks]
     # A ride's label and note are changes the athlete sees too; an update that
     # only rewords a day is none (#150).
     ridden = [u for u in updates if isinstance(u, dict) and _changes_the_ride(u, plan)]
@@ -2514,6 +2596,8 @@ def _reply_findings(
         )
         if one_day_at_most
         else None,
+        recovery_weeks=recovery_weeks,
+        unstated=unstated_feelings.find(result["response"], athlete_words, given_data),
     )
 
 
@@ -2684,6 +2768,19 @@ def _rewrite_request(findings: _Findings, language: str | None = None) -> str:
             f'your reply promises a result ("{findings.promise}"). Nobody can: say what '
             "it depends on and what you still need to know from the athlete."
         )
+    if findings.unstated.symptoms:
+        parts.append(
+            f"your reply says the athlete has {' and '.join(findings.unstated.symptoms)}. "
+            "They did not say so, and nothing you were given does. Repeat only what "
+            "they said about how they feel."
+        )
+    if findings.unstated.recovery_value:
+        parts.append(
+            f'your reply speaks of "{findings.unstated.recovery_value}", and there is '
+            "none: the app measures no HRV, sleep or other recovery value, and the "
+            "athlete gave you none. If you mean the form from their rides, call it "
+            "that; otherwise leave it out."
+        )
     parts.append("Write your whole reply again, in the same JSON form.")
     if language and not findings.language:
         parts.append(f"Write it in {language}, the language of this conversation.")
@@ -2741,6 +2838,20 @@ def _findings_notes(findings: _Findings, language: str | None) -> list[ReplyNote
                 f"{', '.join(labels)}.",
             )
         )
+    for departure in findings.recovery_weeks:
+        monday = departure.dates[0]
+        holds, target = departure.week_hours
+        notes.append(
+            reply_notes.note(
+                reply_notes.RECOVERY_WEEK,
+                f"Mit dieser Änderung hat die Erholungswoche ab {monday.day}."
+                f"{monday.month}. etwa {f'{holds:.1f}'.replace('.', ',')} h; "
+                f"vorgesehen sind höchstens {f'{target:g}'.replace('.', ',')} h."
+                if german
+                else f"With this change the recovery week of {monday.isoformat()} "
+                f"holds about {holds:.1f} h; it should hold {target:g} h at most.",
+            )
+        )
     if findings.claim:
         notes.append(
             reply_notes.note(
@@ -2793,6 +2904,19 @@ def _findings_notes(findings: _Findings, language: str | None) -> list[ReplyNote
                 "and how your body responds.",
             )
         )
+    if findings.unstated.recovery_value:
+        notes.append(
+            reply_notes.note(
+                reply_notes.RECOVERY_VALUE,
+                "Diese Antwort spricht von Erholungswerten. Die App misst keine "
+                "(etwa HRV oder Schlaf)."
+                if german
+                else "This reply speaks of recovery values. The app measures none "
+                "(such as HRV or sleep).",
+            )
+        )
+    # An unstated symptom gets no note either, only the rewrite: the athlete
+    # knows how they feel.
     # A changed day the reply still does not name gets no note: the plan line
     # under the reply already says the plan changed, and the app's sentence
     # about its own coach read as a machine talking (owner, 2026-10-24,
@@ -3071,6 +3195,17 @@ async def ask_trainer(
         provider, system_prompt, messages, audited_context
     )
     current_ftp = profile.get("currentFTP")
+    # The coach's own earlier turns are no source: it may have invented there.
+    athlete_words = "\n".join(
+        str(m.get("content") or "") for m in messages if m.get("role") == "user"
+    )
+    # The rules and a retrieved research passage name symptoms and recovery values
+    # too, and say nothing about this athlete (ai-trainer-ops#424).
+    given_data = "".join(
+        text
+        for name, text in prompt_sections.items()
+        if name not in {"static", "closing", "science"}
+    )
     findings = _reply_findings(
         result,
         audited_context,
@@ -3081,13 +3216,15 @@ async def ask_trainer(
         plan,
         today_date,
         summaries_held=provider == "gemini",
+        athlete_words=athlete_words,
+        given_data=given_data,
     )
     # Only a reply the schema held has the fields to compare: the OpenAI
     # provider ignores the schema (services.llm), so its replies would count as
     # fields missing (ai-trainer-ops#266).
     if provider == "gemini":
         _count_prose_checks(result, findings, question, today_date)
-    result["notes"] = []
+    result["notes"] = _findings_notes(findings, reply_language)
     if not findings:
         return result
 
@@ -3133,6 +3270,8 @@ async def ask_trainer(
                 plan,
                 today_date,
                 summaries_held=provider == "gemini",
+                athlete_words=athlete_words,
+                given_data=given_data,
             )
 
         findings = judged(rewritten)

@@ -332,6 +332,7 @@ export const DE: Record<string, string> = {
   'intensity while you have been tired for days': 'Intensität, obwohl du seit Tagen müde bist',
   'intensity on a day you said you have less to give':
     'Intensität an einem Tag, an dem du weniger Kraft hast',
+  'a recovery week with more hours than it should have': 'eine Erholungswoche mit mehr Stunden als vorgesehen',
   'the week holds more hours than you said you have':
     'die Woche hat mehr Stunden, als du angegeben hast',
   // Confirming an address (#687)
@@ -905,6 +906,7 @@ export const DE: Record<string, string> = {
   'your sports changed': 'deine Sportarten haben sich geändert',
   'your level changed': 'dein Niveau hat sich geändert',
   'your goal changed': 'dein Ziel hat sich geändert',
+  'it takes in all your settings, goals and races': 'er berücksichtigt alle deine Einstellungen, Ziele und Rennen',
   'The import stopped reporting its progress. Reload the page to see what arrived.':
     'Der Import meldet keinen Fortschritt mehr. Lade die Seite neu, um zu sehen, was angekommen ist.',
   'Give your coach your history': 'Gib deinem Coach deine bisherigen Fahrten',

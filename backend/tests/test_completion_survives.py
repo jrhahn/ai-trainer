@@ -23,7 +23,13 @@ from sqlalchemy import select
 
 import crud
 import models
-from services import logged_sessions, plan_maintenance, plan_pipeline, ride_matching
+from services import (
+    logged_sessions,
+    plan_inputs,
+    plan_maintenance,
+    plan_pipeline,
+    ride_matching,
+)
 from services.dates import app_today
 from services.ride_matching import MATCH_AUTO
 from tests.conftest import TestSessionLocal
@@ -77,6 +83,7 @@ async def _seed(today, now) -> None:
         await plan_pipeline.commit_plan(
             db, user, _plan(today), base_plan=[], source="generate", now=now
         )
+        await plan_inputs.record(db, user)
         await db.commit()
 
 

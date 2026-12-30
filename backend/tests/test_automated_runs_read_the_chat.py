@@ -7,7 +7,7 @@ import pytest
 
 import models
 from domain.passwords import hash_password
-from services import plan_context, plan_maintenance
+from services import plan_context, plan_inputs, plan_maintenance
 from domain import untrusted_text
 from services.prompts import (
     adapt_plan_user,
@@ -89,6 +89,7 @@ async def _athlete(email: str, zone: str | None = "Europe/Berlin") -> str:
         from crud import upsert_training_plan
 
         await upsert_training_plan(db, user.id, plan)
+        await plan_inputs.record(db, user)
         await db.commit()
         return user.id
 

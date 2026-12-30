@@ -119,6 +119,15 @@ describe('usePlanAutoRebuild (ai-trainer-ops#206)', () => {
     expect(mockRebuild).toHaveBeenCalledTimes(1)
   })
 
+  it('rebuilds a plan nobody recorded the inputs of on the next visit (ai-trainer-ops#430)', async () => {
+    mockChanged.mockResolvedValue({ changed: true, reasons: ['unrecorded'], rebuildsLeft: 6 })
+    signIn()
+    renderHook(() => usePlanAutoRebuild())
+    await settle()
+
+    expect(mockRebuild).toHaveBeenCalledTimes(1)
+  })
+
   it('rebuilds on load for a change saved in an earlier visit', async () => {
     mockChanged.mockResolvedValue({ changed: true, reasons: ['race'], rebuildsLeft: 6 })
     signIn()

@@ -8,7 +8,7 @@ import crud
 import models
 from auth import decode_token
 from domain.passwords import hash_password
-from services import plan_maintenance
+from services import plan_inputs, plan_maintenance
 from services.dates import known_timezone
 from tests.conftest import TestSessionLocal
 
@@ -93,6 +93,7 @@ async def _athlete(email: str, zone: str | None, title: str) -> str:
         db.add(user)
         await db.flush()
         await crud.upsert_training_plan(db, user.id, plan)
+        await plan_inputs.record(db, user)
         await db.commit()
         return user.id
 

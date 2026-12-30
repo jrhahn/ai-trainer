@@ -14,11 +14,13 @@ rules #64 already has:
   week uses today instead, so a taper starts on the day the prompt says it does.
   The focus is the maintenance rotation or the emphasis of the phase.
 - **Load or recovery.** The 3-up, 1-down rhythm, continued from the calendar
-  weeks actually ridden. A transition or a taper starts a new cycle.
+  weeks actually ridden. A transition or a taper starts a new cycle. The way back
+  after time off has none: each of its weeks is below the earlier volume.
 - **Hours.** A band around the stated weekly hours, or around the recent
   average when none is stated. From what was ridden lately it grows by at most
   ``PROGRESSION_PER_WEEK`` a week, so a target never asks for the jump the ramp
-  prior reports.
+  prior reports. After time off it starts from the volume before the break, less
+  the longer the break was (``training_phase.comeback``, ai-trainer-ops#431).
 - **Hard sessions** as a minimum and a maximum, and the key session in words.
 
 The model writes one goal sentence per week and nothing else. The goal is
@@ -27,7 +29,8 @@ rhythm or next race changes. A new race therefore rewrites the goals of the
 weeks it moves, and no others.
 
 Where the plan departs from the targets is reported to the writer like the
-planning priors (#26). Nothing is enforced.
+planning priors (#26). One target is held as well: a recovery week planned
+above its hours costs the writer one rewrite (``plan_priors``, ai-trainer-ops#419).
 
 Pure: rows in, weeks out. ``plan_context`` reads the database.
 """
@@ -51,11 +54,13 @@ from services.training_phase import (
     MAINTENANCE,
     PEAK,
     PEAK_DAYS,
+    RETURN_GROWTH,
     TAPER,
     TRANSITION,
     WEEK_DAYS,
     TrainingPhase,
     _as_date,
+    comeback,
     load_rhythm,
     training_phase,
 )
@@ -77,7 +82,7 @@ COLD_START_KEY_SESSION = (
 PHASE_BANDS = {PEAK: (0.7, 0.9), TAPER: (0.4, 0.6), TRANSITION: (0.0, 0.5)}
 # Heuristic: from the recent average, a target grows by at most a tenth of it a
 # week. The current week then stays under the ramp prior's +30 %.
-PROGRESSION_PER_WEEK = 0.1
+PROGRESSION_PER_WEEK = RETURN_GROWTH
 # Without hours the athlete stated (ai-trainer-ops#116), the target is an
 # estimate from what is ridden, not a cap: it may reach the ramp prior's +30 %
 # above the recent average, so an athlete with more time is invited to use it,
@@ -109,6 +114,11 @@ KEY_SESSIONS = {
 # The WHO's 150-300 minutes of moderate activity a week, for a health goal with
 # no stated hours and nothing ridden yet (ai-trainer-ops#182).
 HEALTH_HOURS = (2.5, 5.0)
+# On the way back after a break (ai-trainer-ops#431), below this share of the
+# earlier volume: one hard session at most and no long ride asked for, whatever
+# the phase. Heuristic: volume first, intensity after it.
+RETURN_EASY_SHARE = 0.75
+RETURN_KEY_SESSION = "none; easy riding, the volume comes back before the intensity"
 HEALTH_FOCUS = "moderate activity on most days, strength on two"
 RECOVERY_KEY_SESSION = "none; easy riding and at most one short quality session"
 # The weeks whose key session holds a long ride, and how long it has to be: a
@@ -147,6 +157,13 @@ class SeasonWeek:
     next_race: date | None
     # The first week of an athlete with no training on record.
     cold_start: bool = False
+    # On the way back after a break: the share of the earlier volume this week
+    # is worth (ai-trainer-ops#431). None otherwise.
+    return_share: float | None = None
+
+    @property
+    def easing_in(self) -> bool:
+        return self.return_share is not None and self.return_share < RETURN_EASY_SHARE
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,12 +207,13 @@ def season_weeks(
     # Calendar weeks, the last one ending on Sunday, so a week's rhythm does not
     # change on Thursday.
     rhythm = load_rhythm(rows, this_monday)
+    back = comeback(rows, today)
     # As the phase prompt's cold-start note counts it.
-    no_history = not any(rhythm.weekly_hours)
+    no_history = not any(rhythm.weekly_hours) and back is None
     recent = sum(rhythm.weekly_hours[-4:]) / 4
     ridden = recent >= plan_priors.RAMP_MIN_BASELINE_HOURS
     stated = weekly_hours if weekly_hours and weekly_hours > 0 else None
-    reference = stated or (recent if ridden else None)
+    reference = stated or (recent if ridden or back is not None else None)
     done = rhythm.loading_weeks or 0
 
     weeks = []
@@ -207,8 +225,17 @@ def season_weeks(
         phase = training_phase(
             day, races, rows if index == 0 else (), latitude=latitude, health=health
         )
+        share = back.share_in(index) if back is not None else 1.0
+        # A transition and a taper are light by their own band and say why.
+        if phase.phase in (TRANSITION, TAPER):
+            share = 1.0
         if phase.phase == HEALTH:
             # The same week all year: no load cycle to count.
+            recovery, load_week = False, None
+        elif share < 1:
+            # Every week of the way back is lighter than the athlete was used to,
+            # so none is a recovery week. The first one comes when it is done.
+            done += 1
             recovery, load_week = False, None
         elif phase.phase in (TRANSITION, TAPER):
             recovery, load_week, done = False, None, 0
@@ -221,7 +248,16 @@ def season_weeks(
         hours = None
         if reference is not None:
             growth = PROGRESSION_PER_WEEK * (index + 1)
-            if stated is None:
+            if back is not None:
+                # Weeks off pull the average down, and below the baseline the
+                # stated hours came back in full at once: from the volume before
+                # the break instead, until the rides carry more (ops#431).
+                ceiling = max(
+                    recent * (1 + min(growth, UNSTATED_HEADROOM)),
+                    back.before_hours * back.share_in(index),
+                )
+                ceiling = min(ceiling, stated or ceiling)
+            elif stated is None:
                 ceiling = recent * (1 + min(growth, UNSTATED_HEADROOM))
             elif ridden:
                 ceiling = min(stated, recent * (1 + growth))
@@ -243,6 +279,9 @@ def season_weeks(
             hard_sessions = (0, min(hard_sessions[1], COLD_START_MAX_HARD_SESSIONS))
             if phase.phase in LONG_RIDE_PHASES or phase.phase == PEAK:
                 key_session = COLD_START_KEY_SESSION
+        if share < RETURN_EASY_SHARE and phase.phase != HEALTH:
+            hard_sessions = (0, min(hard_sessions[1], 1))
+            key_session = RETURN_KEY_SESSION
         weeks.append(
             SeasonWeek(
                 start=monday,
@@ -255,16 +294,29 @@ def season_weeks(
                 key_session=key_session,
                 next_race=phase.next_race,
                 cold_start=cold_start,
+                return_share=share if share < 1 else None,
             )
         )
     return weeks
+
+
+def recovery_targets(weeks: list[SeasonWeek]) -> dict[date, tuple[float, float]]:
+    """The target hours of each recovery week that has any, by its Monday."""
+    return {
+        week.start: week.hours
+        for week in weeks
+        if week.recovery and week.hours is not None
+    }
 
 
 def fingerprint(week: SeasonWeek) -> str:
     """What a week's goal was written for. Hours are left out: they follow the
     rides, and a goal that names no number does not go stale with them."""
     race = week.next_race.isoformat() if week.next_race else "-"
-    return f"{week.phase}|{week.focus}|{'recovery' if week.recovery else 'load'}|{race}"
+    rhythm = "recovery" if week.recovery else "load"
+    if week.return_share is not None:
+        rhythm += ", return"
+    return f"{week.phase}|{week.focus}|{rhythm}|{race}"
 
 
 def current_goals(weeks: list[SeasonWeek], stored: dict) -> dict[date, str]:
@@ -313,6 +365,12 @@ def week_summary(week: SeasonWeek) -> str:
         )
     elif week.recovery:
         focus = f"recovery, to absorb the load; the block's focus ({week.focus}) goes on after it"
+    elif week.return_share is not None:
+        focus = (
+            "coming back after time off, on purpose at about "
+            f"{round(100 * week.return_share)} % of the volume before it; "
+            f"the block's focus ({week.focus}) comes back with the volume"
+        )
     parts = [f"{week_label(week)}.", f"Focus: {focus}."]
     if week.hours is not None:
         parts.append(f"{week.hours[0]:g}-{week.hours[1]:g} h.")
@@ -378,7 +436,12 @@ def find_week_departures(
                     f"({label}) asks for {_hard_label(low, high)}.",
                 )
             )
-        if whole and not week.recovery and week.phase in LONG_RIDE_PHASES:
+        if (
+            whole
+            and not week.recovery
+            and not week.easing_in
+            and week.phase in LONG_RIDE_PHASES
+        ):
             floor = LONG_RIDE_FLOOR_MINUTES
             # A cold start's long ride is the floor, which is also the most the
             # ride-length prior allows that week (ai-trainer-ops#128).

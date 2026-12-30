@@ -25,6 +25,7 @@ from services import (
     plan_inputs,
     plan_pipeline,
     rest_days,
+    summary_pipeline,
 )
 from services.dates import app_today, app_today_iso
 from services.llm import resolve_user_provider
@@ -59,14 +60,44 @@ async def rebuilds_left(
     )
 
 
+# Said once in the chat for a plan rebuilt without a record: the athlete may have
+# changed nothing that day, and the dashboard's notice goes after a few days.
+REBUILT_UNRECORDED = {
+    "German": (
+        "Ich habe deinen Plan einmal neu aufgebaut, damit er alle deine "
+        "Einstellungen, Ziele und Rennen berücksichtigt. Erledigte Einheiten und "
+        "Tage, die du selbst festgelegt hast, bleiben, wie sie sind."
+    ),
+    "English": (
+        "I've rebuilt your plan once, so that it takes in all your settings, goals "
+        "and races. Done sessions and days you set yourself stay as they are."
+    ),
+}
+
+
 async def mark_rebuilt(
     db: AsyncSession, user: models.User, reasons: list[str], at: str
 ) -> None:
     """Record that the plan was rebuilt for ``reasons`` (ai-trainer-ops#206)."""
     row = await crud.get_training_plan(db, user.id)
-    if row is not None:
-        plan_inputs.mark_rebuilt(row, reasons, at)
-        await db.flush()
+    if row is None:
+        return
+    plan_inputs.mark_rebuilt(row, reasons, at)
+    if plan_inputs.UNRECORDED in reasons:
+        language = (
+            await summary_pipeline.athlete_language_of(db, user.id)
+            or user.interface_language
+        )
+        await crud.create_chat_message(
+            db,
+            user.id,
+            role="assistant",
+            content=REBUILT_UNRECORDED.get(
+                language or "English", REBUILT_UNRECORDED["English"]
+            ),
+            timestamp=at,
+        )
+    await db.flush()
 
 
 # The athletes whose plan is being generated on their own request right now, in
