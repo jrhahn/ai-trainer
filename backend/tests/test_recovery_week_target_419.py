@@ -330,7 +330,12 @@ async def test_the_stored_sessions_of_a_week_still_over_carry_the_note(monkeypat
     monday = today + timedelta(days=7 - today.weekday())
     recovery = season_plan.season_weeks(today, [], [], weekly_hours=6)[1]
     recovery = SimpleNamespace(
-        start=recovery.start, phase=recovery.phase, recovery=True, hours=(3.0, 4.0)
+        start=recovery.start,
+        phase=recovery.phase,
+        recovery=True,
+        hours=(3.0, 4.0),
+        long_sessions=(),
+        return_share=None,
     )
 
     async def weeks(*_args, **_kwargs):

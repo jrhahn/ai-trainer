@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 
 import schemas
 from domain.availability import NO_RIDING, SESSION_CAP, weekday_label_for
@@ -226,6 +227,28 @@ def session_cap_minutes(
     """
     cap = _session_cap(constraints, weekday, on)
     return cap[0] if cap else None
+
+
+def day_limit_minutes(on: date, constraints: list[dict]) -> int | None:
+    """How long a ride on this date may be by the athlete's own words: 0 when
+    they do not train or ride then, ``None`` when nothing limits it."""
+    iso = on.isoformat()
+    if iso in blocked_dates(constraints) | ride_blocked_dates(constraints):
+        return 0
+    return session_cap_minutes(constraints, weekday_label_for(iso), iso)
+
+
+def asked_minutes(on: date, constraints: list[dict]) -> int:
+    """The least length of the long session the athlete asked for on this date."""
+    return max(
+        (
+            int((c.get("requiredWorkout") or {}).get("minDurationMinutes") or 0)
+            for c in constraints
+            if c.get("constraintType") == "required_workout"
+            and str(c.get("constraintDate")) == on.isoformat()
+        ),
+        default=0,
+    )
 
 
 def session_cap_is_that_days_only(day: dict, constraints: list[dict]) -> bool:

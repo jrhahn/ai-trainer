@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from domain import ride_terrain
-from services import plan_context, plan_pipeline, training_phase
+from services import long_sessions, plan_context, plan_pipeline, training_phase
 from tests.conftest import TestSessionLocal
 from tests.test_plan_fits_the_rider_391 import _coming_weekday, _rider, _week
 
@@ -143,14 +143,14 @@ def _season_week(**fields) -> SimpleNamespace:
         "recovery": False,
         "return_share": None,
     }
-    return SimpleNamespace(**{**values, **fields})
+    return SimpleNamespace(**{"long_sessions": (), "hours": None, **values, **fields})
 
 
-async def _saturday(monkeypatch, week, weekly_hours=None) -> dict:
+async def _saturday(monkeypatch, week, weekly_hours=None, others=()) -> dict:
     """The coming Saturday's 150 minutes as a rebuild stores them."""
 
     async def season_weeks(*_args, **_kwargs):
-        return [week]
+        return [week, *others]
 
     monkeypatch.setattr(plan_context, "season_weeks_for_user", season_weeks)
     async with TestSessionLocal() as db:
@@ -189,3 +189,77 @@ async def test_a_plan_write_holds_the_long_ride_to_the_stated_hours(
     saturday = await _saturday(monkeypatch, _season_week(), weekly_hours=2.5)
     assert _window(saturday) == (None, None)
     assert saturday["durationMinutes"] == 150
+
+
+# --- The week's own length for the long ride (ai-trainer-ops#433) -------------
+
+
+def _target(low: int = 150, high: int = 180) -> dict:
+    return {"targets": {TODAY: (low, high)}}
+
+
+def test_a_week_with_a_length_sets_its_longest_ride_to_it_and_only_that():
+    days = _widened([_ride(SATURDAY, 90), _ride(SUNDAY, 120)], **_target())
+    assert days[SATURDAY] == _ride(SATURDAY, 90)
+    assert _window(days[SUNDAY]) == (150, 180)
+    # Equal lengths: the first of them.
+    days = _widened([_ride(SATURDAY), _ride(SUNDAY)], **_target())
+    assert _window(days[SATURDAY]) == (150, 180)
+    assert days[SUNDAY] == _ride(SUNDAY)
+
+
+def test_a_ride_the_writer_made_longer_is_not_cut():
+    days = _widened([_ride(SATURDAY, 240)], **_target())
+    assert days[SATURDAY] == _ride(SATURDAY, 240)
+
+
+@pytest.mark.parametrize("done", [False, True])
+def test_a_week_with_its_long_day_already_gets_no_second_one(done):
+    friday = date(2026, 12, 25)
+    if done:
+        fields = {"done_minutes": {TODAY: 150}}
+        plan = [_ride(SATURDAY)]
+    else:
+        fields = {}
+        plan = [_ride(SATURDAY), _ride(friday.isoformat(), 150)]
+    assert _widened(plan, **fields, **_target())[SATURDAY] == _ride(SATURDAY)
+
+
+def test_the_length_does_not_push_the_week_over_its_own_hours():
+    plan = [
+        _ride(SATURDAY, 120),
+        _ride("2026-12-22", 90),
+        _ride("2026-12-23", 90),
+    ]
+    room = _widened(plan, week_limits={TODAY: 345}, **_target())
+    assert _window(room[SATURDAY]) == (150, 165)
+    none = _widened(plan, week_limits={TODAY: 330}, **_target())
+    assert none[SATURDAY] == _ride(SATURDAY, 120)
+
+
+def test_a_single_length_is_no_window():
+    days = _widened([_ride(SATURDAY, 60)], **_target(90, 90))
+    assert days[SATURDAY] == _ride(SATURDAY, 60)
+
+
+@pytest.mark.asyncio
+async def test_a_plan_write_takes_the_weeks_length_not_the_habit(
+    client, auth_headers, monkeypatch
+):
+    length = long_sessions.LongSession("cycling", 150, 165, 180)
+    saturday = await _saturday(monkeypatch, _season_week(long_sessions=(length,)))
+    assert _window(saturday) == (150, 180)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("phase", "light"), [(training_phase.BASE, True), (training_phase.HEALTH, False)]
+)
+async def test_a_week_without_a_length_among_others_is_light(
+    client, auth_headers, monkeypatch, phase, light
+):
+    this = _season_week(phase=phase)
+    length = long_sessions.LongSession("cycling", 150, 165, 180)
+    after = _season_week(start=this.start + timedelta(days=7), long_sessions=(length,))
+    saturday = await _saturday(monkeypatch, this, others=[after])
+    assert _window(saturday) == ((None, None) if light else (120, 240))

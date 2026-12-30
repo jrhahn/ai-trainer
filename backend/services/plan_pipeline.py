@@ -43,6 +43,7 @@ from services import plan_commitments
 from services import plan_context
 from services import plan_priors
 from services import run_durability
+from services import season_plan
 from services import stale_mentions
 from services import training_phase
 from domain import untrusted_text
@@ -1562,17 +1563,27 @@ async def _with_long_ride_windows(
         return plan
     now = date.fromisoformat(today)
     weeks = await plan_context.season_weeks_for_user(db, user.id, now)
+    windows = season_plan.ride_windows(weeks)
     return ride_terrain.with_long_ride_windows(
         plan,
         widen=widen,
         days=day_names,
         window=ride_terrain.long_ride_window(rides, today=now),
+        targets=windows,
+        week_limits=season_plan.week_limits(weeks),
         light_weeks=frozenset(
             week.start
             for week in weeks
             if week.recovery
             or week.phase in LIGHT_WEEK_PHASES
             or week.return_share is not None
+            # Where the season gives the long ride a length, a week without one
+            # has a reason, an illness say (ai-trainer-ops#433).
+            or (
+                windows
+                and week.start not in windows
+                and week.phase != training_phase.HEALTH
+            )
         ),
         weekly_minutes=round(user.weekly_hours * 60) if user.weekly_hours else None,
         done_minutes=plan_priors.recorded_minutes_by_date(rides, now),

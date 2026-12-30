@@ -294,12 +294,22 @@ def _upper_minutes(day: Mapping) -> int:
     return 0 if kind in ("rest", "off") else duration_range(dict(day))[1] or 0
 
 
+def _monday(day: Mapping) -> date | None:
+    try:
+        when = date.fromisoformat(str(day.get("date"))[:10])
+    except ValueError:
+        return None
+    return when - timedelta(days=when.weekday())
+
+
 def with_long_ride_windows(
     plan: list[dict],
     *,
     widen: Collection[tuple],
     days: frozenset[str],
     window: tuple[int, int],
+    targets: Mapping[date, tuple[int, int]] | None = None,
+    week_limits: Mapping[date, int] | None = None,
     light_weeks: Collection[date],
     weekly_minutes: int | None,
     done_minutes: Mapping[date, int],
@@ -319,6 +329,13 @@ def with_long_ride_windows(
     window longer than its own length keeps it. The days are taken in date
     order, so Saturday uses the room before Sunday does. Without stated hours
     the window is the athlete's habit alone, as before.
+
+    ``targets`` are the windows of the weeks that have a length for their long
+    ride, by their Monday (ai-trainer-ops#433). There only one ride is set to it,
+    the longest of the week's; a second long day keeps the writer's length, and
+    so does every ride beside a day that is long enough already.
+    ``week_limits`` are the minutes such a week is meant to hold at most: they
+    limit the room as the stated hours do.
     """
     minutes: dict[date, int] = {}
     for when, done in done_minutes.items():
@@ -342,29 +359,50 @@ def with_long_ride_windows(
         monday = when - timedelta(days=when.weekday())
         held[monday] = held.get(monday, 0) + length
 
+    def has_its_long_day(monday: date, but: date) -> bool:
+        """Another day of the week is as long as its long ride is meant to be."""
+        return any(
+            length >= targets[monday][0]
+            for when, length in minutes.items()
+            if when != but and when - timedelta(days=when.weekday()) == monday
+        )
+
     order = sorted(
         (
             index
             for index, day in enumerate(plan)
             if isinstance(day, dict)
             and (day.get("date"), day.get("slot") or 0) in widen
+            and _monday(day) is not None
         ),
         key=lambda index: str(plan[index].get("date")),
     )
     result = list(plan)
+    targets = targets or {}
+    longest: dict[date, int] = {}
+    for index in order:
+        monday = _monday(plan[index])
+        best = longest.get(monday)
+        if best is None or _upper_minutes(plan[index]) > _upper_minutes(plan[best]):
+            longest[monday] = index
     for index in order:
         day = plan[index]
-        try:
-            when = date.fromisoformat(str(day.get("date"))[:10])
-        except ValueError:
-            continue
-        monday = when - timedelta(days=when.weekday())
+        monday = _monday(day)
         if monday in light_weeks:
             continue
         length = _upper_minutes(day)
-        lo, hi = window
-        if weekly_minutes is not None:
-            room = weekly_minutes - (held.get(monday, 0) - length)
+        lo, hi = targets.get(monday, window)
+        if monday in targets and (
+            longest[monday] != index
+            or lo >= hi
+            or has_its_long_day(monday, date.fromisoformat(str(day["date"])[:10]))
+        ):
+            continue
+        limits = [weekly_minutes] if weekly_minutes is not None else []
+        if monday in targets and monday in (week_limits or {}):
+            limits.append((week_limits or {})[monday])
+        if limits:
+            room = min(limits) - (held.get(monday, 0) - length)
             hi = min(hi, room // _WINDOW_STEP * _WINDOW_STEP)
             if hi <= max(lo, length):
                 continue

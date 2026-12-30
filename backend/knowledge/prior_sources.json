@@ -153,6 +153,13 @@
       "newest": 2025,
       "query": "TITLE_ABS:(deload* OR \"recovery week\" OR \"recovery weeks\" OR \"unloading week\" OR \"recovery microcycle\") AND TITLE_ABS:(endurance OR cycling OR cyclist* OR running OR athlete*)"
     },
+    "long-session": {
+      "rule": "The week's longest ride or run keeps to the length worked out for that week: a step longer each load week, clearly shorter in a recovery week.",
+      "evidence": "heuristic",
+      "sources": [],
+      "newest": 2025,
+      "query": "TITLE_ABS:(\"long run\" OR \"long runs\" OR \"long ride\" OR \"long rides\" OR \"longest run\" OR \"session duration\") AND TITLE_ABS:(progression OR increase OR durability OR injur*) AND TITLE_ABS:(running OR runner* OR cycling OR cyclist*)"
+    },
     "race-week": {
       "rule": "Nothing over three hours from seven to three days before a race.",
       "evidence": "heuristic",

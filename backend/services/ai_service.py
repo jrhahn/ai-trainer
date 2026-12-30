@@ -1655,6 +1655,10 @@ _PRIOR_NOTE_LABELS = {
         "a recovery week with too many hours",
         "eine Erholungswoche mit zu vielen Stunden",
     ),
+    plan_priors.PRIOR_LONG_SESSION: (
+        "a longest session far from the length meant for that week",
+        "eine längste Einheit weit weg von der Länge, die für die Woche gedacht ist",
+    ),
     plan_priors.PRIOR_ILLNESS: (
         "intensity while you are ill or just after",
         "Intensität während oder kurz nach deiner Krankheit",

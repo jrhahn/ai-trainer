@@ -164,6 +164,7 @@ PRIOR_TIREDNESS = "lasting-tiredness"
 PRIOR_INJURY = "injury-torque"
 PRIOR_BACK_TO_BACK = "back-to-back-hard"
 PRIOR_RIDE_LENGTH = "ride-length"
+PRIOR_LONG_SESSION = "long-session"
 PRIOR_RACE_EVE = "race-eve"
 PRIOR_RACE_WEEK = "race-week"
 
@@ -430,6 +431,99 @@ def _recovery_weeks(
     return found
 
 
+def length(minutes: float) -> str:
+    """A session's length as a prompt names it: "1 h 30 min", "45 min"."""
+    hours, rest = divmod(round(minutes), 60)
+    return " ".join(
+        part
+        for part in (f"{hours} h" if hours else "", f"{rest} min" if rest else "")
+        if part
+    )
+
+
+@dataclass(frozen=True)
+class LongSessionDeparture:
+    week: date
+    statement: str
+    dates: tuple[date, ...]
+
+
+def long_session_departures(plan, today: date, targets) -> list[LongSessionDeparture]:
+    """Where a week's longest ride or run misses its target (ai-trainer-ops#433).
+
+    ``targets`` maps a week's Monday to its ``long_sessions.LongSession`` items.
+    Too short is judged only on a week the plan holds from Monday to Sunday, as
+    the season plan judges its hours. Too long on every day that can still be
+    changed: not a race, a session done, or one the athlete set.
+    """
+    by_date: dict[date, list[dict]] = {}
+    for day in plan or []:
+        if isinstance(day, dict) and (when := _as_date(day.get("date"))) is not None:
+            by_date.setdefault(when, []).append(day)
+    found = []
+    for monday, week in sorted((targets or {}).items()):
+        days = _week_days(monday)
+        for target in week:
+            sessions = [
+                (when, day)
+                for when in days
+                for day in by_date.get(when, [])
+                if _workout_type(day) not in ("", "rest", "off", "strength", "race")
+                and day_sport(day) == target.sport
+            ]
+            name = "ride" if target.sport == SPORT_CYCLING else "run"
+            over = [
+                (when, planned_minutes(day))
+                for when, day in sessions
+                if when >= today
+                and not day.get("completed")
+                and day.get("source") != "user"
+                and planned_minutes(day) > target.high + STATED_HOURS_SLACK_MINUTES
+            ]
+            if over:
+                listed = ", ".join(f"{w.isoformat()} ({length(m)})" for w, m in over)
+                found.append(
+                    LongSessionDeparture(
+                        monday,
+                        f"In the week of {monday.isoformat()} no {name} is meant to be "
+                        f"longer than {length(target.high)}: {listed}. Shorten it.",
+                        tuple(when for when, _ in over),
+                    )
+                )
+                continue
+            open_days = tuple(
+                when
+                for when, day in sessions
+                if when >= today and not day.get("completed")
+            )
+            if target.at_most or not open_days:
+                continue
+            longest = max(duration_range(day)[1] or 0 for _, day in sessions)
+            if (
+                all(day in by_date for day in days)
+                and longest < target.low - STATED_HOURS_SLACK_MINUTES
+            ):
+                found.append(
+                    LongSessionDeparture(
+                        monday,
+                        f"The longest {name} in the week of {monday.isoformat()} is "
+                        f"{length(longest)}; the week's long {name} is meant to be "
+                        f"{length(target.low)} to {length(target.high)}. Make one easy "
+                        f"{name} that long and take the time from the other easy "
+                        "sessions, not on top of the week's hours.",
+                        open_days,
+                    )
+                )
+    return found
+
+
+def _long_sessions(plan, today, targets) -> list[PriorDeparture]:
+    return [
+        PriorDeparture(PRIOR_LONG_SESSION, EVIDENCE_HEURISTIC, d.statement, d.dates)
+        for d in long_session_departures(plan, today, targets)
+    ]
+
+
 def _hours_arithmetic(
     sessions: list[tuple[date, int]],
     done_minutes: int,
@@ -487,7 +581,7 @@ def _training_days(plan, today, training_days) -> list[PriorDeparture]:
     ]
 
 
-def _covered_by_states(states, today: date) -> set[date]:
+def covered_by_states(states, today: date) -> set[date]:
     """The days from ``today`` a stated illness, tiredness or bad day keeps easy.
 
     The same windows ``_states`` holds intensity off. The taper and the
@@ -1222,10 +1316,11 @@ def find_prior_departures(
     return_hours: float | None = None,
     recovery_weeks: dict[date, tuple[float, float]] | None = None,
     last_week_minutes: int | None = None,
+    long_sessions: dict | None = None,
 ) -> list[PriorDeparture]:
     """Where ``plan`` departs from each prior. Empty when it sits inside all of them."""
     totals = _minutes_by_date(plan)
-    covered = _covered_by_states(states, today)
+    covered = covered_by_states(states, today)
     return [
         *_stated_hours(plan, today, weekly_hours, done_minutes_by_date),
         *_training_days(plan, today, training_days),
@@ -1239,6 +1334,7 @@ def find_prior_departures(
         *_states(plan, today, states),
         *_back_to_back(plan, today, race_dates, covered),
         *_ride_length(plan, today, longest_ride, recent_weekly_hours),
+        *_long_sessions(plan, today, long_sessions),
     ]
 
 
@@ -1330,13 +1426,17 @@ REPLY_PRIORS = HARD_PRIORS | STATE_PRIORS | {PRIOR_STATED_HOURS}
 # (2026-10-30). A recovery week over its target hours gets the same
 # (ai-trainer-ops#419). It is no reply prior: a change the athlete asked for in
 # the chat stays as it is, and the note under the reply says what the week holds.
+# The week's long ride or run is the third of the kind (ai-trainer-ops#433).
 UNATTENDED_PRIORS = (
-    HARD_PRIORS | STATE_PRIORS | {PRIOR_STATED_HOURS, PRIOR_RECOVERY_WEEK}
+    HARD_PRIORS
+    | STATE_PRIORS
+    | {PRIOR_STATED_HOURS, PRIOR_RECOVERY_WEEK, PRIOR_LONG_SESSION}
 )
 
 # What a day's note names: whatever any writer is held to and left in after its
 # rewrite. A week over its hours is noted on its sessions (#116).
-NOTED_PRIORS = UNATTENDED_PRIORS
+# Not the long session: a ride a quarter of an hour off its length is no warning.
+NOTED_PRIORS = UNATTENDED_PRIORS - {PRIOR_LONG_SESSION}
 WEEK_HOURS_PRIORS = frozenset({PRIOR_STATED_HOURS, PRIOR_RECOVERY_WEEK})
 
 
