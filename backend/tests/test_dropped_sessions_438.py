@@ -69,6 +69,11 @@ def test_the_sentence_names_only_what_the_message_left_out():
     )
     named = "The strength session on Tuesday is gone, and Thursday is easy now."
     assert dropped_sessions.with_the_dropped(named, gone, "English") == named
+    # The day named for another reason says nothing about what it lost.
+    other = "Your week starts on Tuesday, and I kept the strength of your long rides."
+    assert "strength on Tuesday" in dropped_sessions.with_the_dropped(
+        other, gone, "English"
+    )
     assert dropped_sessions.with_the_dropped("Done.", gone, None).endswith(
         "without a replacement: strength on Tuesday, 4 May, "
         "hard session on Thursday, 6 May."
