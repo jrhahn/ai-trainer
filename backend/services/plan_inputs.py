@@ -188,17 +188,14 @@ def reasons(before: dict | None, now: dict) -> list[str]:
 
 
 async def record(
-    db: AsyncSession, user: models.User, *, rides: int | None = None
+    db: AsyncSession, user: models.User, *, inputs: dict | None = None
 ) -> None:
-    """Remember what the plan was just generated from. ``rides`` is how many were
-    on record when it read them; without it, how many there are now."""
+    """Remember what the plan was just generated from. ``inputs`` is what
+    :func:`current_inputs` said when it read them; without it, what holds now."""
     row = await crud.get_training_plan(db, user.id)
     if row is None:
         return
-    inputs = await current_inputs(db, user)
-    if rides is not None:
-        inputs["activities"] = rides
-    row.generated_inputs = inputs
+    row.generated_inputs = inputs or await current_inputs(db, user)
     await db.flush()
 
 

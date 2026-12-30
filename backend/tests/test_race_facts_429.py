@@ -22,6 +22,7 @@ from services.prompts import (
 from sqlalchemy import select
 
 from tests.conftest import TestSessionLocal
+from tests.test_auto_rebuild_206 import _first_plan
 
 RACES = "/api/v1/users/me/race-events"
 AHEAD = (date.today() + timedelta(days=127)).isoformat()
@@ -277,6 +278,59 @@ async def test_each_change_rebuilds_the_plan_and_keeps_the_athletes_day(
     assert [e["date"] for e in (await rebuilt("Moved"))["race_events"]] == [LATER]
     await client.delete(f"{RACES}/{race['id']}", headers=auth_headers)
     assert (await rebuilt("Deleted"))["race_events"] == []
+
+
+async def _rebuild(client, auth_headers) -> dict:
+    url = "/api/v1/ai/plan-rebuild"
+    return (await client.post(url, headers=auth_headers, json={})).json()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("recorded", [True, False])
+@pytest.mark.parametrize("meanwhile", [False, True])
+async def test_a_race_rebuilds_the_plan_exactly_once(
+    client, auth_headers, mock_ai_service, monkeypatch, recorded, meanwhile
+):
+    """With and without a record of what the plan was built from
+    (ai-trainer-ops#430), and when the race is added while a rebuild runs."""
+    await _first_plan(client, auth_headers, mock_ai_service)
+    generate = mock_ai_service["generate_training_plan"]
+    if not recorded:
+        async with TestSessionLocal() as db:
+            row = await db.scalar(select(models.TrainingPlan))
+            row.generated_inputs = None
+            await db.commit()
+    if meanwhile:
+        if recorded:
+            await client.put(
+                "/api/v1/users/me", headers=auth_headers, json={"weeklyHours": 9}
+            )
+        commit_plan = plan_pipeline.commit_plan
+
+        async def added_while_the_model_wrote(db, user, *args, **kwargs):
+            # In this session: SQLite has room for one writer.
+            db.add(models.RaceEvent(user_id=user.id, date=AHEAD, name="Hill Six"))
+            await db.flush()
+            return await commit_plan(db, user, *args, **kwargs)
+
+        with monkeypatch.context() as patched:
+            patched.setattr(plan_pipeline, "commit_plan", added_while_the_model_wrote)
+            built = await _rebuild(client, auth_headers)
+        assert built["rebuilt"] is True
+        assert generate.call_args.kwargs["race_events"] == []
+        generate.reset_mock()
+    else:
+        await _add(client, auth_headers, **SIX_HOURS)
+
+    first = await _rebuild(client, auth_headers)
+    second = await _rebuild(client, auth_headers)
+
+    assert first["rebuilt"] is True
+    assert first["reasons"] == (["race"] if recorded or meanwhile else ["unrecorded"])
+    assert (second["rebuilt"], second["reasons"]) == (False, [])
+    assert generate.call_count == 1
+    [race] = generate.call_args.kwargs["race_events"]
+    assert race["name"] == "Hill Six"
 
 
 # --- the prompts --------------------------------------------------------------

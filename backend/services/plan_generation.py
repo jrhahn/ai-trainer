@@ -203,9 +203,10 @@ async def rebuild_plan(
         rider_assessment = schemas.RiderAssessmentSchema.model_validate(
             user.rider_assessment, from_attributes=True
         ).model_dump(by_alias=True)
-    # Counted as they are read: rides an import stores while the model writes are
-    # not in this plan.
-    rides_read = await plan_inputs.count_rides(db, user.id)
+    # Kept as they are read: rides an import stores while the model writes are not
+    # in this plan, nor is a race added meanwhile. Recorded afterwards, that race
+    # counted as known and never reached the plan (ai-trainer-ops#429).
+    inputs_read = await plan_inputs.current_inputs(db, user)
     recent_metrics = await crud.get_ride_metrics_history(db, user.id, limit=30)
     metrics_section = ride_metrics_context_section(
         recent_metrics, timezone_name=timezone_name
@@ -288,7 +289,7 @@ async def rebuild_plan(
     )
     # What this plan was built from, so the dashboard can tell when the coach
     # has learned enough to offer a rebuild (ai-trainer-ops#158).
-    await plan_inputs.record(db, user, rides=rides_read)
+    await plan_inputs.record(db, user, inputs=inputs_read)
     row = await crud.get_training_plan(db, user.id)
     if row is not None:
         plan_inputs.count_rebuild(row, day)
