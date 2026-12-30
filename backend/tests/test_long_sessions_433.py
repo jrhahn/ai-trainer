@@ -162,6 +162,8 @@ def test_what_the_athlete_said_comes_first():
     assert _only(limited[1]).held_by is None
     asked = _season(_rows(), asked={MONDAY: 240})
     assert _only(asked[0]).low == 240
+    both = _season(_rows(), asked={MONDAY: 240}, limits={MONDAY: 60})
+    assert _only(both[0]).low == 240
 
 
 def test_an_injury_stops_the_growth_and_an_illness_takes_the_target_away():

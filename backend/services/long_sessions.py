@@ -313,6 +313,8 @@ def targets(
                 at_most,
                 HELD_BY_ATHLETE,
             )
+        # A long session asked for on a date is the more particular word: it
+        # stands beside a general limit, as in "an hour a day, but three on Saturday".
         asked = athlete.asked.get(week.start)
         if asked is not None and sport == SPORT_CYCLING and asked > target.minutes:
             target = LongSession(sport, asked, asked + half, asked + 2 * half)
