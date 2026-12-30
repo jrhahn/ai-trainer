@@ -572,12 +572,23 @@ def _taper(
     return found
 
 
-def _ramp(totals, today, recent_weekly_hours) -> list[PriorDeparture]:
+def _ramp(
+    totals, today, recent_weekly_hours, return_hours=None
+) -> list[PriorDeparture]:
     recent = [h for h in (recent_weekly_hours or ())][-4:]
     if len(recent) < 4:
         return []
     baseline = sum(recent) / len(recent)
-    if baseline < RAMP_MIN_BASELINE_HOURS:
+    against = f"against {baseline:.1f} h a week over the last four weeks"
+    # After time off the average says little, and below the baseline this prior
+    # was silent: the level the season plan starts the way back from
+    # (ai-trainer-ops#431).
+    if return_hours is not None and return_hours > baseline:
+        baseline = return_hours
+        against = (
+            f"against about {baseline:.1f} h, where the way back after the time off is"
+        )
+    if return_hours is None and baseline < RAMP_MIN_BASELINE_HOURS:
         return []
     minutes = _window_minutes(totals, today)
     if minutes is None or minutes <= RAMP_RATIO_MAX * baseline * 60:
@@ -586,8 +597,8 @@ def _ramp(totals, today, recent_weekly_hours) -> list[PriorDeparture]:
         PriorDeparture(
             PRIOR_RAMP,
             EVIDENCE_HEURISTIC,
-            f"The next 7 days plan {_hours(minutes)} against {baseline:.1f} h a week "
-            f"over the last four weeks, +{round(100 * (minutes / 60 / baseline - 1))} %.",
+            f"The next 7 days plan {_hours(minutes)} {against}, "
+            f"+{round(100 * (minutes / 60 / baseline - 1))} %.",
         )
     ]
 
@@ -1208,6 +1219,7 @@ def find_prior_departures(
     states: list[athlete_states.StatedState] | None = None,
     longest_ride: float | None = None,
     done_minutes_by_date: dict[date, int] | None = None,
+    return_hours: float | None = None,
     recovery_weeks: dict[date, tuple[float, float]] | None = None,
     last_week_minutes: int | None = None,
 ) -> list[PriorDeparture]:
@@ -1223,7 +1235,7 @@ def find_prior_departures(
         *_taper(plan, totals, today, race_dates, covered),
         *_race_eve(plan, today, race_dates),
         *_race_week(plan, today, race_dates),
-        *_ramp(totals, today, recent_weekly_hours),
+        *_ramp(totals, today, recent_weekly_hours, return_hours),
         *_states(plan, today, states),
         *_back_to_back(plan, today, race_dates, covered),
         *_ride_length(plan, today, longest_ride, recent_weekly_hours),

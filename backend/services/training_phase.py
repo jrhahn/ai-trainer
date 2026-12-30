@@ -33,8 +33,10 @@ transition break is proposed, never imposed, and the section says so.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
+
+from services.plan_priors import RAMP_MIN_BASELINE_HOURS
 
 TRANSITION = "transition"
 BASE = "base"
@@ -82,6 +84,36 @@ WEEK_DAYS = 7
 HISTORY_WEEKS = 8
 LIGHT_WEEK_RATIO = 0.75
 LOADING_WEEKS_BEFORE_RECOVERY = 3
+
+# The way back after a break (ai-trainer-ops#431). How much an athlete can take
+# up again falls with the weeks off and comes back week by week. That endurance
+# fades within two to four weeks and goes on fading for about twelve is well
+# shown (Coyle et al. 1984, doi:10.1152/jappl.1984.57.6.1857; Mujika & Padilla
+# 2000, doi:10.2165/00007256-200030020-00002). How many hours to start with is
+# not: every number here is a heuristic.
+#
+# A week below this share of the earlier volume is a week off. A recovery week
+# (half and more) is none.
+OFF_WEEK_SHARE = 1 / 3
+# Each week off takes this share of the earlier volume from the first week back,
+# down to half of it, where five weeks and more start.
+OFF_WEEK_LOSS = 0.1
+RETURN_FLOOR = 0.5
+# Each week trained on the way back adds a tenth, the season plan's own
+# progression: after a long break that is about eight weeks.
+RETURN_GROWTH = 0.1
+# A week carries the way back on from this share of what it was worth; between
+# that and a week off the way back waits.
+RETURN_WEEK_SHARE = 0.6
+# Close enough to the earlier volume to call the way back done.
+RETURN_DONE = 0.98
+# Weeks the earlier volume stays the level after that: until the time off and
+# the lighter weeks have left the four-week average the targets grow from.
+RETURN_SETTLES_WEEKS = 4
+# The earlier volume: the mean of the last weeks trained, and the fewest that
+# say anything.
+BEFORE_WEEKS = 4
+BEFORE_MIN_WEEKS = 2
 
 # Focus rotation when there is no target event.
 FOCUS_BLOCK_DAYS = 28
@@ -136,12 +168,35 @@ class LoadRhythm:
 
 
 @dataclass(frozen=True)
+class Comeback:
+    """An athlete on the way back after a break (ai-trainer-ops#431)."""
+
+    # Weeks off since the athlete was last at their earlier volume.
+    weeks_off: int
+    # Hours a week before the break.
+    before_hours: float
+    # The share of them this week is worth; 1 once back, for the few weeks the
+    # break still pulls the average down.
+    share: float
+
+    def share_in(self, weeks: int) -> float:
+        """The share ``weeks`` from now, with each week until then trained."""
+        share = self.share * (1 + RETURN_GROWTH) ** weeks
+        return 1.0 if share >= RETURN_DONE else share
+
+    @property
+    def hours(self) -> float:
+        return self.share * self.before_hours
+
+
+@dataclass(frozen=True)
 class TrainingPhase:
     phase: str
     reason: str
     next_race: date | None
     rhythm: LoadRhythm
     focus: str | None = None
+    comeback: Comeback | None = None
 
 
 def _as_date(value) -> date | None:
@@ -205,6 +260,65 @@ def load_rhythm(rows: Iterable[object], today: date) -> LoadRhythm:
             break
         loading += 1
     return LoadRhythm(tuple(weekly), loading, loading >= LOADING_WEEKS_BEFORE_RECOVERY)
+
+
+def comeback(rows: Iterable[object], today: date) -> Comeback | None:
+    """Where an athlete is on the way back after a break, or ``None`` when they
+    are not on one (ai-trainer-ops#431).
+
+    Read from the calendar weeks before this one, every sport counted: who runs
+    while the bike is broken has no break. A gap says that nothing is on record,
+    not why, so the prompt says it that way. History that starts later is no gap,
+    and an athlete with less than ``RAMP_MIN_BASELINE_HOURS`` a week before has no
+    volume to come back to. ``HISTORY_WEEKS`` weeks in a row that carry nobody on,
+    but hold that much, are no way back any more: they are the new usual.
+    """
+    hours = _activity_days(rows)
+    this_monday = today - timedelta(days=today.weekday())
+    if not hours:
+        return None
+    weekly: dict[date, float] = {}
+    for day in hours:
+        monday = day - timedelta(days=day.weekday())
+        weekly[monday] = weekly.get(monday, 0.0) + hours[day]
+
+    trained: list[float] = []
+    # ``settling``: weeks since the way back was done; None when on none.
+    share, weeks_off, settling = 1.0, 0, None
+    # The weeks in a row that did not carry the way back on.
+    held: list[float] = []
+    monday = min(weekly)
+    while monday < this_monday:
+        ridden = weekly.get(monday, 0.0)
+        monday += timedelta(weeks=1)
+        before = sum(trained) / len(trained) if trained else 0.0
+        known = len(trained) >= BEFORE_MIN_WEEKS and before >= RAMP_MIN_BASELINE_HOURS
+        if known and ridden < OFF_WEEK_SHARE * before:
+            weeks_off = weeks_off + 1 if share < 1 else 1
+            share, settling = max(RETURN_FLOOR, share - OFF_WEEK_LOSS), None
+            held.append(ridden)
+        elif share < 1:
+            if ridden >= RETURN_WEEK_SHARE * share * before:
+                share *= 1 + RETURN_GROWTH
+                held = []
+            else:
+                held.append(ridden)
+            if share >= RETURN_DONE:
+                share, settling = 1.0, 0
+        elif settling is not None and settling < RETURN_SETTLES_WEEKS - 1:
+            settling += 1
+        else:
+            settling = None
+            if ridden:
+                trained = [*trained, ridden][-BEFORE_WEEKS:]
+        lately = held[-HISTORY_WEEKS:]
+        if len(lately) == HISTORY_WEEKS and all(lately):
+            if sum(lately) / HISTORY_WEEKS >= RAMP_MIN_BASELINE_HOURS:
+                trained, held = lately[-BEFORE_WEEKS:], []
+                share, weeks_off = 1.0, 0
+    if share == 1 and settling is None:
+        return None
+    return Comeback(weeks_off, round(sum(trained) / len(trained), 1), share)
 
 
 def _autumn_break_taken(rows: Iterable[object], today: date) -> bool:
@@ -274,6 +388,17 @@ def training_phase(
     health: bool = False,
 ) -> TrainingPhase:
     rows = list(rows or [])
+    phase = _phase(today, race_dates, rows, latitude, health)
+    return replace(phase, comeback=comeback(rows, today))
+
+
+def _phase(
+    today: date,
+    race_dates: Iterable[object],
+    rows: list[object],
+    latitude: float | None,
+    health: bool,
+) -> TrainingPhase:
     races = sorted({d for d in (_as_date(r) for r in race_dates or []) if d})
     upcoming = [d for d in races if d >= today]
     past = [d for d in races if d < today]
@@ -346,6 +471,20 @@ def training_phase(
     )
 
 
+def _comeback_line(back: Comeback) -> str:
+    """Why these weeks are lighter than before, for the writer to plan and say."""
+    weeks = "1 week" if back.weeks_off == 1 else f"{back.weeks_off} weeks"
+    return (
+        f"- Load rhythm: on the way back after {weeks} with little or no training on "
+        f"record. Before that it was about {back.before_hours:g} h a week; this week "
+        f"is worth about {round(100 * back.share)} % of it, and each week trained adds "
+        "about a tenth until the earlier volume is reached. Start with easy sessions, "
+        "volume before intensity. The lighter start is on purpose: when you explain "
+        "these weeks, say so and name the time off. If the athlete says they trained "
+        "without recording it, or that they are ill or injured, that counts first."
+    )
+
+
 def training_phase_section(phase: TrainingPhase) -> str:
     """The phase as a prompt block every plan writer plans inside."""
     lines = [
@@ -362,7 +501,13 @@ def training_phase_section(phase: TrainingPhase) -> str:
     elif phase.focus:
         lines.append(f"- Focus this month: {phase.focus}.")
     rhythm = phase.rhythm
-    if not any(rhythm.weekly_hours):
+    if (
+        phase.comeback is not None
+        and phase.comeback.share < 1
+        and phase.phase not in (TRANSITION, TAPER)
+    ):
+        lines.append(_comeback_line(phase.comeback))
+    elif not any(rhythm.weekly_hours):
         # A new account: the plan rests on four onboarding answers, and the
         # dashboard tells the athlete week one is moderate (ai-trainer-ops#89).
         # In every phase: "at most one harder session" holds a transition's
