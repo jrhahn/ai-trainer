@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -72,6 +73,9 @@ GERMAN = {
     "Has trained to a structured plan with intervals before": (
         "Du hast schon nach einem strukturierten Plan mit Intervallen trainiert"
     ),
+    "Has fresh legs again the day after a hard session": (
+        "Du hast am Tag nach einer harten Einheit wieder frische Beine"
+    ),
     _RATIONALE: (
         "Eine Annahme aus deinen Antworten beim Start. Deine Antwort und die "
         "ersten Fahrten prüfen sie."
@@ -117,8 +121,9 @@ def _clean(value: object, limit: int) -> str:
     return text if 0 < len(text) <= limit else ""
 
 
-def parse(raw: object) -> list[StartingHypothesis]:
-    """The usable starting hypotheses in a model reply, at most ``MAX_STARTING``.
+def parse(raw: object, *, without: Collection[str] = ()) -> list[StartingHypothesis]:
+    """The usable starting hypotheses in a model reply, at most ``MAX_STARTING``,
+    none in a category in ``without``: one the rides on record already answer.
 
     One per category. A hypothesis is dropped whole when any part does not fit:
     a statement too long to ever recur, a question too long to read on a phone,
@@ -143,6 +148,7 @@ def parse(raw: object) -> list[StartingHypothesis]:
                 options.append({"label": label, "stance": stance})
         if (
             category not in CATEGORIES
+            or category in without
             or category in seen
             or not statement
             or not is_falsifiable_statement(statement)
@@ -161,8 +167,12 @@ def parse(raw: object) -> list[StartingHypothesis]:
     return found
 
 
-def fallback(answers: dict, language: str | None) -> list[StartingHypothesis]:
-    """Two fixed starting hypotheses, worded for the stated level."""
+def fallback(
+    answers: dict, language: str | None, *, volume_known: bool = False
+) -> list[StartingHypothesis]:
+    """Two fixed starting hypotheses, worded for the stated level. With
+    ``volume_known``, the rides on record say how much the athlete trains, and
+    recovery is asked about instead."""
     german = language == "German"
     level = str(answers.get("level") or "").lower()
     hours = {"beginner": "under 3", "advanced": "over 6"}.get(level, "3 to 6")
@@ -210,7 +220,24 @@ def fallback(answers: dict, language: str | None) -> list[StartingHypothesis]:
             },
         ],
     )
-    return [volume, experience]
+    recovery = StartingHypothesis(
+        category="recovery",
+        statement="Has fresh legs again the day after a hard session",
+        question=(
+            "Wie fühlen sich deine Beine am Tag nach einer harten Einheit an?"
+            if german
+            else "How do your legs feel the day after a hard session?"
+        ),
+        options=[
+            {
+                "label": "Wieder frisch" if german else "Fresh again",
+                "stance": "confirms",
+            },
+            {"label": "Noch schwer" if german else "Still heavy", "stance": "refutes"},
+            {"label": "Mal so, mal so" if german else "It varies", "stance": "neutral"},
+        ],
+    )
+    return [recovery if volume_known else volume, experience]
 
 
 async def store(
