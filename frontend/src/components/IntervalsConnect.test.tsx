@@ -332,7 +332,7 @@ describe('IntervalsConnect', () => {
   })
 })
 
-describe('connecting takes the last six weeks in (ai-trainer-ops#306)', () => {
+describe('connecting takes the last six months in (ai-trainer-ops#306)', () => {
   afterEach(() => {
     vi.useRealTimers()
   })
@@ -414,6 +414,19 @@ describe('connecting takes the last six weeks in (ai-trainer-ops#306)', () => {
     render(<IntervalsConnect />)
 
     expect(await screen.findByText('Importing… 3 of 10 activities')).toBeInTheDocument()
+  })
+
+  it.each(['interrupted', 'error'])('goes on with an import that ended as %s', async (status) => {
+    useAppStore.setState({ intervalsConnection: { athleteId: '0', keyHint: null } })
+    mockImportProgress.mockResolvedValueOnce({ ...IMPORT, status, total: 90, processed: 50, imported: 50 })
+    mockImportProgress.mockResolvedValue({ ...IMPORT, total: 90, processed: 50, imported: 50 })
+    mockStartImport.mockResolvedValue({ status: 'started' })
+    render(<IntervalsConnect />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue the import' }))
+
+    expect(mockStartImport).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Continue the import' })).not.toBeInTheDocument())
   })
 
   it('stops following the import of a connection it disconnects (review of #1178)', async () => {

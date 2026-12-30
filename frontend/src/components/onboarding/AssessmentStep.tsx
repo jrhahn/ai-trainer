@@ -67,7 +67,7 @@ export default function AssessmentStep({
                 <div>
                   <p className="font-semibold text-sm text-gray-900">{t('Connect intervals.icu')}</p>
                   <p className="text-xs text-gray-500 mt-1">
-                    {t('Analyses your last 7 rides with your intervals.icu API key.')}
+                    {t('Imports your rides of the last six months and builds your plan from them.')}
                   </p>
                   <p className="text-xs text-gray-500 mt-1">
                     {t('On Strava? Connect your Garmin, Wahoo or other device to intervals.icu (free) as well: rides that come only through Strava do not reach us.')}

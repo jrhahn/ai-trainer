@@ -41,7 +41,7 @@ test('a refused intervals.icu key is not shown as connected', async ({ page }) =
   for (let step = 0; step < 3; step++) await next.click()
 
   // Step 4: the option's name is its whole card, so it is found by its own line.
-  const intervals = page.getByRole('button', { name: 'Analyses your last 7 rides with your intervals', exact: false })
+  const intervals = page.getByRole('button', { name: 'Imports your rides of the last six months', exact: false })
   await intervals.click()
   await expect(intervals).toHaveAttribute('aria-pressed', 'true')
   const key = page.getByLabel('API Key', { exact: true })

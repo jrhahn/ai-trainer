@@ -65,6 +65,15 @@ async def mark_rebuilt(
         await db.flush()
 
 
+# The athletes whose plan is being generated on their own request right now, in
+# this process alone (docs/multi_replica.md). An import that ends meanwhile asks.
+_generating: set[str] = set()
+
+
+def is_generating(user_id: str) -> bool:
+    return user_id in _generating
+
+
 async def generate_plan_for_user(
     db: AsyncSession, user: models.User, timezone_name: str | None
 ) -> list[dict]:
@@ -74,7 +83,12 @@ async def generate_plan_for_user(
     rebuilds are used up, :class:`PlanGenerationFailed` when the model's answer
     is no plan, and lets ``AIRateLimitError`` through.
     """
-    return (await rebuild_plan(db, user, timezone_name, source="generate")).plan
+    user_id = user.id
+    _generating.add(user_id)
+    try:
+        return (await rebuild_plan(db, user, timezone_name, source="generate")).plan
+    finally:
+        _generating.discard(user_id)
 
 
 async def rebuild_plan(

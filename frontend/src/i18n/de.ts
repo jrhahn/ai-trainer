@@ -532,8 +532,9 @@ export const DE: Record<string, string> = {
   'How should we assess your fitness?': 'Wie sollen wir deine Fitness einschätzen?',
   'Choose one. Both lead to your plan.': 'Wähl eins von beiden. Beide führen zu deinem Plan.',
   'Connect intervals.icu': 'intervals.icu verbinden',
-  'Analyses your last 7 rides with your intervals.icu API key.':
-    'Wertet deine letzten 7 Fahrten mit deinem intervals.icu-API-Schlüssel aus.',
+  'Imports your rides of the last six months and builds your plan from them.':
+    'Importiert deine Fahrten der letzten sechs Monate und baut deinen Plan daraus.',
+  'Continue the import': 'Import fortsetzen',
   'On Strava? Connect your Garmin, Wahoo or other device to intervals.icu (free) as well: rides that come only through Strava do not reach us.':
     'Bei Strava? Verbinde auch dein Garmin, Wahoo oder anderes Gerät mit intervals.icu (kostenlos): Fahrten, die nur über Strava kommen, erreichen uns nicht.',
   'Connect with Strava': 'Mit Strava verbinden',
@@ -575,7 +576,7 @@ export const DE: Record<string, string> = {
   Assessment: 'Einschätzung',
   'Race Date': 'Renndatum',
   'Max HR': 'Max. HF',
-  'intervals.icu (last 7 rides)': 'intervals.icu (letzte 7 Fahrten)',
+  'intervals.icu (last 6 months)': 'intervals.icu (letzte 6 Monate)',
   'Strava (last 7 rides)': 'Strava (letzte 7 Fahrten)',
   Manual: 'Manuell',
   cycling: 'Radfahren',

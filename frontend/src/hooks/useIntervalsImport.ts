@@ -29,7 +29,7 @@ export function importBusy(progress: ImportProgress | null | undefined): boolean
  * An intervals.icu import, followed one progress question at a time.
  *
  * Started by the cold-start note's button (24 months) and by a connect (six
- * weeks and the coach's one look, ai-trainer-ops#306). Asked about once as a
+ * months and the coach's one look, ai-trainer-ops#306). Asked about once as a
  * page that shows it appears, so an import still running, or one a restart cut
  * short, shows after a reload as well (ai-trainer-ops#284). The progress lives
  * in the store: the dashboard's own analysis waits while an import runs.

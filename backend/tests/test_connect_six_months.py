@@ -1,0 +1,374 @@
+"""Connecting intervals.icu imports six months of rides.
+
+With six weeks the fitness value started from zero at the window's edge and
+stayed at two thirds of what it should be: a trained athlete read as untrained
+and very tired in the first weeks.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import date, timedelta
+
+import httpx
+import pytest
+from sqlalchemy import delete
+
+import crud
+import models
+from routers import intervals as intervals_router
+from services import (
+    activity_sync,
+    history_review,
+    import_jobs,
+    intervals_service,
+    plan_generation,
+    ride_ingest,
+)
+from services.dates import app_today
+from services.intervals_service import IntervalsDataUnavailable
+from tests.conftest import TestSessionLocal
+from tests.test_activity_sync import _create_user
+
+HOUR = {"watts": [200] * 61, "time": list(range(0, 3601, 60))}
+
+
+class Provider:
+    """intervals.icu with a ride every other day for two years, newest first."""
+
+    def __init__(self, monkeypatch) -> None:
+        today = app_today()
+        self.rides = [
+            {
+                "id": f"i{n}",
+                "name": f"Ride {n}",
+                "type": "Ride",
+                "start_date_local": f"{today - timedelta(days=n)}T08:00:00",
+                "moving_time": 3600,
+            }
+            for n in range(1, 730, 2)
+        ]
+        self.fetched: list[str] = []
+        self.failures: dict[str, list[BaseException]] = {}
+        self.running = self.most_at_once = 0
+        monkeypatch.setattr(intervals_router, "fetch_recent_activities", self.listing)
+        monkeypatch.setattr(intervals_router, "fetch_activity_detail", self.detail)
+        monkeypatch.setattr(intervals_router, "fetch_activity_streams", self.streams)
+        monkeypatch.setattr(intervals_router, "FETCH_PAUSE_S", 0)
+
+    async def listing(self, *_args, oldest: date, newest: date):
+        return [
+            ride
+            for ride in self.rides
+            if oldest.isoformat() <= ride["start_date_local"][:10] <= newest.isoformat()
+        ]
+
+    async def detail(self, _api_key, raw_id):
+        self.fetched.append(raw_id)
+        self.running += 1
+        self.most_at_once = max(self.most_at_once, self.running)
+        await asyncio.sleep(0)
+        self.running -= 1
+        if self.failures.get(raw_id):
+            raise self.failures[raw_id].pop(0)
+        return {"average_watts": 200}
+
+    async def streams(self, *_args):
+        return dict(HOUR)
+
+
+@pytest.fixture
+def provider(monkeypatch):
+    intervals_router._intervals_import_progress.clear()
+    return Provider(monkeypatch)
+
+
+async def _import(user_id: str, days: int, **kwargs) -> dict:
+    today = app_today()
+    await intervals_router.run_intervals_import(
+        user_id=user_id,
+        api_key="secret",
+        athlete_id="0",
+        oldest=today - timedelta(days=days),
+        newest=today + timedelta(days=1),
+        ftp=250,
+        **kwargs,
+    )
+    return intervals_router._intervals_import_progress[user_id]
+
+
+async def _fitness(user_id: str) -> tuple[float, int]:
+    async with TestSessionLocal() as db:
+        rows = await crud.get_all_ride_metrics_ordered(db, user_id)
+    return rows[-1].ctl_after, len(rows)
+
+
+@pytest.mark.asyncio
+async def test_the_connect_window_gives_the_fitness_of_the_whole_history(provider):
+    whole = await _create_user(email="whole@example.com")
+    connect = await _create_user(email="connect@example.com")
+    six_weeks = await _create_user(email="six-weeks@example.com")
+
+    await _import(whole, 730)
+    await _import(connect, intervals_router.CONNECT_IMPORT_DAYS)
+    await _import(six_weeks, 42)
+
+    true_ctl, _ = await _fitness(whole)
+    ctl, rides = await _fitness(connect)
+    assert rides > 90
+    assert ctl == pytest.approx(true_ctl, rel=0.03)
+    # What the window was before: the reason for this one.
+    assert (await _fitness(six_weeks))[0] < 0.7 * true_ctl
+
+
+@pytest.mark.asyncio
+async def test_rides_are_fetched_side_by_side_and_counted(provider):
+    user_id = await _create_user(email="parallel@example.com")
+
+    progress = await _import(user_id, 183)
+
+    assert 1 < provider.most_at_once <= intervals_router.IMPORT_PARALLEL
+    listed = len(provider.fetched)
+    assert listed == len(set(provider.fetched)) > 90
+    assert (progress["total"], progress["processed"], progress["imported"]) == (
+        listed,
+        listed,
+        listed,
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_passing_failure_is_asked_again(provider):
+    user_id = await _create_user(email="again@example.com")
+    provider.failures["i5"] = [
+        IntervalsDataUnavailable("busy", status_code=429, retry_after=1),
+        IntervalsDataUnavailable("down", status_code=503),
+    ]
+
+    progress = await _import(user_id, 21)
+
+    assert progress["status"] == "done"
+    assert progress["failed_activities"] == []
+    assert provider.fetched.count("i5") == 3
+
+
+@pytest.mark.asyncio
+async def test_an_outage_of_one_ride_skips_it_as_before(provider):
+    user_id = await _create_user(email="outage@example.com")
+    provider.failures["i5"] = [
+        IntervalsDataUnavailable("down", status_code=503) for _ in range(3)
+    ]
+
+    progress = await _import(user_id, 21)
+
+    assert progress["status"] == "done"
+    assert progress["skipped"] == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("retry_after", "asked"), [(1, 3), (36_000, 1)])
+async def test_a_rate_limit_that_stays_ends_the_import_and_the_next_goes_on(
+    provider, monkeypatch, retry_after, asked
+):
+    """What is stored is not fetched again, and the counts are of the whole."""
+    monkeypatch.setattr(intervals_router, "IMPORT_BATCH", 10)
+    user_id = await _create_user(email=f"limit-{asked}@example.com")
+    # The 15th ride back: the first batch is stored, the second is cut short.
+    provider.failures["i29"] = [
+        IntervalsDataUnavailable("limit", status_code=429, retry_after=retry_after)
+        for _ in range(3)
+    ]
+
+    progress = await _import(user_id, 60)
+
+    assert progress["status"] == "error"
+    assert progress["error"] == import_jobs.IMPORT_ERRORS["unavailable"]
+    assert progress["imported"] == 10
+    assert provider.fetched.count("i29") == asked
+
+    provider.failures.clear()
+    provider.fetched.clear()
+    progress = await _import(user_id, 60)
+
+    assert progress["status"] == "done"
+    assert (progress["total"], progress["processed"], progress["imported"]) == (
+        30,
+        30,
+        30,
+    )
+    assert len(provider.fetched) == 20
+    continued = await _fitness(user_id)
+
+    # As one import in one go leaves it, and a finished one fetches all again.
+    at_once = await _create_user(email=f"once-{asked}@example.com")
+    provider.fetched.clear()
+    await _import(at_once, 60)
+    assert await _fitness(at_once) == continued
+    await _import(at_once, 60)
+    assert len(provider.fetched) == 60
+
+
+@pytest.mark.asyncio
+async def test_the_calls_keep_their_distance_and_wait_when_told(monkeypatch):
+    now, slept = [100.0], []
+
+    async def sleep(seconds):
+        slept.append(round(seconds, 3))
+
+    monkeypatch.setattr(intervals_service.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(intervals_service.asyncio, "sleep", sleep)
+    pace = intervals_service.Pace(calls_per_second=8)
+    for _ in range(3):
+        await pace.turn()
+    assert slept == [0.125, 0.25]
+
+    pace.hold(30)
+    await pace.turn()
+    assert slept[-1] == 30
+    now[0] += 60
+    await pace.turn()
+    assert len(slept) == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("headers", "seconds"),
+    [({"Retry-After": "7"}, 7), ({}, 1), ({"Retry-After": "soon"}, 1)],
+)
+async def test_a_refused_call_holds_the_others(monkeypatch, headers, seconds):
+    held: list[float] = []
+    monkeypatch.setattr(intervals_service.PACE, "hold", held.append)
+
+    async def refuse(*_args, **_kwargs):
+        return httpx.Response(429, headers=headers)
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", refuse)
+    with pytest.raises(IntervalsDataUnavailable) as caught:
+        await intervals_service.fetch_activity_detail("key", "i1")
+
+    assert caught.value.retry_after == seconds
+    assert held == [seconds]
+
+
+async def _state(user_id: str, *, plan: bool, onboarded: bool) -> None:
+    async with TestSessionLocal() as db:
+        user = await db.get(models.User, user_id)
+        user.is_onboarded = onboarded
+        await db.execute(
+            delete(models.TrainingPlan).where(models.TrainingPlan.user_id == user_id)
+        )
+        if plan:
+            await crud.upsert_training_plan(
+                db, user_id, [{"date": app_today().isoformat(), "workoutType": "rest"}]
+            )
+        await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_the_rebuild_waits_for_the_first_plan_and_message(monkeypatch):
+    """An import that ends while the first plan is written rebuilds it after
+    the onboarding, instead of finding no plan and leaving the partial one."""
+    user_id = await _create_user(email="waits@example.com")
+    await _state(user_id, plan=False, onboarded=False)
+    monkeypatch.setattr(plan_generation, "_generating", {user_id})
+    looks = 0
+
+    async def sleep(_seconds):
+        nonlocal looks
+        looks += 1
+        if looks == 3:
+            plan_generation._generating.discard(user_id)
+            await _state(user_id, plan=True, onboarded=False)
+        if looks == 5:
+            await _state(user_id, plan=True, onboarded=True)
+
+    monkeypatch.setattr(history_review.asyncio, "sleep", sleep)
+    await history_review.let_onboarding_finish(TestSessionLocal, user_id)
+    assert looks == 5
+
+
+@pytest.mark.asyncio
+async def test_with_no_plan_on_the_way_there_is_nothing_to_wait_for(monkeypatch):
+    user_id = await _create_user(email="nothing@example.com")
+    await _state(user_id, plan=False, onboarded=False)
+    looks = 0
+
+    async def sleep(_seconds):
+        nonlocal looks
+        looks += 1
+
+    monkeypatch.setattr(history_review.asyncio, "sleep", sleep)
+    await history_review.let_onboarding_finish(TestSessionLocal, user_id)
+    assert looks == 1
+
+
+@pytest.mark.asyncio
+async def test_an_onboarding_left_open_does_not_hold_the_import_for_ever(monkeypatch):
+    user_id = await _create_user(email="left@example.com")
+    await _state(user_id, plan=True, onboarded=False)
+    monkeypatch.setattr(history_review, "ONBOARDING_WAIT_S", 0.05)
+    monkeypatch.setattr(history_review, "ONBOARDING_LOOK_S", 0.01)
+    await asyncio.wait_for(
+        history_review.let_onboarding_finish(TestSessionLocal, user_id), 5
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_generation_is_known_while_it_runs(monkeypatch):
+    user = models.User(id="u-generating")
+    seen = []
+
+    async def rebuild(*_args, **_kwargs):
+        seen.append(plan_generation.is_generating(user.id))
+        raise RuntimeError("model down")
+
+    monkeypatch.setattr(plan_generation, "rebuild_plan", rebuild)
+    with pytest.raises(RuntimeError):
+        await plan_generation.generate_plan_for_user(None, user, None)
+    assert seen == [True]
+    assert not plan_generation.is_generating(user.id)
+
+
+@pytest.mark.asyncio
+async def test_the_sync_and_the_longer_import_add_no_ride_twice(provider, monkeypatch):
+    provider.rides = provider.rides[:110]
+    user_id = await _create_user(
+        email="twice@example.com",
+        intervals=True,
+        intervals_cursor=intervals_service.intervals_activity_id("before all"),
+    )
+
+    async def listed(*_args, oldest: date, newest: date):
+        return await provider.listing(oldest=oldest, newest=newest)
+
+    async def review(*_args, **_kwargs):
+        return "ok", []
+
+    monkeypatch.setattr(activity_sync, "fetch_recent_intervals_activities", listed)
+    monkeypatch.setattr(
+        activity_sync, "fetch_intervals_activity_detail", provider.detail
+    )
+    monkeypatch.setattr(
+        activity_sync, "fetch_intervals_activity_streams", provider.streams
+    )
+    monkeypatch.setattr(ride_ingest, "review_matched_ride_and_adapt", review)
+
+    async def sync() -> int:
+        async with TestSessionLocal() as db:
+            user = await crud.get_user_by_id(db, user_id)
+            result = await activity_sync.sync_intervals_for_user(db, user)
+            await db.commit()
+        return result.imported
+
+    assert await sync() == 15
+    await _import(user_id, intervals_router.CONNECT_IMPORT_DAYS)
+    assert (await _fitness(user_id))[1] == 92
+    assert await sync() == 0
+
+    await _import(user_id, 730)
+
+    ctl, rides = await _fitness(user_id)
+    assert rides == len(provider.rides)
+    at_once = await _create_user(email="at-once@example.com")
+    await _import(at_once, 730)
+    assert (ctl, rides) == await _fitness(at_once)

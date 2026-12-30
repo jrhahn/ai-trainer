@@ -52,7 +52,7 @@ export default function SummaryStep({
               // Fitness", not "general fitness" (review of 2026-11-01, ai-trainer-ops#338 A16).
               [t('Goal'), t(GOAL_LABEL[form.trainingGoal])],
               [t('Training days'), WEEKDAYS.filter((d) => form.trainingDays.includes(d.value)).map((d) => t(d.label)).join(' ')],
-              [t('Assessment'), t(form.assessmentMethod === 'intervals' ? 'intervals.icu (last 7 rides)' : form.assessmentMethod === 'strava' ? 'Strava (last 7 rides)' : 'Manual')],
+              [t('Assessment'), t(form.assessmentMethod === 'intervals' ? 'intervals.icu (last 6 months)' : form.assessmentMethod === 'strava' ? 'Strava (last 7 rides)' : 'Manual')],
               ...(form.raceDate ? [[t('Race Date'), formatLongDate(parseLocalDate(form.raceDate), language)]] : []),
               ...(form.fitnessLevel ? [[t('Fitness Level'), t(form.fitnessLevel)]] : []),
               ...(form.currentFTP ? [['FTP', `${form.currentFTP}W`]] : []),

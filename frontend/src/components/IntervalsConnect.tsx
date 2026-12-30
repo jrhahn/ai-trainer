@@ -105,7 +105,7 @@ export default function IntervalsConnect({ onChange }: { onChange?: () => void }
       try {
         const check = await checkIntervals(authToken)
         setKeyCheck(check)
-        // A key that finds rides takes the last six weeks in at once, and the
+        // A key that finds rides takes the last six months in at once, and the
         // coach looks at them: connecting used to change nothing anyone could
         // see (ai-trainer-ops#306).
         if (check.usable > 0) void connectImport.start(startIntervalsConnectImport)
@@ -183,6 +183,17 @@ export default function IntervalsConnect({ onChange }: { onChange?: () => void }
               <p className="text-sm text-gray-500">{keyCheckText(keyCheck, t)}</p>
             )}
             <IntervalsImportStatus intervalsImport={connectImport} />
+            {/* Cut short, it goes on where it stopped: what is stored is not
+                fetched again. */}
+            {(connectImport.progress?.status === 'interrupted' || connectImport.progress?.status === 'error') && (
+              <button
+                type="button"
+                onClick={() => void connectImport.start(startIntervalsConnectImport)}
+                className="min-h-11 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+              >
+                {t('Continue the import')}
+              </button>
+            )}
             {keyCheck === 'rejected' && (
               <p role="alert" className="text-sm text-red-700">
                 {t('intervals.icu did not accept this key. Disconnect, copy the whole API key again and reconnect.')}

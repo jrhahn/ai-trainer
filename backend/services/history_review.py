@@ -2,7 +2,7 @@
 
 Connecting intervals.icu in Settings checked the key and nothing more: the
 rides came in on the next dashboard visit, unseen, and the plan was only read
-again (ai-trainer-ops#306). The connect imports the last weeks
+again (ai-trainer-ops#306). The connect imports the last months
 (``routers.intervals``), and the coach looked at them once and adapted the
 coming days. The owner's answer on #136, 2026-10-26, (c): the connect rebuilds
 the whole plan at once from the new history, through the generation the night
@@ -13,10 +13,12 @@ history: one change, told once, not a second one in the morning.
 
 from __future__ import annotations
 
+import asyncio
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import crud
 import models
@@ -32,11 +34,11 @@ REBUILT_FOR = "history"
 # import, and silence read as nothing having happened.
 REBUILT_UNCHANGED = {
     "German": (
-        "Ich habe deinen Plan aus deinen Fahrten der letzten Wochen neu aufgebaut. "
+        "Ich habe deinen Plan aus deinen Fahrten der letzten Monate neu aufgebaut. "
         "Er ist dabei gleich geblieben, also bleibt er, wie er ist."
     ),
     "English": (
-        "I've rebuilt your plan from your rides of the last few weeks. It came out "
+        "I've rebuilt your plan from your rides of the last few months. It came out "
         "the same, so it stays as it is."
     ),
 }
@@ -45,11 +47,11 @@ REBUILT_UNCHANGED = {
 # silent (jrhahn/ai-trainer#664).
 REBUILT = {
     "German": (
-        "Ich habe deinen Plan aus deinen Fahrten der letzten Wochen neu aufgebaut. "
+        "Ich habe deinen Plan aus deinen Fahrten der letzten Monate neu aufgebaut. "
         "Was sich geändert hat, steht bei den Planänderungen."
     ),
     "English": (
-        "I've rebuilt your plan from your rides of the last few weeks. What changed "
+        "I've rebuilt your plan from your rides of the last few months. What changed "
         "is listed under the plan changes."
     ),
 }
@@ -80,6 +82,40 @@ async def _advance_cursor(db: AsyncSession, user: models.User, newest: dict) -> 
         if started and started > (newest.get("start_date_local") or ""):
             return
     user.last_intervals_activity_id = newest["id"]
+
+
+# How long the end of an import waits for an onboarding in progress, and how
+# often it looks. Writing the first plan and the first message takes about half
+# a minute.
+ONBOARDING_WAIT_S = 120.0
+ONBOARDING_LOOK_S = 2.0
+
+
+async def let_onboarding_finish(
+    session_maker: async_sessionmaker[AsyncSession], user_id: str
+) -> None:
+    """Return once no first plan is being written for this athlete.
+
+    A connect in the onboarding runs beside it. An import that ended while the
+    first plan was being generated found no plan to rebuild, and that plan
+    stood on the part of the history that was there when it was begun. So the
+    rebuild waits for the plan and for the coach's first message, which comes
+    first. With no plan and none on the way there is nothing to wait for: the
+    generation still to come reads the whole import. Asked twice, because a
+    generated plan is committed a moment after the generation ends.
+    """
+    deadline = time.monotonic() + ONBOARDING_WAIT_S
+    idle = 0
+    while time.monotonic() < deadline:
+        async with session_maker() as db:
+            user = await crud.get_user_by_id(db, user_id)
+            if user is None or user.is_onboarded:
+                return
+            planned = await crud.get_training_plan(db, user_id) is not None
+        idle = 0 if planned or plan_generation.is_generating(user_id) else idle + 1
+        if idle == 2:
+            return
+        await asyncio.sleep(ONBOARDING_LOOK_S)
 
 
 async def rebuild_from_imported_rides(
