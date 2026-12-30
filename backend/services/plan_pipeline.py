@@ -1489,8 +1489,10 @@ def _with_class_watts(day: dict, ftp: float | None) -> dict:
 
 # The writers whose sessions a long-ride day widens (ai-trainer-ops#391 C3):
 # the plan's own writers. Not the athlete's edit of a day (their length is
-# theirs), and not the writers that only hold, restore or mark sessions, whose
-# changed days would otherwise be lengthened on the way.
+# theirs), nor the chat, where the reply has just named a length: a ride made
+# easy on a sore knee came back half an hour longer at its upper end
+# (ai-trainer-ops#427). And not the writers that only hold, restore or mark
+# sessions, whose changed days would otherwise be lengthened on the way.
 LONG_RIDE_WRITERS = frozenset(
     {
         "generate",
@@ -1500,7 +1502,6 @@ LONG_RIDE_WRITERS = frozenset(
         "adapt",
         "auto_adapt",
         "ride_review",
-        "coach_chat",
         "next_ride",
     }
 )
@@ -1518,31 +1519,26 @@ async def _with_long_ride_windows(
     *,
     asked: set,
     base_by_key: dict,
-    trigger: str,
     today: str,
 ) -> list[dict]:
     """``plan`` with the endurance rides this write asks for on a long-ride day
     set to the long-ride window (``domain.ride_terrain``, ai-trainer-ops#391 C3).
 
     Not a session this write made shorter than it was: a ride cut for time
-    stays cut. Nor a chat session shorter than the window: the coach wrote the
-    length the athlete asked for (review of PR #1451). Nor in a week that is
-    meant to be light, or past the hours the athlete stated for the week
-    (``ride_terrain.with_long_ride_windows``). The athlete's history is read
-    only when a session is left to widen on a weekend.
+    stays cut. Nor in a week that is meant to be light, or past the hours the
+    athlete stated for the week (``ride_terrain.with_long_ride_windows``). The
+    athlete's history is read only when a session is left to widen on a weekend.
     """
 
     def upper(day: dict) -> int | None:
         return duration_range(day)[1]
 
-    def wanted_short(day: dict) -> bool:
+    def shortened(day: dict) -> bool:
         before = base_by_key.get(_key(day))
         now = upper(day)
-        if now is None:
-            return False
-        if isinstance(before, dict) and (upper(before) or 0) > now:
-            return True
-        return trigger == "coach_chat" and now < ride_terrain.LONG_RIDE_WINDOW[0]
+        return (
+            now is not None and isinstance(before, dict) and (upper(before) or 0) > now
+        )
 
     widen = {
         _key(day)
@@ -1551,7 +1547,7 @@ async def _with_long_ride_windows(
         and _key(day) in asked
         and str(day.get("date") or "") >= today
         and ride_terrain.weekday_name(day.get("date")) in ride_terrain.WEEKEND
-        and not wanted_short(day)
+        and not shortened(day)
     }
     if not widen:
         return plan
@@ -1701,7 +1697,6 @@ async def _enforce_and_persist(
             proposed_plan,
             asked=asked,
             base_by_key=base_by_key,
-            trigger=source.trigger,
             today=today,
         )
     enforced = sanitize_plan_for_constraints(proposed_plan, constraints)
