@@ -125,6 +125,11 @@ def test_the_prompt_tells_the_two_cases_apart():
     # The hours are asked about until the rides say them.
     assert "None about weekly_volume" not in few
     assert "None about weekly_volume" in known
+    # A few minutes a week round to 0.0: known too, as the parser reads it.
+    barely = prompts.opening_message_system(
+        "German", "cycling", {"sessions": 3, "hoursPerWeek": 0.0}
+    )
+    assert "None about weekly_volume" in barely
 
 
 async def _store_rides(days_back) -> None:

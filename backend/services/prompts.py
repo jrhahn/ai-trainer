@@ -1925,7 +1925,7 @@ def opening_message_system(
     """
     volume = (
         " None about weekly_volume: the rides already say it."
-        if (ridden or {}).get("hoursPerWeek")
+        if (ridden or {}).get("hoursPerWeek") is not None
         else ""
     )
     return (
