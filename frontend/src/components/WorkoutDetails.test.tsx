@@ -68,6 +68,14 @@ describe('WorkoutDetails', () => {
     )
   })
 
+  it('notes a recovery week over its target hours (ai-trainer-ops#419)', () => {
+    renderDetails({ priorNotes: ['recovery-week'] })
+
+    expect(screen.getByTestId('prior-note')).toHaveTextContent(
+      'Planning rule not met: a recovery week with more hours than it should have.',
+    )
+  })
+
   it('notes intensity in a stated illness (ai-trainer-ops#112)', () => {
     renderDetails({ priorNotes: ['illness', 'lasting-tiredness'] })
 

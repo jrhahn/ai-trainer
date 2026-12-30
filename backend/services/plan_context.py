@@ -324,6 +324,7 @@ async def prior_inputs(db, user_id: str, today, activity_rows: list) -> dict | N
     user = await crud.get_user_by_id(db, user_id)
     if user is None:
         return None
+    back = training_phase.comeback(activity_rows, today)
     return {
         "weekly_hours": user.weekly_hours,
         "training_days": user.training_days,
@@ -335,9 +336,22 @@ async def prior_inputs(db, user_id: str, today, activity_rows: list) -> dict | N
         # from it even when the plan does not depart from anything yet.
         "states": await crud.list_relevant_states(db, user_id, today),
         "longest_ride": plan_priors.longest_ride_minutes(activity_rows, today),
+        # The level the season plan starts the way back after a break from (#431).
+        "return_hours": back.hours if back is not None else None,
         # What is already done this calendar week, for the stated hours (#116).
         "done_minutes_by_date": plan_priors.recorded_minutes_by_date(
             activity_rows, today
+        ),
+        # The recovery weeks and their hours, which a plan is held to (#419).
+        "recovery_weeks": season_plan.recovery_targets(
+            await season_weeks_for_user(db, user_id, today, activity_rows)
+        ),
+        # The calendar week before this one: a recovery week holds less (#419).
+        "last_week_minutes": round(
+            training_phase.load_rhythm(
+                activity_rows, today - timedelta(days=today.weekday())
+            ).weekly_hours[-1]
+            * 60
         ),
     }
 

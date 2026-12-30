@@ -146,6 +146,13 @@
       "newest": 2025,
       "query": "TITLE_ABS:(\"pre-competition\" OR precompetition OR \"pre-race\" OR priming OR \"pre-load\" OR \"race week\") AND TITLE_ABS:(endurance OR cycling OR cyclist* OR running OR runner*)"
     },
+    "recovery-week": {
+      "rule": "A recovery week holds no more than about 65 % of the reference hours, the top of its target, and no more than the week before it.",
+      "evidence": "heuristic",
+      "sources": [],
+      "newest": 2025,
+      "query": "TITLE_ABS:(deload* OR \"recovery week\" OR \"recovery weeks\" OR \"unloading week\" OR \"recovery microcycle\") AND TITLE_ABS:(endurance OR cycling OR cyclist* OR running OR athlete*)"
+    },
     "race-week": {
       "rule": "Nothing over three hours from seven to three days before a race.",
       "evidence": "heuristic",

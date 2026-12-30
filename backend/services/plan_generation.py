@@ -25,6 +25,7 @@ from services import (
     plan_inputs,
     plan_pipeline,
     rest_days,
+    summary_pipeline,
 )
 from services.dates import app_today, app_today_iso
 from services.llm import resolve_user_provider
@@ -59,14 +60,44 @@ async def rebuilds_left(
     )
 
 
+# Said once in the chat for a plan rebuilt without a record: the athlete may have
+# changed nothing that day, and the dashboard's notice goes after a few days.
+REBUILT_UNRECORDED = {
+    "German": (
+        "Ich habe deinen Plan einmal neu aufgebaut, damit er alle deine "
+        "Einstellungen, Ziele und Rennen berücksichtigt. Erledigte Einheiten und "
+        "Tage, die du selbst festgelegt hast, bleiben, wie sie sind."
+    ),
+    "English": (
+        "I've rebuilt your plan once, so that it takes in all your settings, goals "
+        "and races. Done sessions and days you set yourself stay as they are."
+    ),
+}
+
+
 async def mark_rebuilt(
     db: AsyncSession, user: models.User, reasons: list[str], at: str
 ) -> None:
     """Record that the plan was rebuilt for ``reasons`` (ai-trainer-ops#206)."""
     row = await crud.get_training_plan(db, user.id)
-    if row is not None:
-        plan_inputs.mark_rebuilt(row, reasons, at)
-        await db.flush()
+    if row is None:
+        return
+    plan_inputs.mark_rebuilt(row, reasons, at)
+    if plan_inputs.UNRECORDED in reasons:
+        language = (
+            await summary_pipeline.athlete_language_of(db, user.id)
+            or user.interface_language
+        )
+        await crud.create_chat_message(
+            db,
+            user.id,
+            role="assistant",
+            content=REBUILT_UNRECORDED.get(
+                language or "English", REBUILT_UNRECORDED["English"]
+            ),
+            timestamp=at,
+        )
+    await db.flush()
 
 
 # The athletes whose plan is being generated on their own request right now, in
@@ -172,9 +203,10 @@ async def rebuild_plan(
         rider_assessment = schemas.RiderAssessmentSchema.model_validate(
             user.rider_assessment, from_attributes=True
         ).model_dump(by_alias=True)
-    # Counted as they are read: rides an import stores while the model writes are
-    # not in this plan.
-    rides_read = await plan_inputs.count_rides(db, user.id)
+    # Kept as they are read: rides an import stores while the model writes are not
+    # in this plan, nor is a race added meanwhile. Recorded afterwards, that race
+    # counted as known and never reached the plan (ai-trainer-ops#429).
+    inputs_read = await plan_inputs.current_inputs(db, user)
     recent_metrics = await crud.get_ride_metrics_history(db, user.id, limit=30)
     metrics_section = ride_metrics_context_section(
         recent_metrics, timezone_name=timezone_name
@@ -257,7 +289,7 @@ async def rebuild_plan(
     )
     # What this plan was built from, so the dashboard can tell when the coach
     # has learned enough to offer a rebuild (ai-trainer-ops#158).
-    await plan_inputs.record(db, user, rides=rides_read)
+    await plan_inputs.record(db, user, inputs=inputs_read)
     row = await crud.get_training_plan(db, user.id)
     if row is not None:
         plan_inputs.count_rebuild(row, day)

@@ -118,8 +118,19 @@ def test_after_an_empty_week_the_restart_is_gentle():
     phase = tp.training_phase(june, [], _rides(june, [8, 8, 8, 8, 8, 8, 8, 0]))
     section = tp.training_phase_section(phase)
 
-    assert "Restart gently" in section
+    # From the volume before it, not back "over one to two weeks" (#431).
+    assert "on the way back after 1 week" in section
+    assert "about 90 % of it" in section
+    assert "Restart gently" not in section
     assert "Load may rise" not in section
+
+
+def test_without_an_earlier_volume_an_empty_week_restarts_gently():
+    """An hour a week says no level to come back to."""
+    june = date(2026, 6, 10)
+    phase = tp.training_phase(june, [], _rides(june, [1, 1, 1, 1, 1, 1, 1, 0]))
+
+    assert "Restart gently" in tp.training_phase_section(phase)
 
 
 def test_a_new_account_starts_with_a_moderate_week():
