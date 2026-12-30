@@ -259,8 +259,40 @@ def labelled_answers(shown: dict, language: str | None) -> dict:
     return labelled
 
 
-def build_facts(user: models.User, plan: list | None, today: date) -> dict:
-    """What the message may say: the onboarding answers and the first week."""
+def ridden_facts(rows: list, today: date) -> dict | None:
+    """What the rides an athlete connected before the first plan say, or ``None``
+    without any in the last weeks.
+
+    Someone who connects intervals.icu in the onboarding has weeks of rides on
+    record when the coach first speaks. The message said "there are no rides to
+    measure yet" all the same, and asked how many hours a week they ride.
+    ``hoursPerWeek`` only once the rides span enough to say (the same rule the
+    first rides are read by, ``starting_hypothesis_check.weekly_hours``).
+    """
+    since = today - timedelta(days=starting_hypothesis_check.WINDOW_DAYS - 1)
+    recent = [
+        (str(row.activity_date), row.duration_seconds or 0)
+        for row in rows
+        if since.isoformat() <= str(row.activity_date)[:10] <= today.isoformat()
+    ]
+    if not recent:
+        return None
+    facts: dict = {
+        "sessions": len(recent),
+        "inTheLastDays": starting_hypothesis_check.WINDOW_DAYS,
+        "longestMinutes": round(max(seconds for _, seconds in recent) / 60),
+    }
+    hours = starting_hypothesis_check.weekly_hours(recent, today)
+    if hours is not None:
+        facts["hoursPerWeek"] = round(hours * 2) / 2
+    return facts
+
+
+def build_facts(
+    user: models.User, plan: list | None, today: date, ridden: dict | None = None
+) -> dict:
+    """What the message may say: the onboarding answers, the rides that came in
+    with a connection (:func:`ridden_facts`) and the first week."""
     answers: dict = {"sports": list(user.sports or [])}
     if user.training_goal == "race" or user.race_date:
         answers["goal"] = "race"
@@ -298,6 +330,7 @@ def build_facts(user: models.User, plan: list | None, today: date) -> dict:
         # one for today in 1 of 4 German messages (ai-trainer-ops#230).
         "todayWeekday": schemas.WEEK_ORDER[today.weekday()].capitalize(),
         "firstWeek": days,
+        **({"ridden": ridden} if ridden else {}),
         "first_day_is_rest": first_day_is_rest,
         "first_day_reason": (
             ("not_a_training_day" if off_day else "eases_in")
@@ -343,8 +376,11 @@ def fixed_message(facts: dict, language: str | None) -> str:
     answers = facts.get("answers") or {}
     german = language == "German"
     days = answers.get("trainingDays") or []
+    ridden = facts.get("ridden")
     if german:
         built = ["deinen Antworten aus der Anmeldung"]
+        if ridden:
+            built.insert(0, "deinen Fahrten der letzten Wochen")
         if days:
             built.append("deinen Trainingstagen")
         if answers.get("goal") == "race":
@@ -352,8 +388,14 @@ def fixed_message(facts: dict, language: str | None) -> str:
         lines = [
             "Hallo! Dein erster Plan steht. Er beruht auf " + " und ".join(built) + ".",
             "",
-            "Ich kenne noch keine einzige Fahrt von dir, deshalb starten wir die erste "
-            "Woche bewusst locker: Die ersten Einheiten messen erst einmal, wo du stehst.",
+            (
+                "Aus deinen Aufzeichnungen sehe ich schon, was du zuletzt "
+                "trainiert hast, und daran knüpft die erste Woche an."
+                if ridden
+                else "Ich kenne noch keine einzige Fahrt von dir, deshalb starten wir "
+                "die erste Woche bewusst locker: Die ersten Einheiten messen erst "
+                "einmal, wo du stehst."
+            ),
         ]
         if facts.get("first_day_is_rest"):
             # The reason the facts give, as the model is told to (#230): "deshalb"
@@ -362,6 +404,8 @@ def fixed_message(facts: dict, language: str | None) -> str:
                 (
                     "Heute ist keiner deiner Trainingstage, also ein Ruhetag. "
                     if facts.get("first_day_reason") == "not_a_training_day"
+                    else "Der Plan beginnt heute mit einem Ruhetag. "
+                    if ridden
                     else "Heute ist deshalb ein Ruhetag. "
                 )
                 + "Wenn du lieber gleich loslegen willst, sag es mir einfach."
@@ -374,6 +418,8 @@ def fixed_message(facts: dict, language: str | None) -> str:
         ]
         return "\n".join(lines)
     built = ["your answers from sign-up"]
+    if ridden:
+        built.insert(0, "your rides of the last few weeks")
     if days:
         built.append("your training days")
     if answers.get("goal") == "race":
@@ -381,14 +427,21 @@ def fixed_message(facts: dict, language: str | None) -> str:
     lines = [
         "Hi! Your first plan is ready. It is built from " + " and ".join(built) + ".",
         "",
-        "I have not seen a single ride of yours yet, so the first week starts "
-        "deliberately easy: the first sessions measure where you are.",
+        (
+            "Your recordings already show me what you have been training, and "
+            "the first week picks up from there."
+            if ridden
+            else "I have not seen a single ride of yours yet, so the first week starts "
+            "deliberately easy: the first sessions measure where you are."
+        ),
     ]
     if facts.get("first_day_is_rest"):
         lines.append(
             (
                 "Today is not one of your training days, so it is a rest day. "
                 if facts.get("first_day_reason") == "not_a_training_day"
+                else "The plan starts with a rest day today. "
+                if ridden
                 else "That is why today is a rest day. "
             )
             + "If you would rather start right away, just tell me."
@@ -492,7 +545,13 @@ async def compose_opening_message(
         # transaction aborted, and the onboarding write after it would fail.
         async with db.begin_nested():
             plan_row = await crud.get_training_plan(db, user.id)
-        facts = build_facts(user, plan_row.plan if plan_row else None, today)
+            rides = await crud.get_ride_metrics_history(db, user.id, limit=120)
+        facts = build_facts(
+            user,
+            plan_row.plan if plan_row else None,
+            today,
+            ridden_facts(rides, today),
+        )
     except Exception:
         # Without the plan the message still says the three things, minus
         # today's rest day; it is never worth failing onboarding over.
@@ -519,7 +578,11 @@ async def compose_opening_message(
         logger.warning(
             "Opening message fell back to the fixed text for %s", user.id, exc_info=True
         )
-    hypotheses = starting_hypotheses.parse(raw)
+    # Hours a week the rides already answer are no assumption and no question.
+    volume_known = "hoursPerWeek" in (facts.get("ridden") or {})
+    hypotheses = starting_hypotheses.parse(
+        raw, without=("weekly_volume",) if volume_known else ()
+    )
     if not content or len(content) > MAX_MESSAGE_CHARS:
         content = fixed_message(facts, language)
     if len(hypotheses) < starting_hypotheses.MAX_STARTING:
@@ -528,7 +591,9 @@ async def compose_opening_message(
         # it names no assumption, since the app lists them under it. Replacing
         # it too cost about half the German athletes their first message, over
         # an answer label longer than 40 characters (real model, 2026-10-27).
-        hypotheses = starting_hypotheses.fallback(facts.get("answers") or {}, language)
+        hypotheses = starting_hypotheses.fallback(
+            facts.get("answers") or {}, language, volume_known=volume_known
+        )
     else:
         hypotheses = starting_hypothesis_check.with_fixed_volume(
             hypotheses, facts.get("answers") or {}, language
@@ -537,7 +602,9 @@ async def compose_opening_message(
     if shown is None:
         # Their German could not be written: the fixed assumptions, whose German
         # is written by hand, rather than English lines or a garbled guess.
-        hypotheses = starting_hypotheses.fallback(facts.get("answers") or {}, language)
+        hypotheses = starting_hypotheses.fallback(
+            facts.get("answers") or {}, language, volume_known=volume_known
+        )
         shown = await _shown_statements(db, user, hypotheses, language) or ([], {})
     lines, translations = shown
     # An athlete of 60 or more, or one who wants to stay healthy, is asked once

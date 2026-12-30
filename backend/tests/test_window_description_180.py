@@ -79,6 +79,25 @@ from services.prompts import ask_trainer_plan_updates_rule
             60,
             "Settle in for the first 45 minutes.",
         ),
+        # In words and as an adjective: the length as well.
+        (
+            "Du fährst diese zweistündige aerobe Ausfahrt.",
+            120,
+            240,
+            "Du fährst diese 120–240-minütige aerobe Ausfahrt.",
+        ),
+        (
+            "Halte die Leistung auf dieser 90-minütigen Ausfahrt stabil.",
+            80,
+            100,
+            "Halte die Leistung auf dieser 80–100-minütigen Ausfahrt stabil.",
+        ),
+        ("Eine 2,5-stündige Runde.", 135, 165, "Eine 135–165-minütige Runde."),
+        ("Nutze die drei Stunden.", 165, 195, "Nutze die 165–195 min."),
+        ("A two-hour ride.", 110, 130, "A 110–130 min ride."),
+        ("Iss nach zwei Stunden.", 120, 240, "Iss nach zwei Stunden."),
+        ("Fahre höchstens drei Stunden.", 120, 240, "Fahre höchstens drei Stunden."),
+        ("Eine Stunde davon im Tempo.", 120, 240, "Eine Stunde davon im Tempo."),
         # Shorter than the window but long enough to be the ride: still its length.
         ("Ride for 75 minutes.", 90, 105, "Ride for 90–105 min."),
     ],

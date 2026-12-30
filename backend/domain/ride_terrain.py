@@ -19,7 +19,7 @@ Pure: no I/O, no model, and nothing from the backend but this package.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from datetime import date, timedelta
 from typing import Any
 
@@ -287,6 +287,91 @@ def with_long_ride_window(
     if isinstance(description, str):
         changed["description"] = describe_window(description, lo, hi)
     return changed
+
+
+def _upper_minutes(day: Mapping) -> int:
+    kind = str(day.get("workoutType") or day.get("workout_type") or "").strip().lower()
+    return 0 if kind in ("rest", "off") else duration_range(dict(day))[1] or 0
+
+
+def with_long_ride_windows(
+    plan: list[dict],
+    *,
+    widen: Collection[tuple],
+    days: frozenset[str],
+    window: tuple[int, int],
+    light_weeks: Collection[date],
+    weekly_minutes: int | None,
+    done_minutes: Mapping[date, int],
+    today: date,
+) -> list[dict]:
+    """``plan`` with the sessions in ``widen``, keyed ``(date, slot)``, set to
+    the long-ride window (:func:`with_long_ride_window`) where their week has
+    room for it.
+
+    ``light_weeks`` are the Mondays of the weeks that are meant to be light: a
+    recovery week, a taper, a transition. A ride there keeps the writer's
+    length; one of two hours had become two to four in a recovery week.
+
+    ``weekly_minutes`` are the hours the athlete stated, a limit. The window's
+    upper end stops where the week, with every session at the top of its own
+    window and what is already done, reaches them; a ride with no room for a
+    window longer than its own length keeps it. The days are taken in date
+    order, so Saturday uses the room before Sunday does. Without stated hours
+    the window is the athlete's habit alone, as before.
+    """
+    minutes: dict[date, int] = {}
+    for when, done in done_minutes.items():
+        if when <= today:
+            minutes[when] = done
+    planned: dict[date, int] = {}
+    for day in plan:
+        if not isinstance(day, dict) or day.get("completed"):
+            continue
+        try:
+            when = date.fromisoformat(str(day.get("date"))[:10])
+        except ValueError:
+            continue
+        if when >= today:
+            planned[when] = planned.get(when, 0) + _upper_minutes(day)
+    for when, length in planned.items():
+        # This morning's ride may be today's session: the larger, not both.
+        minutes[when] = max(minutes.get(when, 0), length)
+    held: dict[date, int] = {}
+    for when, length in minutes.items():
+        monday = when - timedelta(days=when.weekday())
+        held[monday] = held.get(monday, 0) + length
+
+    order = sorted(
+        (
+            index
+            for index, day in enumerate(plan)
+            if isinstance(day, dict)
+            and (day.get("date"), day.get("slot") or 0) in widen
+        ),
+        key=lambda index: str(plan[index].get("date")),
+    )
+    result = list(plan)
+    for index in order:
+        day = plan[index]
+        try:
+            when = date.fromisoformat(str(day.get("date"))[:10])
+        except ValueError:
+            continue
+        monday = when - timedelta(days=when.weekday())
+        if monday in light_weeks:
+            continue
+        length = _upper_minutes(day)
+        lo, hi = window
+        if weekly_minutes is not None:
+            room = weekly_minutes - (held.get(monday, 0) - length)
+            hi = min(hi, room // _WINDOW_STEP * _WINDOW_STEP)
+            if hi <= max(lo, length):
+                continue
+        widened = with_long_ride_window(day, days, (lo, hi))
+        result[index] = widened
+        held[monday] = held.get(monday, 0) - length + _upper_minutes(widened)
+    return result
 
 
 def rides_long_or_offroad(days: Iterable[Any]) -> bool:
