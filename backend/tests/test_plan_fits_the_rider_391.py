@@ -20,7 +20,7 @@ from sqlalchemy import select
 import crud
 import models
 from domain import plan_compliance, power_targets, ride_terrain
-from services import prompts
+from services import plan_context, prompts
 from tests.conftest import TestSessionLocal
 
 TODAY = date(2026, 12, 21)  # a Monday
@@ -361,6 +361,20 @@ def _week(**saturday) -> list[dict]:
             "targetPower": {"low": 135, "high": 180},
         },
     ]
+
+
+@pytest.fixture(autouse=True)
+def load_weeks(monkeypatch):
+    """Every week ahead is a load week, whatever the date the suite runs on: the
+    rides ``_rider`` stores would make one of them a recovery week. The tests on
+    light weeks return their own."""
+    weeks: list = []
+
+    async def season_weeks(*_args, **_kwargs):
+        return weeks
+
+    monkeypatch.setattr(plan_context, "season_weeks_for_user", season_weeks)
+    return weeks
 
 
 def _by_date(plan):
