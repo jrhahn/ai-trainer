@@ -311,7 +311,11 @@ async def test_a_race_only_the_model_heard_is_offered_with_what_was_said(
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("said", "offered"),
-    [("Hill Six an Fronleichnam", True), ("Hill Six an Pfingsten", False)],
+    [
+        ("Hill Six an Fronleichnam", True),
+        ("Hill Six an Pfingsten", False),
+        ("Ich fahre an Fronleichnam die große Runde", True),
+    ],
 )
 async def test_the_app_works_out_a_holiday_not_the_model(
     client, auth_headers, mock_ai_service, said, offered
@@ -465,10 +469,33 @@ async def test_of_several_races_the_named_one_moves(
 
 
 @pytest.mark.asyncio
-async def test_the_only_race_in_the_calendar_called_off(
+async def test_a_holiday_in_another_sentence_is_not_the_race_day(
     client, auth_headers, mock_ai_service
 ):
+    await _with()
+
+    body = await _ask(
+        client,
+        auth_headers,
+        mock_ai_service,
+        "Am Karfreitag bin ich weg. Ich fahre Hill Six.",
+        reported_race={"date": None, "facts": {"name": "Hill Six"}},
+    )
+
+    assert body["raceOffer"] is None
+    assert "race_date" in _notes(body)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("on_profile", [None, "2024-05-01"])
+async def test_the_only_race_in_the_calendar_called_off(
+    client, auth_headers, mock_ai_service, on_profile
+):
     [event_id] = await _with(_race(_in(50), "Club race"))
+    async with TestSessionLocal() as db:
+        user = await db.scalar(select(models.User))
+        user.race_date = on_profile
+        await db.commit()
 
     proposal = (
         await _ask(client, auth_headers, mock_ai_service, "Das Rennen fällt aus")

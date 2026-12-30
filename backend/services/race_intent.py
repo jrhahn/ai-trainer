@@ -345,6 +345,15 @@ _TWO_DAY_HOLIDAY = re.compile(
 )
 
 
+def sentence_naming(name: str | None, message: str) -> str:
+    """The sentence of ``message`` that holds the race's name, else all of it:
+    "Am Karfreitag bin ich weg. Ich fahre den Cup." gives the cup no day."""
+    for sentence in _SENTENCE_END.split(message):
+        if name and name.casefold() in sentence.casefold():
+            return sentence
+    return message
+
+
 def holiday_day(message: str, today: date) -> tuple[bool, date | None]:
     """Whether the message names a holiday, and its day when that is one day.
 

@@ -1074,7 +1074,7 @@ async def _race_proposal(
         races.append(_date.fromisoformat(str(user.race_date)[:10]))
     if not all(scope.covers(race) for race in races):
         return None, None
-    if not user.race_date and len(upcoming) == 1:
+    if len(upcoming) == 1 and str(user.race_date or "")[:10] < today:
         # Only the calendar holds it: name that race, not an empty profile.
         return _proposal_for(upcoming[0]), None
     return {
@@ -1217,7 +1217,9 @@ async def offer_reported_race(
         return
     today = app_today(timezone_name=timezone_name)
     day, facts = reported["date"], reported["facts"]
-    holiday, on_holiday = race_intent.holiday_day(question, today)
+    holiday, on_holiday = race_intent.holiday_day(
+        race_intent.sentence_naming(facts.get("name"), question), today
+    )
     if holiday:
         day = on_holiday
     if captured.race_offer is None:
