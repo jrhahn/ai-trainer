@@ -9,7 +9,10 @@ does anything in quotes: an activity name is quoted exactly as it was written.
 
 import re
 
-_QUOTED = r"\"[^\"\n]{1,80}\"|„[^“”\"\n]{1,80}[“”\"]|“[^”\n]{1,80}”|«[^»\n]{1,80}»"
+# A straight quote after a word closes one, or means inches (29"), so it opens none.
+_QUOTED = (
+    r"(?<!\w)\"[^\"\n]{1,80}\"|„[^“”\"\n]{1,80}[“”\"]|“[^”\n]{1,80}”|«[^»\n]{1,80}»"
+)
 _STEMS = "|".join(
     (
         # Anywhere in a word: "gleichmässig", "abschliessend", "Landstrasse".

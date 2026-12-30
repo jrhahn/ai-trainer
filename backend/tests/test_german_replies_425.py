@@ -22,6 +22,10 @@ from services.prompts import coach_reply_translation_system, reply_style
         ("Ich weiss, die grosse Runde", "Ich weiß, die große Runde"),
         ("ausserdem Spass am Aussentraining", "außerdem Spaß am Außentraining"),
         ("Zu Fuss über die Landstrasse", "Zu Fuß über die Landstraße"),
+        (
+            'Mit 29" war "Alte Strasse" gleichmässig',
+            'Mit 29" war "Alte Strasse" gleichmäßig',
+        ),
     ],
 )
 def test_swiss_ss_becomes_eszett(written: str, right: str) -> None:
@@ -112,3 +116,10 @@ def test_a_day_summary_is_spelled_with_eszett() -> None:
         ]
     )
     assert summaries[0]["summary"] == "Du fährst mit gleichmäßigem Tempo und locker."
+
+
+def test_a_day_summary_too_short_to_name_its_language_is_respelled_too() -> None:
+    _, summaries = ai_service._split_day_summaries(
+        [{"date": "2027-01-02", "summary": "Gleichmässig, locker."}]
+    )
+    assert summaries[0]["summary"] == "Gleichmäßig, locker."

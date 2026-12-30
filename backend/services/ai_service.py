@@ -339,8 +339,9 @@ def _coach_result(parsed: dict, response: str) -> dict:
 
 def _spelled(text: str) -> str:
     """A German ``text`` with ß where the model wrote the Swiss ss (ai-trainer-ops#425).
-    One in another language, or too short to tell, stays as it is."""
-    return with_eszett(text) if written_in(text) == "German" else text
+    Only a clearly English one stays as it is: a short summary ("Gleichmässig,
+    locker.") has too few function words to show that it is German."""
+    return text if written_in(text) == "English" else with_eszett(text)
 
 
 def _clean_rationale(value: object) -> str | None:
