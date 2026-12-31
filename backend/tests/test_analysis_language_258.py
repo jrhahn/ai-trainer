@@ -13,7 +13,11 @@ import json
 import pytest
 
 from services import ai_service
-from services.prompts import ATHLETE_LANGUAGE_RULE, analyse_activities_system
+from services.prompts import (
+    ATHLETE_LANGUAGE_RULE,
+    analyse_activities_system,
+    reply_style,
+)
 from tests.test_fit_history_upload_157 import _FitFile
 
 ENGLISH = {
@@ -54,9 +58,11 @@ def _replies(monkeypatch, *replies: dict) -> list[str]:
 
 
 def test_the_prompt_names_the_language_for_its_four_texts():
+    fields = '"notes", "lastRideFeedback", "rideInsights" and "loginSummary"'
     assert analyse_activities_system("cycling", 250, "German").endswith(
-        f"{ATHLETE_LANGUAGE_RULE} The athlete writes German: write "
-        '"notes", "lastRideFeedback", "rideInsights" and "loginSummary" in German.'
+        f"{ATHLETE_LANGUAGE_RULE} The athlete writes German: write {fields} in German."
+        # How that German must read comes last (ai-trainer-ops#425).
+        f"{reply_style('German', fields)}"
     )
     assert analyse_activities_system("running").endswith(ATHLETE_LANGUAGE_RULE)
 

@@ -90,6 +90,7 @@ async def test_no_race_is_proposed_not_applied_and_cleared_on_confirm(
         "raceDate": "2027-05-13",
         "raceDescription": "80km 4000hm",
         "calendarRaces": 0,
+        "eventId": None,
     }
     assert (await _user()).race_date == "2027-05-13"  # only offered
 

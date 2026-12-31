@@ -1122,21 +1122,38 @@ export type RaceEventFeedbackResponse = {
 
 export type RaceEventRequest = {
   date: string
-  distanceKm: number
-  elevationM: number
+  discipline?: string | null
+  distanceKm?: number | null
+  durationMinutes?: number | null
+  elevationM?: number | null
+  fixedTime?: boolean
+  name?: string | null
   startTime?: string | null
 }
 
 export type RaceEventResponse = {
   date: string
-  distanceKm: number
-  elevationM: number
+  discipline?: string | null
+  distanceKm?: number | null
+  durationMinutes?: number | null
+  elevationM?: number | null
+  fixedTime?: boolean
   id: string
+  name?: string | null
   startTime?: string | null
 }
 
 export type RaceEventsResponse = {
   events: RaceEventResponse[]
+}
+
+export type RaceFactsSchema = {
+  discipline?: string | null
+  distanceKm?: number | null
+  durationMinutes?: number | null
+  elevationM?: number | null
+  fixedTime?: boolean
+  name?: string | null
 }
 
 export type RaceMovedFromSchema = {
@@ -1147,11 +1164,14 @@ export type RaceMovedFromSchema = {
 
 export type RaceOfferSchema = {
   date: string
+  facts?: RaceFactsSchema | null
   replaces?: RaceMovedFromSchema | null
+  unsure?: boolean
 }
 
 export type RaceProposalSchema = {
   calendarRaces?: number
+  eventId?: string | null
   raceDate?: string | null
   raceDescription?: string | null
 }

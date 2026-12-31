@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   removeStateRemote: vi.fn(),
   removeConstraintRemote: vi.fn(),
   clearProfileRaceRemote: vi.fn(),
+  deleteRaceEventRemote: vi.fn(),
+  fetchRaceEvents: vi.fn(),
   fetchCurrentUser: vi.fn(),
   updateCurrentUser: vi.fn(),
   removeDayPreferenceRemote: vi.fn(),
@@ -32,6 +34,8 @@ beforeEach(() => {
   mocks.removeConstraintRemote.mockResolvedValue(undefined)
   mocks.removeDayPreferenceRemote.mockResolvedValue(undefined)
   mocks.clearProfileRaceRemote.mockResolvedValue(undefined)
+  mocks.deleteRaceEventRemote.mockResolvedValue(undefined)
+  mocks.fetchRaceEvents.mockResolvedValue([])
   mocks.fetchCurrentUser.mockResolvedValue({ profile: { name: 'Rider' } })
   mocks.updateCurrentUser.mockResolvedValue({ profile: { name: 'Rider', weeklyHours: 4 } })
 })
@@ -287,6 +291,24 @@ describe('ReplyConfirmations', () => {
     expect(mocks.clearProfileRaceRemote).toHaveBeenCalledWith('test-token')
     expect(await screen.findByText(/plans without a race/)).toBeInTheDocument()
     await waitFor(() => expect(getProfile()).toEqual({ name: 'Rider' }))
+  })
+
+  it('removes only the race that is off when there are several (ai-trainer-ops#432)', async () => {
+    const race = (id: string, date: string) => ({ id, date, startTime: null, distanceKm: 100, elevationM: null })
+    useAppStore.setState({ raceEvents: [race('r1', '2027-06-12'), race('r2', '2027-07-01')] })
+    render(
+      <ReplyConfirmations
+        msg={reply({ raceProposal: { raceDate: '2027-06-12', raceDescription: 'Hill Six', eventId: 'r1' } })}
+      />,
+    )
+
+    expect(screen.getByText(/Remove this race \(Hill Six, 2027-06-12\)\?/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /remove race/i }))
+
+    expect(mocks.deleteRaceEventRemote).toHaveBeenCalledWith('test-token', 'r1')
+    expect(mocks.clearProfileRaceRemote).not.toHaveBeenCalled()
+    expect(await screen.findByText(/rebuilt without it/)).toBeInTheDocument()
+    expect(useAppStore.getState().raceEvents.map((e) => e.id)).toEqual(['r2'])
   })
 
   it('says that upcoming calendar races go too', () => {

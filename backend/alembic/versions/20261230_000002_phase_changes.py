@@ -4,7 +4,7 @@ ai-trainer-ops#434. The coach announces a new phase once. A row per change keeps
 a rebuild, a moved race or a second nightly run from saying it again.
 
 Revision ID: 20261230_000002
-Revises: 20261223_000002
+Revises: 20261230_000001
 Create Date: 2026-12-30 00:00:02
 """
 
@@ -16,7 +16,7 @@ from sqlalchemy import inspect as sa_inspect
 from alembic import op
 
 revision = "20261230_000002"
-down_revision = "20261223_000002"
+down_revision = "20261230_000001"
 branch_labels = None
 depends_on = None
 

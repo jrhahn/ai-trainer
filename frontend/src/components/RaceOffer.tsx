@@ -4,9 +4,11 @@ import AddRaceDialog from './AddRaceDialog'
 import { button, note, textButton } from './ui'
 import { localeTag, useLanguage, useT } from '../i18n'
 import { parseLocalDate } from '../utils/workout'
-import { updateCurrentUser, updateRaceEventRemote } from '../services/user'
+import { updateCurrentUser } from '../services/user'
+import { useRaceActions } from '../hooks/useRaceActions'
 import type { RaceMovedFrom } from '../services/ai'
 import { useAppStore } from '../store/useAppStore'
+import type { RaceEvent } from '../store/useAppStore'
 import { rememberOfferAnswer } from '../services/chatOffers'
 import { setProfile } from '../queries/profile'
 
@@ -23,27 +25,31 @@ type State = 'asking' | 'open' | 'added' | 'moving' | 'moved' | 'failed' | 'dism
  * the profile's or the calendar's, instead of adding a second one (#175,
  * comment 5111). The course stays as it is.
  *
+ * When it may be the race they have on another day, or one more, nobody can tell
+ * but the athlete: the offer asks, with a button for each (ai-trainer-ops#432).
+ *
  * The answer is kept with the reply (ai-trainer-ops#338 T1): the offer comes
  * back after a reload until the athlete adds, moves or dismisses it.
  */
 export default function RaceOffer({
   date,
   replaces,
+  unsure = false,
+  facts,
   messageId,
 }: {
   date: string
   replaces?: RaceMovedFrom | null
+  unsure?: boolean
+  facts?: Partial<RaceEvent> | null
   messageId?: string
 }) {
   const t = useT()
   const language = useLanguage()
   const [state, setState] = useState<State>('asking')
-  const { authToken, raceEvents, updateRaceEvent } = useAppStore(
-    useShallow((s) => ({
-      authToken: s.authToken,
-      raceEvents: s.raceEvents,
-      updateRaceEvent: s.updateRaceEvent,
-    })),
+  const { save: saveRace } = useRaceActions()
+  const { authToken, raceEvents } = useAppStore(
+    useShallow((s) => ({ authToken: s.authToken, raceEvents: s.raceEvents })),
   )
 
   if (state === 'dismissed') return null
@@ -75,14 +81,8 @@ export default function RaceOffer({
       } else {
         const event = raceEvents.find((e) => e.id === replaces.eventId)
         if (!event) throw new Error('The race is not in the calendar any more.')
-        updateRaceEvent(
-          await updateRaceEventRemote(authToken, event.id, {
-            date,
-            startTime: event.startTime ?? null,
-            distanceKm: event.distanceKm,
-            elevationM: event.elevationM,
-          }),
-        )
+        const { id, ...rest } = event
+        await saveRace(id, { ...rest, date })
       }
       setState('moved')
       rememberOfferAnswer(authToken, messageId, 'raceOffer', 'accepted')
@@ -95,18 +95,25 @@ export default function RaceOffer({
     <div className="mt-2 border-t border-gray-100 pt-2">
       <p className="font-medium text-gray-900">
         {replaces
-          ? t('Move your race from {from} to {to}?', { from: shown(replaces.date), to: shown(date) })
+          ? unsure
+            ? t('You have a race on {from}. Is this the same one, now on {to}?', {
+                from: shown(replaces.date),
+                to: shown(date),
+              })
+            : t('Move your race from {from} to {to}?', { from: shown(replaces.date), to: shown(date) })
           : t('Add a race on {date} to your calendar?', { date: shown(date) })}
       </p>
-      <div className="mt-2 flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => (replaces ? void move() : setState('open'))}
-          disabled={state === 'moving'}
-          className={button}
-        >
-          {replaces ? t('Move') : t('Add')}
-        </button>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        {replaces && (
+          <button type="button" onClick={() => void move()} disabled={state === 'moving'} className={button}>
+            {t('Move')}
+          </button>
+        )}
+        {(!replaces || unsure) && (
+          <button type="button" onClick={() => setState('open')} disabled={state === 'moving'} className={button}>
+            {replaces ? t('Another race') : t('Add')}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -126,6 +133,7 @@ export default function RaceOffer({
       {state === 'open' && (
         <AddRaceDialog
           date={date}
+          facts={facts}
           onSaved={() => {
             setState('added')
             rememberOfferAnswer(authToken, messageId, 'raceOffer', 'accepted')

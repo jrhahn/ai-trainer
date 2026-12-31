@@ -202,6 +202,7 @@ STRUCTURAL_KEYS = frozenset(
         # ``activity_identity.activity_sport_type`` and ``power_model_applies``
         # both branch on these, and a marked value would stop matching.
         "id",
+        "discipline",
         "provider",
         "sport",
         "sport_type",

@@ -92,7 +92,12 @@ async def test_the_chat_offers_the_race_with_its_date_and_saves_nothing(
     )
 
     expected = (app_today() + timedelta(weeks=3)).isoformat()
-    assert response.json()["raceOffer"] == {"date": expected, "replaces": None}
+    assert response.json()["raceOffer"] == {
+        "date": expected,
+        "replaces": None,
+        "unsure": False,
+        "facts": None,
+    }
     async with TestSessionLocal() as db:
         assert (await db.scalars(select(models.RaceEvent))).all() == []
 

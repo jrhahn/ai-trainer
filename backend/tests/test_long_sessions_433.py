@@ -10,7 +10,13 @@ import pytest
 
 import models
 from domain.passwords import hash_password
-from services import long_sessions, plan_context, plan_priors, season_plan
+from services import (
+    long_sessions,
+    plan_context,
+    plan_pipeline,
+    plan_priors,
+    season_plan,
+)
 from services.dates import app_today
 from services.long_sessions import Athlete, LongSession
 from tests.conftest import TestSessionLocal
@@ -441,3 +447,86 @@ async def test_the_athlete_is_read_whole_for_the_target():
     assert athlete.asked == {monday + timedelta(weeks=1): 200}
     assert today in athlete.easy_days
     assert set(athlete.injured_days) == {today + timedelta(days=n) for n in range(4)}
+
+
+# --- With the races of ai-trainer-ops#429: over a fixed time, without a distance
+
+
+async def _racer(db, race_date: date, **race) -> models.User:
+    """Eight weeks of a two-and-a-half-hour Saturday ride and three hours
+    besides, and one race."""
+    monday = app_today() - timedelta(days=app_today().weekday())
+    user = models.User(
+        email=f"racer-{len(race)}@example.com",
+        name="Racer",
+        hashed_password=hash_password("Str0ng!Pass"),
+        weekly_hours=10,
+        current_ftp=250,
+        sports=["cycling"],
+    )
+    db.add(user)
+    await db.flush()
+    for back in range(1, 9):
+        for day, length in ((1, 90), (3, 90), (5, 150)):
+            db.add(
+                models.RideMetric(
+                    user_id=user.id,
+                    strava_activity_id=92_000 + 10 * back + day,
+                    activity_date=(
+                        monday - timedelta(weeks=back) + timedelta(days=day)
+                    ).isoformat(),
+                    sport_type="Ride",
+                    duration_seconds=length * 60,
+                )
+            )
+    db.add(models.RaceEvent(user_id=user.id, date=race_date.isoformat(), **race))
+    await db.flush()
+    return user
+
+
+SIX_HOURS = {"name": "6 h race", "duration_minutes": 360, "fixed_time": True}
+
+
+@pytest.mark.asyncio
+async def test_a_race_over_a_fixed_time_shapes_the_season_like_any_other():
+    today = app_today()
+    sunday = today - timedelta(days=today.weekday()) + timedelta(weeks=9, days=6)
+    seasons = []
+    for race in (SIX_HOURS, {"distance_km": 120.0, "elevation_m": 1500}):
+        async with TestSessionLocal() as db:
+            user = await _racer(db, sunday, **race)
+            seasons.append(await plan_context.season_weeks_for_user(db, user.id, today))
+    assert seasons[0] == seasons[1]
+    race_week = seasons[0][9]
+    assert race_week.phase == "taper" and race_week.next_race == sunday
+    assert race_week.long_sessions == ()
+    assert any(week.long_sessions for week in seasons[0][:9])
+
+
+@pytest.mark.asyncio
+async def test_the_race_week_keeps_its_race_and_gets_no_long_ride():
+    """Six hours on Sunday are over every target of the week, and are the race."""
+    today = app_today()
+    monday = today - timedelta(days=today.weekday()) + timedelta(weeks=1)
+    lengths = {1: ("endurance", 60), 5: ("endurance", 45), 6: ("race", 360)}
+    plan = [
+        {
+            "date": (monday + timedelta(days=day)).isoformat(),
+            "sport": "cycling",
+            "workoutType": lengths.get(day, ("rest", 0))[0],
+            "title": f"Day {day}",
+            "description": "As planned.",
+            "durationMinutes": lengths.get(day, ("rest", 0))[1],
+        }
+        for day in range(7)
+    ]
+    async with TestSessionLocal() as db:
+        user = await _racer(db, monday + timedelta(days=6), **SIX_HOURS)
+        result = await plan_pipeline.commit_plan(
+            db, user, plan, base_plan=[], source="generate"
+        )
+    stored = {d["date"]: d for d in result.plan}
+    for day, (kind, minutes) in lengths.items():
+        kept = stored[(monday + timedelta(days=day)).isoformat()]
+        assert (kept["workoutType"], kept["durationMinutes"]) == (kind, minutes)
+        assert kept.get("durationMaxMinutes") is None

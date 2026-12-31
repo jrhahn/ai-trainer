@@ -578,6 +578,9 @@ async def _digest(
                 "start_time": r.start_time,
                 "distance_km": r.distance_km,
                 "elevation_m": r.elevation_m,
+                "duration_minutes": r.duration_minutes,
+                "fixed_time": r.fixed_time,
+                "discipline": r.discipline,
             }
             for r in races
         ],

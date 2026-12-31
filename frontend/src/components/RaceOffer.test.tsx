@@ -17,6 +17,7 @@ vi.mock('../services/user', () => ({
   createRaceEvent: mockCreate,
   updateCurrentUser: mockUpdateUser,
   updateRaceEventRemote: mockUpdateEvent,
+  fetchCurrentUser: vi.fn().mockResolvedValue({ profile: { name: 'Lena' } }),
 }))
 
 const created = { id: 'r1', date: '2026-11-11', startTime: null, distanceKm: 120, elevationM: 1800 }
@@ -29,6 +30,7 @@ beforeEach(() => {
 })
 
 async function fillCourse(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText('Name'), 'Hill Six')
   await user.type(screen.getByLabelText(/Distance/), '120')
   await user.type(screen.getByLabelText(/Climb/), '1800')
 }
@@ -55,8 +57,12 @@ describe('RaceOffer (ai-trainer-ops#175)', () => {
       expect(mockCreate).toHaveBeenCalledWith('tok', {
         date: '2026-11-11',
         startTime: null,
+        name: 'Hill Six',
         distanceKm: 120,
         elevationM: 1800,
+        durationMinutes: null,
+        fixedTime: false,
+        discipline: null,
       }),
     )
     expect(useAppStore.getState().raceEvents).toEqual([created])
@@ -105,8 +111,11 @@ describe('RaceOffer for a moved race (ai-trainer-ops#175, comment 5111)', () => 
     expect(await screen.findByText(/Moved\. Your plan is rebuilt toward it/)).toBeInTheDocument()
   })
 
-  it('moves the calendar race and keeps its course', async () => {
-    const race = { id: 'r9', date: '2026-12-30', startTime: '09:00', distanceKm: 14, elevationM: 850 }
+  it('moves the calendar race and keeps everything else about it', async () => {
+    const race = {
+      id: 'r9', date: '2026-12-30', startTime: '09:00', name: 'Hill Six', distanceKm: null, elevationM: 850,
+      durationMinutes: 360, fixedTime: true, discipline: 'mtb',
+    }
     useAppStore.setState({ raceEvents: [race] })
     mockUpdateEvent.mockResolvedValue({ ...race, date: '2027-01-17' })
     const user = userEvent.setup()
@@ -117,8 +126,12 @@ describe('RaceOffer for a moved race (ai-trainer-ops#175, comment 5111)', () => 
     expect(mockUpdateEvent).toHaveBeenCalledWith('tok', 'r9', {
       date: '2027-01-17',
       startTime: '09:00',
-      distanceKm: 14,
+      name: 'Hill Six',
+      distanceKm: null,
       elevationM: 850,
+      durationMinutes: 360,
+      fixedTime: true,
+      discipline: 'mtb',
     })
     await waitFor(() => expect(useAppStore.getState().raceEvents[0].date).toBe('2027-01-17'))
   })
@@ -210,10 +223,58 @@ describe('AddRaceDialog (ai-trainer-ops#175)', () => {
     render(<AddRaceDialog date="2027-05-01" onClose={() => {}} />)
 
     await fillCourse(user)
-    await user.type(screen.getByLabelText('Time'), '09:30')
+    await user.type(screen.getByLabelText(/^Start/), '09:30')
     await user.click(screen.getByRole('button', { name: 'Add race' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not save race event')
     expect(mockCreate.mock.calls[0][1].startTime).toBe('09:30')
+  })
+})
+
+describe('RaceOffer with what the athlete said (ai-trainer-ops#432)', () => {
+  const calendarRace = { date: '2027-04-10', kind: 'calendar' as const, eventId: 'r9' }
+
+  it('starts the form with it', async () => {
+    const user = userEvent.setup()
+    render(
+      <RaceOffer
+        date="2027-06-12"
+        facts={{ name: 'Hill Six', elevationM: 1800, durationMinutes: 360, fixedTime: true, discipline: 'mtb' }}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await user.click(screen.getByRole('button', { name: 'Add race' }))
+
+    await waitFor(() =>
+      expect(mockCreate).toHaveBeenCalledWith('tok', {
+        date: '2027-06-12',
+        startTime: null,
+        name: 'Hill Six',
+        distanceKm: null,
+        elevationM: 1800,
+        durationMinutes: 360,
+        fixedTime: true,
+        discipline: 'mtb',
+      }),
+    )
+  })
+
+  it('asks whether it is the race on record, and each answer has its button', async () => {
+    const user = userEvent.setup()
+    render(<RaceOffer date="2027-06-12" replaces={calendarRace} unsure />)
+
+    expect(screen.getByText(/You have a race on .*10.* Is this the same one, now on .*12.*\?/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Move' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Another race' }))
+
+    expect(screen.getByLabelText('Date')).toHaveValue('2027-06-12')
+    expect(mockUpdateEvent).not.toHaveBeenCalled()
+  })
+
+  it('does not ask when the athlete said it moves', () => {
+    render(<RaceOffer date="2027-06-12" replaces={calendarRace} />)
+
+    expect(screen.queryByRole('button', { name: 'Another race' })).not.toBeInTheDocument()
   })
 })

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, ChevronLeft, ChevronRight, Flag } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Flag, Plus } from 'lucide-react'
 import { useShallow } from 'zustand/shallow'
 import { useAppStore } from '../store/useAppStore'
 import { usePlan } from '../queries/plan'
@@ -12,8 +12,10 @@ import { formatSeconds } from '../utils/duration'
 import { sessionKey, sessionLabel } from '../utils/planSessions'
 import { isCyclingSession, planSport, planSportLabel } from '../utils/planSport'
 import WeatherBadge from './WeatherBadge'
+import AddRaceDialog from './AddRaceDialog'
 import RaceEventEditor from './RaceEventEditor'
-import { addMonths, calendarWeeks, formatDistance, formatIsoDate, startOfMonth } from '../utils/calendarGrid'
+import { raceFacts, raceTitle } from '../utils/raceEvent'
+import { addMonths, calendarWeeks, formatIsoDate, startOfMonth } from '../utils/calendarGrid'
 import { sportTypeText } from '../utils/activityType'
 import { localeTag, useLanguage, useT } from '../i18n'
 import { usePlanText } from '../hooks/usePlanTranslations'
@@ -53,12 +55,10 @@ function headlineSession(sessions: TrainingDay[]): TrainingDay | null {
 }
 
 interface Props {
+  /** Races are added, changed and deleted here (ai-trainer-ops#429). */
   editableEvents?: boolean
   /** Overlay logged (actual) activities from rideMetricsHistory on each day (#369). */
   showLoggedActivities?: boolean
-  onRaceEventAdded?: (event: RaceEvent) => void
-  onRaceEventRemoved?: (event: RaceEvent) => void
-  onRaceEventUpdated?: (event: RaceEvent) => void
 }
 
 /** Colour + label describing how a logged ride lines up with the plan (#369). */
@@ -89,9 +89,6 @@ function rideKey(ride: RideMetricPoint): string {
 export default function TrainingCalendar({
   editableEvents = false,
   showLoggedActivities = false,
-  onRaceEventAdded,
-  onRaceEventRemoved,
-  onRaceEventUpdated,
 }: Props) {
   const navigate = useNavigate()
   const t = useT()
@@ -109,7 +106,10 @@ export default function TrainingCalendar({
 
   const today = formatIsoDate(new Date())
   const [visibleMonth, setVisibleMonth] = useState(() => startOfMonth(new Date()))
+  // The day whose races are open, and the day a new race starts from ('' for a
+  // form without a date).
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const [addingOn, setAddingOn] = useState<string | null>(null)
 
   const racesByDate = useMemo(() => {
     const grouped: Record<string, RaceEvent[]> = {}
@@ -133,11 +133,19 @@ export default function TrainingCalendar({
     year: 'numeric',
   })
 
-  // A tap on a day: the race editor where races are edited, else the day's page.
-  const openDay = (date: string, hasContent: boolean) => {
-    if (editableEvents) setSelectedDate(date)
+  // A free day from today on takes a new race. A race already ridden is no news
+  // to the plan, so a free day in the past stays as it was.
+  const isFree = (date: string, hasContent: boolean, events: RaceEvent[]) =>
+    editableEvents && !hasContent && events.length === 0 && date >= today
+
+  // A tap on a day: its races where races are edited, else the day's page, else
+  // a new race. A planned or ridden day keeps opening its page.
+  const openDay = (date: string, hasContent: boolean, events: RaceEvent[]) => {
+    if (editableEvents && events.length > 0) setSelectedDate(date)
     else if (hasContent) navigate(`/workout/${date}`)
+    else if (isFree(date, hasContent, events)) setAddingOn(date)
   }
+  const showMonthOf = (date: string) => setVisibleMonth(startOfMonth(parseLocalDate(date)))
 
   const weeks = useMemo(
     () => calendarWeeks(visibleMonth, plan, racesByDate, ridesByDate),
@@ -175,6 +183,14 @@ export default function TrainingCalendar({
             </button>
           </div>
         </div>
+        {/* Also the way for a day that holds a session, whose tap opens its page. */}
+        {editableEvents && (
+          <div className="border-b border-gray-100 px-3">
+            <button type="button" onClick={() => setAddingOn('')} className={textButton}>
+              {t('Add race')}
+            </button>
+          </div>
+        )}
         {isPhone ? (
           // A phone gets a list, one row per day with the whole title: seven
           // 47 px columns cut "Lockere Grundlagenausfahrt" to "Lo…" and made a
@@ -185,7 +201,7 @@ export default function TrainingCalendar({
               .flat()
               .filter(({ date, sessions, events, rides }) =>
                 parseLocalDate(date).getMonth() === visibleMonth.getMonth() &&
-                (editableEvents || sessions.length > 0 || events.length > 0 || rides.length > 0),
+                (sessions.length > 0 || events.length > 0 || rides.length > 0 || isFree(date, false, events)),
               )
               .map(({ date, sessions, events, rides }) => {
                 const isPast = date < today
@@ -201,12 +217,12 @@ export default function TrainingCalendar({
                     // The grid cell's name, so a day is found the same way on
                     // every width (review of #1280).
                     aria-label={t('Calendar day {date}', { date })}
-                    onClick={() => openDay(date, sessions.length > 0 || rides.length > 0)}
+                    onClick={() => openDay(date, sessions.length > 0 || rides.length > 0, events)}
                     className={`flex w-full gap-3 px-3 py-2.5 text-left text-sm hover:bg-gray-50 ${
                       date === today ? 'bg-amber-50' : ''
                     } ${date < today ? 'text-gray-500' : 'text-gray-900'}`}
                   >
-                    <span className="w-20 shrink-0 font-medium">
+                    <span className="w-24 shrink-0 font-medium">
                       {parseLocalDate(date).toLocaleDateString(localeTag(language), {
                         weekday: 'short',
                         day: 'numeric',
@@ -230,9 +246,14 @@ export default function TrainingCalendar({
                         )
                       })}
                       {events.map((event) => (
-                        <span key={event.id} className="flex items-center gap-1.5 font-medium">
-                          <Flag size={12} aria-hidden="true" />
-                          {formatDistance(event.distanceKm, language)} km · {event.elevationM} m
+                        <span key={event.id} className="flex items-start gap-1.5">
+                          <Flag size={12} className="mt-1 shrink-0" aria-hidden="true" />
+                          <span className="min-w-0 break-words">
+                            <span className="font-medium">{raceTitle(event, t, language)}</span>
+                            {event.name && raceFacts(event, t, language) && (
+                              <span className="text-gray-500"> · {raceFacts(event, t, language)}</span>
+                            )}
+                          </span>
                         </span>
                       ))}
                       {/* What was ridden, with the same status dot as the grid's,
@@ -252,8 +273,8 @@ export default function TrainingCalendar({
                         )
                       })}
                       {missed && <span className="block text-gray-500">{t('missed')}</span>}
-                      {editableEvents && sessions.length === 0 && events.length === 0 && (
-                        <span className="text-gray-400">{t('Add race')}</span>
+                      {isFree(date, rides.length > 0, events) && (
+                        <Plus size={16} className="mt-0.5 text-gray-400" role="img" aria-label={t('Add race')} />
                       )}
                     </span>
                   </button>
@@ -292,7 +313,7 @@ export default function TrainingCalendar({
                     key={date}
                     type="button"
                     aria-label={t('Calendar day {date}', { date })}
-                    onClick={() => openDay(date, sessions.length > 0 || rides.length > 0)}
+                    onClick={() => openDay(date, sessions.length > 0 || rides.length > 0, events)}
                     className={`${showLoggedActivities ? 'min-h-[132px]' : 'min-h-[104px]'} border-r border-gray-100 last:border-r-0 p-1.5 text-left hover:brightness-95 transition-all relative ${baseColor} ${
                       isToday ? 'ring-2 ring-inset ring-amber-500' : ''
                     } ${!isVisibleMonth ? 'opacity-60' : ''} ${day && isPast && !allCompleted ? 'opacity-60' : ''}`}
@@ -359,7 +380,11 @@ export default function TrainingCalendar({
                         )}
                       </>
                     ) : (
-                      <p className="text-xs text-gray-400 mt-5">{editableEvents ? t('Add race') : ''}</p>
+                      isFree(date, rides.length > 0, events) && (
+                        // A sign, not the words: a month has thirty of them, and the
+                        // button above the days says it once.
+                        <Plus size={16} className="mt-5 text-gray-400" role="img" aria-label={t('Add race')} />
+                      )
                     )}
                     {rides.length > 0 && (
                       <div className="mt-1 space-y-0.5">
@@ -392,12 +417,13 @@ export default function TrainingCalendar({
                         {events.slice(0, 2).map((event) => (
                           <div
                             key={event.id}
+                            title={[raceTitle(event, t, language), event.name && raceFacts(event, t, language)]
+                              .filter(Boolean)
+                              .join(' · ')}
                             className="flex items-center gap-1 rounded-md border border-gray-300 bg-white px-1.5 py-0.5 text-xs font-medium text-gray-900"
                           >
-                            <Flag size={10} aria-hidden="true" />
-                            <span className="truncate">
-                              {formatDistance(event.distanceKm, language)} km · {event.elevationM} m
-                            </span>
+                            <Flag size={10} className="shrink-0" aria-hidden="true" />
+                            <span className="truncate">{raceTitle(event, t, language)}</span>
                           </div>
                         ))}
                         {events.length > 2 && (
@@ -414,18 +440,19 @@ export default function TrainingCalendar({
         )}
       </div>
 
-      {editableEvents && selectedDate && (
+      {addingOn !== null && (
+        <AddRaceDialog
+          date={addingOn}
+          onClose={() => setAddingOn(null)}
+          onSaved={(event) => showMonthOf(event.date)}
+        />
+      )}
+      {selectedDate && (
         <RaceEventEditor
           key={selectedDate}
           date={selectedDate}
           onClose={() => setSelectedDate(null)}
-          onSaved={(date) => {
-            setSelectedDate(date)
-            setVisibleMonth(startOfMonth(parseLocalDate(date)))
-          }}
-          onRaceEventAdded={onRaceEventAdded}
-          onRaceEventRemoved={onRaceEventRemoved}
-          onRaceEventUpdated={onRaceEventUpdated}
+          onSaved={showMonthOf}
         />
       )}
     </>

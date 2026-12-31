@@ -296,7 +296,7 @@ export default function DashboardPage() {
         <div className="space-y-5">
           {/* The race the athlete trains for (ai-trainer-ops#68). */}
           <SeasonCountdown />
-          <TrainingCalendar showLoggedActivities />
+          <TrainingCalendar showLoggedActivities editableEvents />
           {/* What the weeks are for (ai-trainer-ops#98). */}
           {trainingPlan.length > 0 && <SeasonPlan />}
           {/* How often the coach's checkable predictions came true, misses

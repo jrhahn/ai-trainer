@@ -60,6 +60,9 @@ class RaceProposalSchema(CamelModel):
     race_date: Optional[str] = None
     race_description: Optional[str] = None
     calendar_races: int = 0
+    # Set when one race of several is called off: only that one goes
+    # (ai-trainer-ops#432).
+    event_id: Optional[str] = None
 
 
 class RaceMovedFromSchema(CamelModel):
@@ -70,6 +73,17 @@ class RaceMovedFromSchema(CamelModel):
     event_id: Optional[str] = None
 
 
+class RaceFactsSchema(CamelModel):
+    """What the athlete said of a race beside its day (ai-trainer-ops#429, #432)."""
+
+    name: Optional[str] = None
+    distance_km: Optional[float] = None
+    elevation_m: Optional[int] = None
+    duration_minutes: Optional[int] = None
+    fixed_time: bool = False
+    discipline: Optional[str] = None
+
+
 class RaceOfferSchema(CamelModel):
     """A race the athlete said is coming, to add to the calendar (ai-trainer-ops#175)."""
 
@@ -78,6 +92,11 @@ class RaceOfferSchema(CamelModel):
     # When the athlete says the race moves, the race it moves from, so the offer
     # moves it rather than adding a second one (#175, comment 5111).
     replaces: Optional[RaceMovedFromSchema] = None
+    # The athlete did not say whether this is the race in ``replaces`` on another
+    # day or one more: the offer asks (ai-trainer-ops#432).
+    unsure: bool = False
+    # What else the athlete said of it, to start the form with.
+    facts: Optional[RaceFactsSchema] = None
 
 
 class PlanProposalSchema(CamelModel):
