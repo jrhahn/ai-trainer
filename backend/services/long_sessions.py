@@ -348,7 +348,7 @@ def targets(
                 hard = week.hard_sessions[1] * HARD_SESSION_MINUTES
                 room = min(room, max(middle - hard, WEEK_SHARE * middle))
             limits.append((HELD_BY_HOURS, int(room / grid) * grid))
-        if not at_most and not returning:
+        if week.phase != BASE and not at_most and not returning:
             floor = RIDE_FLOOR_MINUTES if sport == SPORT_CYCLING else 0
             reached = max(usual, floor)
             goal, unknown = (0, False)
@@ -356,7 +356,7 @@ def targets(
                 goal, unknown = _race_length(athlete, week.start)
             if goal and _kept(reached, goal, half) == goal:
                 limits.append((HELD_BY_RACE, goal))
-            elif week.phase != BASE:
+            else:
                 held = HELD_BY_UNKNOWN_RACE if unknown and not goal else HELD_BY_PHASE
                 limits.append((held, reached))
         limits.append((HELD_BY_LEVEL, _kept(usual, level_cap, half)))
