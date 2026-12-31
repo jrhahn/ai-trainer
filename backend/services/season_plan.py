@@ -49,6 +49,7 @@ from schemas import day_sport
 from services import long_sessions, plan_priors
 from domain.activity_identity import SPORT_CYCLING
 from domain.duration_range import duration_range
+from services.dates import week_span
 from services.prompts import PLAN_HORIZON_DAYS
 from services.training_phase import (
     BASE,
@@ -443,6 +444,12 @@ def week_label(week: SeasonWeek) -> str:
     return week.phase
 
 
+def week_labels(weeks: list[SeasonWeek]) -> dict[date, str]:
+    """Each week's label by its Monday, for the plan days a prompt shows
+    (ai-trainer-ops#445)."""
+    return {week.start: week_label(week) for week in weeks}
+
+
 def _hard_label(low: int, high: int) -> str:
     if high == 0:
         return "no hard sessions"
@@ -556,7 +563,7 @@ def find_week_departures(
             for s in by_date.get(day, [])
             if _workout_type(s) != "race"
         ]
-        start = week.start.isoformat()
+        span = week_span(week.start)
         label = week_label(week)
         minutes = sum(plan_priors.planned_minutes(s) for s in sessions)
         if (
@@ -566,7 +573,7 @@ def find_week_departures(
             found.append(
                 WeekDeparture(
                     week.start,
-                    f"The week from {start} plans {minutes / 60:.1f} h; its target is "
+                    f"The week {span} plans {minutes / 60:.1f} h; its target is "
                     f"{week.hours[0]:g}-{week.hours[1]:g} h ({label}).",
                 )
             )
@@ -576,7 +583,7 @@ def find_week_departures(
             found.append(
                 WeekDeparture(
                     week.start,
-                    f"The week from {start} plans {hard} hard session(s); this week "
+                    f"The week {span} plans {hard} hard session(s); this week "
                     f"({label}) asks for {_hard_label(low, high)}.",
                 )
             )
@@ -607,7 +614,7 @@ def find_week_departures(
                 found.append(
                     WeekDeparture(
                         week.start,
-                        f"The week from {start} has no ride of {floor / 60:.1f} h or "
+                        f"The week {span} has no ride of {floor / 60:.1f} h or "
                         f"longer; its key session is {week.key_session}.",
                     )
                 )
@@ -632,15 +639,17 @@ def season_section(
     last_planned = today + timedelta(days=PLAN_HORIZON_DAYS - 1)
     lines = [
         "Season plan (week targets computed from the race calendar, the stated "
-        "weekly hours and the calendar weeks ridden). The days you write must fit "
-        "the week they fall in. The athlete's state and the planning priors come "
+        "weekly hours and the calendar weeks ridden). Every week runs from Monday to "
+        "Sunday, its weekend included; where a day says which week it is in, that "
+        "holds. The days you write must fit the week they fall in. The athlete's state and the planning priors come "
         "first; these weeks are the direction:"
     ]
     later = []
     for week in weeks:
         if week.start > last_planned:
             later.append(
-                f"{week.start.isoformat()} {week_label(week)}"
+                f"{week.start} to {week.start + timedelta(days=WEEK_DAYS - 1)} "
+                f"{week_label(week)}"
                 + "".join(
                     f", {_long_name(t.sport)} {plan_priors.length(t.minutes)}"
                     for t in week.long_sessions
@@ -649,7 +658,7 @@ def season_section(
             )
             continue
         when = "This week" if week.start <= today else "Week"
-        line = f"- {when} from {week.start.isoformat()}: {week_summary(week)}"
+        line = f"- {when} {week_span(week.start)}: {week_summary(week)}"
         line += "".join(f" {long_session_line(t)}" for t in week.long_sessions)
         if goal := goals.get(week.start):
             line += f' Goal: "{goal}"'

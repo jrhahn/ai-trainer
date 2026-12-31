@@ -127,6 +127,27 @@ class Captured:
     # built elsewhere.
     plan_before: list[dict] | None = None
 
+    @property
+    def plan_moved(self) -> bool:
+        """The capture changed what the athlete sees of the plan: the screen needs
+        it, though the coach may change nothing (ai-trainer-ops#446)."""
+        before = self.plan_before
+        return before is not None and _plan_content(self.plan) != _plan_content(before)
+
+
+def _plan_content(plan: list[dict]) -> list[tuple]:
+    """What the athlete sees of each day, for whether a write moved the plan."""
+    return [
+        (
+            schemas.session_key(day),
+            day.get("workoutType"),
+            day.get("durationMinutes") or 0,
+            day.get("description"),
+        )
+        for day in plan
+        if isinstance(day, dict)
+    ]
+
 
 async def capture_from_message(
     db: AsyncSession,
@@ -874,6 +895,15 @@ async def _restore_illness_days(
                 source="illness_return",
                 timezone_name=timezone_name,
             )
+        # A session the way back from a fever keeps as it stood did not come
+        # back (ai-trainer-ops#446).
+        stood = {day_facts[0]: day_facts[1:3] for day_facts in _plan_content(plan)}
+        came_back = {
+            day_facts[0]
+            for day_facts in _plan_content(commit.plan)
+            if stood.get(day_facts[0]) != day_facts[1:3]
+        }
+        restored = {key: day for key, day in restored.items() if key in came_back}
         return commit.plan, restored, easy_until
     except Exception:
         logger.warning("The illness's rest days could not be restored", exc_info=True)

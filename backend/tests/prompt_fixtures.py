@@ -58,9 +58,10 @@ def _ask_trainer_rich() -> str:
             }
         ],
         next_n_days=[
-            session,
+            {**session, "trainingWeek": "base, load week 2 of 3"},
             {
                 "date": "2026-05-07",
+                "trainingWeek": "base, load week 2 of 3",
                 "workoutType": "rest",
                 "title": "Rest day",
                 "durationMinutes": 0,

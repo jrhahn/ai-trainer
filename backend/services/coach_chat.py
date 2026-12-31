@@ -31,6 +31,7 @@ from domain.availability import (
 from domain import change_mode
 from domain import (
     age_health,
+    athlete_states,
     conditions,
     fatigue,
     injury,
@@ -40,6 +41,7 @@ from domain import (
 )
 from services import ai_service
 from services import chat_capture
+from services import fever_plan
 from services import metrics
 from services import plan_commitments
 from services import plan_pipeline
@@ -515,7 +517,9 @@ async def apply_reply(
         timestamp=assistant_message_time.isoformat(),
         plan_update_count=len(plan_updates) if plan_updates else None,
         flagged_constraint_dates=flagged_constraint_dates or None,
-        notes=notes or None,
+        # A copy: a note added after this write is stored only when the row's list
+        # is not the one it was added to (ai-trainer-ops#446).
+        notes=list(notes) or None,
     )
     assistant_message.offers_json = offers_for_storage(captured, plan_proposal)
     assistant_message.rationale_json = {
@@ -666,6 +670,20 @@ async def apply_reply(
         notes[:] = [n for n in notes if n["kind"] != reply_notes.UNCARRIED_CLAIM]
         assistant_message.notes_json = list(notes) or None
 
+    # A fever: until when the plan rests and what follows, read from the plan as
+    # it stands after every write (ai-trainer-ops#446).
+    fever_note = await _fever_note(
+        db,
+        current_user,
+        persisted_updated_plan if persisted_updated_plan is not None else stored,
+        question,
+        german=notes_in_german,
+        today=app_today(None, timezone_name),
+    )
+    if fever_note is not None:
+        notes.append(fever_note)
+        assistant_message.notes_json = list(notes)
+
     # The capture's heart-rate caution stripped the stored plan before the coach
     # saw it, and neither the coach nor the cap wrote it again: the reply carries
     # it. Without it the screen kept "Puls unter 130 bpm" under a reply that had
@@ -674,6 +692,7 @@ async def apply_reply(
         heart_rate_stripped
         or illness_restored
         or captured.clearance_restored
+        or captured.plan_moved
         or held_plan is not None
     ):
         persisted_updated_plan = plan
@@ -922,6 +941,78 @@ def _illness_return_note(
     if german:
         return f"Diese Einheiten sind wieder in deinem Plan: {named}{end}"
     return f"These sessions are back in your plan: {named}{end}"
+
+
+def _fever_plan_note(facts: fever_plan.FeverPlan, german: bool) -> str:
+    """Until when the fever rests the plan and what follows, from the stored
+    days (ai-trainer-ops#446). A plan, never a promise that training is safe."""
+    sessions = []
+    for when, minutes, easy in facts.sessions:
+        length = f"{minutes} {'Min.' if german else 'min'}"
+        if easy:
+            length += ", locker" if german else ", easy"
+        sessions.append(f"{_dated_day(when.isoformat(), german)} ({length})")
+    named = ", ".join(sessions)
+    rest = _dated_day(facts.rest_until.isoformat(), german)
+    hard = _dated_day((facts.easy_until + timedelta(days=1)).isoformat(), german)
+    if german:
+        follows = (
+            f"Danach, nur wenn das Fieber weg ist und du dich gesund fühlst: {named}."
+            if named
+            else "Danach steht noch keine Einheit im Plan."
+        )
+        # The German date ends on its own period.
+        return (
+            f"So steht es jetzt in deinem Plan: Ruhetage bis einschließlich {rest} "
+            f"{follows} Harte Einheiten kommen frühestens am {hard} Das ist eine "
+            "vorsichtige Planung und keine Zusage, ab wann du wieder trainieren "
+            "kannst: Hol dir dazu bitte ärztlichen Rat. Sag mir, wenn du früher "
+            "gesund bist oder das Fieber länger dauert, dann passe ich die Tage an."
+        )
+    follows = (
+        f"After that, only if the fever is gone and you feel well: {named}."
+        if named
+        else "After that the plan holds no session yet."
+    )
+    return (
+        f"This is what your plan holds now: rest days up to and including {rest}. "
+        f"{follows} Hard sessions come back on {hard} at the earliest. This is a "
+        "cautious plan, not a promise of when you can train again: please get "
+        "medical advice on that. Tell me if you are well sooner or the fever "
+        "lasts longer, and I'll adjust the days."
+    )
+
+
+async def _fever_note(
+    db: AsyncSession,
+    user: models.User,
+    plan: list[dict],
+    question: str,
+    *,
+    german: bool,
+    today: _date,
+) -> reply_notes.ReplyNote | None:
+    """The note on a running fever's plan: when it says something the athlete has
+    not been told, or when they ask about the plan (ai-trainer-ops#446).
+    Best-effort: a failed read costs the note, not the reply."""
+    try:
+        async with db.begin_nested():
+            states = await crud.list_relevant_states(db, user.id, today)
+            if not any(s.kind == athlete_states.KIND_FEVER for s in states):
+                return None
+            dates = [str(d.get("date")) for d in plan if d.get("date")]
+            done = set(await crud.get_recorded_activity_dates(db, user.id, dates))
+            facts = fever_plan.read(plan, states, today=today, done=done)
+            if facts is None:
+                return None
+            text = _fever_plan_note(facts, german)
+            told = await crud.last_reply_note(db, user.id, reply_notes.FEVER_PLAN)
+    except Exception:
+        logger.warning("The fever's plan could not be read", exc_info=True)
+        return None
+    if text == told and not fever_plan.asks_about_plan(question):
+        return None
+    return reply_notes.note(reply_notes.FEVER_PLAN, text)
 
 
 def _filter_plan_updates_for_availability_constraints(

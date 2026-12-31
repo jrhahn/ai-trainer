@@ -66,6 +66,7 @@ from .dates import (
     app_today_iso,
     app_today_stamp,
     plan_day_date_labels,
+    training_week_label,
 )
 from .prompts import (
     PLAN_HORIZON_DAYS,
@@ -152,6 +153,8 @@ from domain import (
 MAX_CONVERSATION_HISTORY = 10
 MAX_PLAN_DAYS_PAST = 7
 MAX_PLAN_DAYS_AHEAD = 7
+# The days after those, shown to the coach in outline.
+MAX_LATER_PLAN_DAYS = 14
 
 logger = logging.getLogger(__name__)
 
@@ -1075,6 +1078,7 @@ async def generate_training_plan(
     timezone_name: str | None = None,
     athlete_model_section: str = "",
     prior_check: Callable[[list[dict]], list[PriorDeparture]] | None = None,
+    week_labels: dict[datetime.date, str] | None = None,
 ) -> list[dict]:
     system_prompt = generate_plan_system()
     assessment_section = (
@@ -1091,6 +1095,7 @@ async def generate_training_plan(
         weather_context_section=weather_context_section,
         race_events_section=race_events_context_section(race_events),
         athlete_model_section=athlete_model_section,
+        week_labels=week_labels,
         timezone_name=timezone_name,
     )
     return await _generate_plan_days(
@@ -1366,6 +1371,7 @@ async def _write_plan_days(
     prior_check: Callable[[list[dict] | None], list[PriorDeparture]] | None = None,
     athlete_words: str = "",
     fill_dates: list[str] | None = None,
+    week_labels: dict[datetime.date, str] | None = None,
 ) -> list[dict]:
     """The days this run wants to change or add — not a whole plan (#666).
 
@@ -1420,6 +1426,7 @@ async def _write_plan_days(
         plan_commitments=plan_commitments,
         timezone_name=timezone_name,
         athlete_words=athlete_words,
+        week_labels=week_labels,
         fill_dates=fill_dates,
     )
     # A completed session is history; a run that proposes to rewrite one is
@@ -3280,6 +3287,7 @@ async def ask_trainer(
     climb_section: str = "",
     reply_language: str | None = None,
     plan_before: list[dict] | None = None,
+    week_labels: dict[datetime.date, str] | None = None,
 ) -> dict:
     """One coach reply. ``done_minutes`` holds the minutes ridden per matched
     session, by date and slot (``ride_matching.done_minutes_by_session``).
@@ -3334,7 +3342,10 @@ async def ask_trainer(
 
     def slim(day: dict) -> dict:
         done_here = done.get(schemas.session_key(day))
-        return _slim_plan_entry(day, today_date=today_date, done_minutes=done_here)
+        return {
+            **_slim_plan_entry(day, today_date=today_date, done_minutes=done_here),
+            **training_week_label(day.get("date"), week_labels),
+        }
 
     last_7_days = [slim(day) for day in plan if day.get("date", "") < today][
         -MAX_PLAN_DAYS_PAST:
@@ -3342,6 +3353,16 @@ async def ask_trainer(
     next_7_days = [slim(day) for day in plan if day.get("date", "") >= today][
         :MAX_PLAN_DAYS_AHEAD
     ]
+    # What stands after them, in outline: a question about "the end of next week"
+    # was answered from the days above alone (ai-trainer-ops#446).
+    later_days = [
+        {
+            key: value
+            for key, value in slim(day).items()
+            if key in ("date", "dateLabel", "workoutType", "sport", "durationMinutes")
+        }
+        for day in [d for d in plan if d.get("date", "") >= today][MAX_PLAN_DAYS_AHEAD:]
+    ][:MAX_LATER_PLAN_DAYS]
     # The whole notes, cut at the end only past ``coach_memory.PROMPT_CHARS``
     # (ai-trainer-ops#119).
     marked_memory = untrusted_text.mark(
@@ -3403,6 +3424,7 @@ async def ask_trainer(
         reply_language=reply_language,
         app_offers=app_offers,
         climb_section=climb_section,
+        later_days=later_days,
     )
     system_prompt = "".join(prompt_sections.values())
     # Which part of the prompt is big is a question about the athlete's real

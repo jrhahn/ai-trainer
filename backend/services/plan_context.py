@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -107,6 +107,9 @@ class PlanWriterContext:
     """Prompt sections shared by every trigger that may rewrite the plan."""
 
     change_history: str = ""
+    # What the season plan calls each week, by its Monday, for the plan days shown
+    # (ai-trainer-ops#445).
+    week_labels: dict[date, str] = field(default_factory=dict)
     coherence: str = ""
     commitments: str = ""
     # The coherence block's sections one by one, keyed for ``coach_saw``.
@@ -150,7 +153,7 @@ async def plan_writer_context(
     exposure = run_durability.run_exposure(activity_rows, today)
     distribution = training_monotony.load_distribution(activity_rows, today)
     phase = await training_phase_section_for_user(db, user_id, today, activity_rows)
-    season = await season_section_for_user(db, user_id, plan, today, activity_rows)
+    season, week_labels = await season_for_user(db, user_id, plan, today, activity_rows)
     goals = await goal_section_for_user(db, user_id, today)
     inputs = await prior_inputs(db, user_id, today, activity_rows)
     priors = _priors_section(plan, today, inputs) if inputs else ""
@@ -170,6 +173,7 @@ async def plan_writer_context(
     )
     return PlanWriterContext(
         change_history=plan_change_history_section(history_rows, today),
+        week_labels=week_labels,
         coherence="\n\n".join(text for _key, text in sections),
         sections=tuple(sections),
         commitments=plan_commitments_section(
@@ -288,7 +292,16 @@ async def _long_session_athlete(db, user, today: date) -> long_sessions.Athlete:
 async def season_section_for_user(
     db, user_id: str, plan: list[dict] | None, today, activity_rows: list | None = None
 ) -> str:
-    """The season plan as a prompt block, with its goals and the plan's departures.
+    """The season plan as a prompt block (:func:`season_for_user`)."""
+    section, _labels = await season_for_user(db, user_id, plan, today, activity_rows)
+    return section
+
+
+async def season_for_user(
+    db, user_id: str, plan: list[dict] | None, today, activity_rows: list | None = None
+) -> tuple[str, dict[date, str]]:
+    """The season plan as a prompt block, with its goals and the plan's departures,
+    and what it calls each week, by its Monday, for the days beside it.
 
     Shared by every writer for the reason the phase is.
     """
@@ -296,12 +309,13 @@ async def season_section_for_user(
     stored = await crud.get_week_goals(
         db, user_id, [week.start.isoformat() for week in weeks]
     )
-    return season_plan.season_section(
+    section = season_plan.season_section(
         weeks,
         season_plan.current_goals(weeks, stored),
         season_plan.find_week_departures(plan, weeks, today),
         today,
     )
+    return section, season_plan.week_labels(weeks)
 
 
 async def priors_section_for_user(

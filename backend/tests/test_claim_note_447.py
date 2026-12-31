@@ -20,7 +20,7 @@ from domain import change_mode
 from domain.plan_day import planned_minutes
 from services import ai_service, plan_pipeline
 from services.dates import app_today
-from services.reply_notes import UNCARRIED_CLAIM
+from services.reply_notes import FEVER_PLAN, UNCARRIED_CLAIM
 from tests.conftest import TestSessionLocal
 
 ASK = "/api/v1/ai/ask-trainer"
@@ -200,9 +200,40 @@ async def test_a_fever_s_rest_days_carry_the_reply_that_names_them(
         reply,
     )
 
+    # The fever's own note says what the plan holds now (ai-trainer-ops#446).
+    assert FEVER_PLAN in _kinds(body)
     assert UNCARRIED_CLAIM not in _kinds(body)
     assert asked == 1
     assert [planned_minutes(day) for day in stored] == [0] * 5
+    # The screen gets the rest days.
+    assert [planned_minutes(day) for day in body["updatedPlan"]] == [0] * 5
+
+
+@pytest.mark.asyncio
+async def test_a_claim_about_a_day_the_fever_left_alone_keeps_both_notes(
+    client, auth_headers
+):
+    """That the app moved the plan excuses only a claim about what it moved."""
+    today = app_today()
+    late = today + timedelta(days=25)
+    week = [_ride(today + timedelta(days=1)), _ride(late)]
+    reply = {
+        "response": "Mit Fieber wird nicht trainiert. "
+        f"Den {late.day}.{late.month}. habe ich gekürzt.",
+        "claims": CLAIMED,
+        "planUpdates": [],
+    }
+
+    body, _asked, stored = await _chat(
+        client,
+        auth_headers,
+        week,
+        "Seit heute habe ich Halsweh und 38,5 Fieber.",
+        reply,
+    )
+
+    assert {FEVER_PLAN, UNCARRIED_CLAIM} <= set(_kinds(body))
+    assert planned_minutes(stored[-1]) == 90
 
 
 @pytest.mark.asyncio
