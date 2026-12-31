@@ -380,6 +380,34 @@ def named_language(reply_language: str | None, fields: str) -> str:
     return f" The athlete writes {reply_language}: write {fields} in {reply_language}."
 
 
+# The coach reasons in English and then wrote its English in German words: "damit
+# sich die Belastung setzen kann" for "let it settle", "langer Ritt" for a long
+# ride (ai-trainer-ops#425). Only for a German reply, and last in the prompt,
+# next to what it governs; the other texts a new athlete reads first carry it
+# too. Measured for the chat only, on 24 synthetic replies a side: 31 -> 13
+# language errors.
+_GERMAN_REPLY_STYLE = (
+    "\n\nHow the German in {fields} must read: like a German coach talking to "
+    "a friend, never like a translation of your English reasoning. Decide what you want to say, "
+    "then say it in plain everyday German: short sentences, common words, du. "
+    "Carry over no English idiom or image (hear you, settle, dig deep, buffer, "
+    'fade, cornerstone); say the plain fact instead: "damit du dich erholst", '
+    '"damit du am Ende noch Kraft hast", "dann hast du weniger Zeit für die '
+    'Familie", "Passt das in dein Wochenende?". Use the German training words: '
+    "Ausfahrt or Fahrt (not Ritt), Schwellentraining (not Threshold), "
+    "Grundlagentraining, lockere Runde. If you are not sure a word exists or fits, "
+    "take a simpler one. Spell with ß (regelmäßig, groß), never the Swiss ss."
+)
+
+
+def reply_style(language: str | None, fields: str = '"response"') -> str:
+    """How the ``fields`` the athlete reads in ``language`` must read, or ""
+    where nothing is needed."""
+    if language != "German":
+        return ""
+    return _GERMAN_REPLY_STYLE.format(fields=fields)
+
+
 # One rule for the plan writer and the chat coach alike: the chat coach saw
 # the indoor line but not this rule, and kept a two-hour zone-2 ride on the
 # trainer (ai-trainer-ops#382). With the rule it shortened the ride but kept it
@@ -667,6 +695,7 @@ def analyse_activities_system(
         # written, and they are the first an athlete reads after their first sync.
         f"\n{ATHLETE_LANGUAGE_RULE}"
         f"{named_language(reply_language, _quoted_fields(ANALYSIS_PROSE_FIELDS))}"
+        f"{reply_style(reply_language, _quoted_fields(ANALYSIS_PROSE_FIELDS))}"
     )
 
 
@@ -2009,6 +2038,7 @@ def opening_message_system(
         'Return ONLY a valid JSON object: {"message": "...", "hypotheses": [{"category": '
         '"...", "statement": "...", "question": "...", "options": [{"label": "...", '
         '"stance": "..."}]}]}.'
+        + reply_style(language, '"message", "question" and the option labels')
     )
 
 
@@ -2021,8 +2051,11 @@ def opening_message_user(facts: dict) -> str:
     )
 
 
-def plan_change_summary_system() -> str:
-    """System prompt: narrate a coach run's plan changes to the athlete (#439)."""
+def plan_change_summary_system(reply_language: str | None = None) -> str:
+    """System prompt: narrate a coach run's plan changes to the athlete (#439).
+
+    ``reply_language`` only brings in how German must read (ai-trainer-ops#425);
+    which language to write is said beside the athlete's own words."""
     return (
         f"{COACH_PERSONA} You have just reviewed and adjusted this athlete's "
         "training plan. Write a short, personal note telling them what you changed "
@@ -2042,6 +2075,7 @@ def plan_change_summary_system() -> str:
         # Without saying it outright the narration defaults to English (#658).
         f"{ATHLETE_LANGUAGE_RULE} This applies to both the summary and every "
         "per-day reason; only the JSON keys and the dates stay as specified."
+        + reply_style(reply_language, '"summary" and every "reason"')
     )
 
 
@@ -3852,6 +3886,7 @@ def ask_trainer_system_sections(
         'proposed, and so is one for a plan they state with a maybe ("probably '
         '... on Thursday"), with a question whether it holds.\n'
         f"{plan_updates_rule}"
+        f"{reply_style(reply_language)}"
     )
 
     return {
@@ -3869,6 +3904,7 @@ def coach_reply_translation_system(language: str) -> str:
         "date and unit exactly, add nothing and drop nothing. Address the athlete "
         'informally ("du" in German). Return only a JSON object with the same keys, '
         "the values without any data markers."
+        f"{reply_style(language)}"
     )
 
 
@@ -4926,6 +4962,7 @@ def rate_workout_system(reply_language: str | None = None) -> str:
         + named_language(
             reply_language, "the feedback, the follow-up question and the tags"
         )
+        + reply_style(reply_language, '"feedback" and "follow_up_question"')
     )
 
 
@@ -5176,6 +5213,9 @@ def ask_trainer_classify_user(question: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+_SUMMARY_FIELD = '"loginSummary"'
+
+
 def _named_summary_language(reply_language: str | None) -> str:
     """The summary's language, named rather than left to inference.
 
@@ -5227,6 +5267,7 @@ def refresh_login_summary_system(reply_language: str | None = None) -> str:
         f"{ATHLETE_LANGUAGE_RULE} The athlete's own notes in the input are the best "
         "guide to which language that is."
         f"{_named_summary_language(reply_language)}"
+        f"{reply_style(reply_language, _SUMMARY_FIELD)}"
     )
 
 
@@ -6590,6 +6631,7 @@ def process_pending_feedbacks_system(reply_language: str | None = None) -> str:
         f"{ATHLETE_LANGUAGE_RULE} The bullet labels are yours to choose, so translate "
         "those too — the examples above are English only because these instructions are."
         f"{_named_summary_language(reply_language)}"
+        f"{reply_style(reply_language, _SUMMARY_FIELD)}"
     )
 
 

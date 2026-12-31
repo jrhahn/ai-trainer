@@ -23,13 +23,14 @@ import schemas
 
 from . import metrics, output_audit, plan_priors, token_accounting
 from domain import race_facts, untrusted_text
+from domain.german_spelling import with_eszett
 from domain.day_words import (
     DAY_ANNOTATION_RULE,
     annotate_day_words,
     has_day_annotation,
 )
 from . import coach_memory as coach_memory_notes
-from .athlete_language import athlete_language, in_other_language
+from .athlete_language import athlete_language, in_other_language, written_in
 from . import heart_rate_caution, reply_notes, rest_days
 from .reply_notes import ReplyNote
 from domain.activity_identity import (
@@ -243,7 +244,7 @@ def _split_day_summaries(
         if isinstance(text, str) and text.strip() and update.get("date"):
             by_session[(str(update["date"]), update.get("slot"))] = {
                 "date": str(update["date"]),
-                "summary": _one_sentence(text),
+                "summary": _spelled(_one_sentence(text)),
             }
     return kept, list(by_session.values())
 
@@ -346,7 +347,7 @@ def _coach_result(parsed: dict, response: str) -> dict:
     """Shape one coach reply for the router; *parsed* is empty for prose."""
     updates, summaries = _split_day_summaries(_plan_updates_of(parsed))
     return {
-        "response": response,
+        "response": _spelled(response),
         "plan_updates": updates,
         # Beside the reply, never in it (ai-trainer-ops#266).
         "day_summaries": summaries,
@@ -366,6 +367,24 @@ def _coach_result(parsed: dict, response: str) -> dict:
         "physiology_rationale": _clean_rationale(parsed.get("physiologyRationale")),
         "context_rationale": _clean_rationale(parsed.get("contextRationale")),
         "objective_rationale": _clean_rationale(parsed.get("objectiveRationale")),
+    }
+
+
+def _spelled(text: str) -> str:
+    """A German ``text`` with ß where the model wrote the Swiss ss (ai-trainer-ops#425).
+    Only a clearly English one stays as it is: a short summary ("Gleichmässig,
+    locker.") has too few function words to show that it is German."""
+    return text if written_in(text) == "English" else with_eszett(text)
+
+
+def _spelled_fields(value: Any, *fields: str) -> Any:
+    """A copy of ``value`` with its texts in ``fields`` through :func:`_spelled`;
+    anything but a dict, and every other field, as it was."""
+    if not isinstance(value, dict):
+        return value
+    return {
+        key: _spelled(text) if key in fields and isinstance(text, str) else text
+        for key, text in value.items()
     }
 
 
@@ -916,12 +935,23 @@ async def analyse_strava_activities(
     _audit_prose(
         parsed.get("loginSummary"), system_prompt, user_msg, surface="login_summary"
     )
-    return parsed
+    return _spelled_analysis(parsed)
 
 
 def _analysis_prose(parsed: object) -> str:
     fields = parsed if isinstance(parsed, dict) else {}
     return " ".join(str(fields.get(field) or "") for field in ANALYSIS_PROSE_FIELDS)
+
+
+def _spelled_analysis(parsed: dict) -> dict:
+    """The analysis with its prose through :func:`_spelled`; an activity's name
+    in ``rideInsights`` is the athlete's and stays."""
+    parsed = _spelled_fields(parsed, *ANALYSIS_PROSE_FIELDS)
+    if isinstance(parsed.get("rideInsights"), list):
+        parsed["rideInsights"] = [
+            _spelled_fields(insight, "note") for insight in parsed["rideInsights"]
+        ]
+    return parsed
 
 
 async def _analysis_in_language(
@@ -1032,7 +1062,7 @@ async def analyse_fit_activity(
     _audit_prose(
         parsed.get("loginSummary"), system_prompt, user_msg, surface="login_summary"
     )
-    return parsed
+    return _spelled_analysis(parsed)
 
 
 async def generate_training_plan(
@@ -1452,7 +1482,12 @@ async def summarize_plan_changes(
     ``dropped_section`` names the sessions that left the plan for good
     (``services.dropped_sessions``, ai-trainer-ops#438).
     """
-    system_prompt = plan_change_summary_system()
+    expected = (
+        athlete_language(language_samples[-1], language_samples[:-1])
+        if language_samples
+        else reply_language
+    )
+    system_prompt = plan_change_summary_system(expected)
     user_msg = plan_change_summary_user(
         changes,
         profile,
@@ -1474,11 +1509,6 @@ async def summarize_plan_changes(
     # Told the athlete's language, the narration still came back in English to a
     # German athlete (ai-trainer-ops#149). One more call, told it plainly; if
     # that fails too, the first narration stands.
-    expected = (
-        athlete_language(language_samples[-1], language_samples[:-1])
-        if language_samples
-        else reply_language
-    )
     if in_other_language(_narration_text(parsed), expected):
         metrics.record_coach_rewrite(surface="plan_change_summary", reason="language")
         try:
@@ -1497,6 +1527,9 @@ async def summarize_plan_changes(
     _audit_prose(
         _narration_text(parsed), system_prompt, user_msg, surface="plan_change_summary"
     )
+    parsed = _spelled_fields(parsed, "summary")
+    if isinstance(parsed.get("days"), list):
+        parsed["days"] = [_spelled_fields(day, "reason") for day in parsed["days"]]
     return parsed
 
 
@@ -1583,7 +1616,10 @@ async def translate_plan_texts(
             and isinstance(text, str)
             and text.strip()
         ):
-            translated[texts[index]] = untrusted_text.unmark(text).strip()
+            text = untrusted_text.unmark(text).strip()
+            translated[texts[index]] = (
+                with_eszett(text) if language == "German" else text
+            )
     _audit_prose(
         " ".join(translated.values()),
         system_prompt,
@@ -1615,13 +1651,27 @@ async def write_opening_message(
     if not isinstance(parsed, dict):
         return "", []
     hypotheses = parsed.get("hypotheses")
-    hypotheses = hypotheses if isinstance(hypotheses, list) else []
+    hypotheses = [
+        _spelled_assumption(entry)
+        for entry in (hypotheses if isinstance(hypotheses, list) else [])
+    ]
     message = parsed.get("message")
     if not isinstance(message, str):
         return "", hypotheses
     message = untrusted_text.unmark(message).strip()
     _audit_prose(message, system_prompt, user_msg, surface="opening_message")
-    return message, hypotheses
+    return _spelled(message), hypotheses
+
+
+def _spelled_assumption(entry: Any) -> Any:
+    """A starting assumption with its question and answer labels through
+    :func:`_spelled`; the statement is stored in English."""
+    entry = _spelled_fields(entry, "question")
+    if isinstance(entry, dict) and isinstance(entry.get("options"), list):
+        entry["options"] = [
+            _spelled_fields(option, "label") for option in entry["options"]
+        ]
+    return entry
 
 
 async def classify_question(question: str, provider: str = "openai") -> dict:
@@ -3433,6 +3483,8 @@ async def _reply_translated(provider: str, reply: dict, language: str) -> dict:
     _audit_prose(
         translated.get("response"), system_prompt, user_msg, surface="coach_translation"
     )
+    if language == "German":
+        translated = {name: with_eszett(text) for name, text in translated.items()}
     return {**reply, **translated}
 
 
@@ -4570,6 +4622,7 @@ async def rate_completed_workout(
         user_msg,
         surface="rate_workout",
     )
+    parsed = _spelled_fields(parsed, "feedback", "follow_up_question")
     return {
         "feedback": parsed.get("feedback", ""),
         "flag_for_adaptation": bool(parsed.get("flag_for_adaptation", False)),
@@ -4648,7 +4701,7 @@ async def generate_login_summary(
     if not _is_complete_login_summary(summary):
         return ""
     _audit_prose(summary, system_prompt, user_msg, surface="login_summary")
-    return summary
+    return _spelled(summary)
 
 
 async def generate_training_status(
@@ -4857,7 +4910,7 @@ async def generate_summary_from_ride_feedbacks(
     summary = parsed.get("loginSummary") or ""
     if _is_complete_login_summary(summary):
         _audit_prose(summary, system_prompt, user_msg, surface="login_summary")
-        return summary
+        return _spelled(summary)
     # The fallback is built from the rides by code, not by the model: there is
     # nothing at the seam to audit, and counting it would dilute the rate.
     return _fallback_login_summary_from_rides(rides, reply_language)
