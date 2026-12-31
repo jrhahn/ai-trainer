@@ -263,3 +263,88 @@ async def test_a_week_without_a_length_among_others_is_light(
     after = _season_week(start=this.start + timedelta(days=7), long_sessions=(length,))
     saturday = await _saturday(monkeypatch, this, others=[after])
     assert _window(saturday) == ((None, None) if light else (120, 240))
+
+
+# --- With a session moved off a day that is no training day (ai-trainer-ops#438)
+
+
+async def _week_with_a_friday_ride(
+    monkeypatch, minutes: dict[int, int], **changes
+) -> dict[int, dict]:
+    """The week after next Saturday's as a rebuild stores it, by weekday.
+
+    ``minutes`` are the writer's rides by weekday, rest on the others. Friday is
+    no training day.
+    """
+    saturday = date.fromisoformat(_coming_weekday(5)) + timedelta(days=7)
+    monday = saturday - timedelta(days=5)
+    length = long_sessions.LongSession("cycling", 150, 165, 180)
+    fields = {"start": monday, "long_sessions": (length,), **changes}
+
+    async def season_weeks(*_args, **_kwargs):
+        return [_season_week(**fields)]
+
+    monkeypatch.setattr(plan_context, "season_weeks_for_user", season_weeks)
+    plan = [
+        _ride((monday + timedelta(days=day)).isoformat(), minutes[day])
+        if day in minutes
+        else {
+            "date": (monday + timedelta(days=day)).isoformat(),
+            "workoutType": "rest",
+            "title": "Rest",
+            "durationMinutes": 0,
+        }
+        for day in range(7)
+    ]
+    days = ["tuesday", "thursday", "saturday", "sunday"]
+    async with TestSessionLocal() as db:
+        user = await _rider(db, training_days=days)
+        user.weekly_hours = 10
+        result = await plan_pipeline.commit_plan(
+            db, user, plan, base_plan=[], source="generate"
+        )
+    return {
+        (date.fromisoformat(d["date"]) - monday).days: d
+        for d in result.plan
+        if d["date"] >= monday.isoformat()
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_long_ride_moved_to_saturday_gets_the_weeks_length(
+    client, auth_headers, monkeypatch
+):
+    week = await _week_with_a_friday_ride(monkeypatch, {1: 60, 3: 60, 4: 100})
+    assert week[4]["workoutType"] == "rest"
+    assert _window(week[5]) == (150, 180)
+
+
+@pytest.mark.asyncio
+async def test_saturday_becomes_the_long_ride_when_fridays_is_cut_for_a_weekday(
+    client, auth_headers, monkeypatch
+):
+    # Long enough on Friday, two hours at most on the Thursday it goes to.
+    week = await _week_with_a_friday_ride(monkeypatch, {1: 60, 4: 160, 5: 90, 6: 45})
+    assert week[4]["workoutType"] == "rest"
+    assert week[3]["durationMinutes"] == 120
+    assert _window(week[5]) == (150, 180)
+    assert week[6]["durationMinutes"] == 45
+
+
+@pytest.mark.asyncio
+async def test_a_moved_ride_that_is_long_enough_stays_the_only_long_one(
+    client, auth_headers, monkeypatch
+):
+    week = await _week_with_a_friday_ride(monkeypatch, {1: 60, 3: 60, 4: 160, 6: 90})
+    assert _window(week[5]) == (150, 180)
+    assert week[6]["durationMinutes"] == 90
+
+
+@pytest.mark.asyncio
+async def test_a_moved_ride_keeps_its_length_in_a_recovery_week(
+    client, auth_headers, monkeypatch
+):
+    week = await _week_with_a_friday_ride(
+        monkeypatch, {1: 45, 3: 45, 4: 70}, recovery=True
+    )
+    assert week[5]["durationMinutes"] == 70

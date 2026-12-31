@@ -45,6 +45,7 @@ from services import plan_priors
 from services import run_durability
 from services import season_plan
 from services import stale_mentions
+from services import training_day_moves
 from services import training_phase
 from domain import untrusted_text
 from services import zone_label
@@ -1098,8 +1099,12 @@ def _move_signature(day: dict | None) -> tuple | None:
     equal. A looser match (title alone) would start reverting unrelated edits
     that happen to share a name, and this guard's whole value is that it fires
     only when a session genuinely relocated.
+
+    A rest day has none. Every rest day carries the same title and no minutes,
+    so any two of them looked like one session that had moved, and a day the
+    writer had turned from rest into a ride went back to rest.
     """
-    if not day:
+    if not day or rest_days.is_rest(day):
         return None
     title = str(day.get("title") or "").strip().lower()
     workout_type = str(day.get("workoutType") or "").strip().lower()
@@ -1110,9 +1115,9 @@ def _move_signature(day: dict | None) -> tuple | None:
 
 
 def _revert_orphaned_moves(
-    merged: list[dict], current_plan: list[dict], proposal: list[dict]
+    merged: list[dict], current_plan: list[dict], proposal: list[dict], today: str
 ) -> list[dict]:
-    """Undo the surviving half of a move whose destination was blocked (#651).
+    """Undo the surviving half of a move whose other half was refused (#651).
 
     The guards above filter session by session, with no notion that two changes
     in one batch belong together. So when the nightly job moved a long ride from
@@ -1121,41 +1126,81 @@ def _revert_orphaned_moves(
     existed on neither day. The pin did its job and still produced the worst
     possible outcome.
 
-    A blocked destination means the move did not happen, so the source keeps its
-    session. Matching is by :func:`_move_signature`, so this only fires when the
-    content the batch wanted to write onto the blocked day is recognisably the
-    same workout it took off another day.
+    Two halves can be refused:
+
+    - The day the session was to go to. The move did not happen, so the day it
+      came from keeps it.
+    - The day it was to leave, for a rest day. It is still there, so the day
+      that traded its rest for it gets the rest back, or it is ridden twice.
+
+    Only a session that really changed days counts, by :func:`_move_signature`.
+    A refused day that was to keep its session under other words brought nothing
+    new, and a rebuild may use one title for several rides: a day the writer
+    rewrote is given back only while the coming days hold fewer of that session
+    than before (or, for the second half, more of it than the writer asked for).
     """
     current_by = {_key(d): d for d in current_plan if d.get("date")}
     merged_by = {_key(d): d for d in merged if d.get("date")}
-    blocked = [
-        day
-        for day in proposal
-        if day.get("date")
-        and _key(day) in current_by
-        and _content_differs(current_by[_key(day)], day)
-        and not _content_differs(current_by[_key(day)], merged_by.get(_key(day)))
-    ]
-    if not blocked:
-        return merged
-    wanted = {sig for sig in map(_move_signature, blocked) if sig is not None}
-    if not wanted:
-        return merged
-    # Sources this batch emptied whose workout is exactly what a blocked day was
-    # meant to receive.
-    orphaned = {
+    proposed_by = {_key(d): d for d in proposal if d.get("date")}
+    refused = sorted(
         key
-        for key, current in current_by.items()
-        if _move_signature(current) in wanted
-        and _content_differs(current, merged_by.get(key))
-    }
-    if not orphaned:
+        for key, day in proposed_by.items()
+        if key in current_by
+        and _content_differs(current_by[key], day)
+        and not _content_differs(current_by[key], merged_by.get(key))
+    )
+
+    def coming(by_key: dict, signature: tuple) -> int:
+        return sum(
+            key[0] >= today and _move_signature(day) == signature
+            for key, day in by_key.items()
+        )
+
+    def days_from(key: tuple[str, int], other: tuple[str, int]) -> tuple:
+        apart = date.fromisoformat(other[0]) - date.fromisoformat(key[0])
+        return abs(apart.days), other
+
+    given_back: set[tuple[str, int]] = set()
+    for key in refused:
+        stays = _move_signature(current_by[key])
+        arriving = _move_signature(proposed_by[key])
+        if arriving is not None and arriving != stays:
+            missing = coming(current_by, arriving) > coming(merged_by, arriving)
+            halves = [
+                other
+                for other, day in current_by.items()
+                if missing
+                and other[0] >= today
+                and _move_signature(day) == arriving
+                and _move_signature(merged_by.get(other)) != arriving
+            ]
+        elif stays is not None and rest_days.is_rest(proposed_by[key]):
+            wanted = coming(proposed_by, stays)
+            twice = (
+                wanted <= coming(current_by, stays)
+                and coming(merged_by, stays) > wanted
+            )
+            halves = [
+                other
+                for other, day in current_by.items()
+                if twice
+                and other[0] >= today
+                and rest_days.is_rest(day)
+                and _move_signature(merged_by.get(other)) == stays
+            ]
+        else:
+            continue
+        if halves:
+            nearest = min(halves, key=lambda other: days_from(key, other))
+            merged_by[nearest] = current_by[nearest]
+            given_back.add(nearest)
+    if not given_back:
         return merged
     restored = [
-        current_by[_key(day)] if _key(day) in orphaned else day for day in merged
+        current_by[_key(day)] if _key(day) in given_back else day for day in merged
     ]
     present = {_key(d) for d in restored if d.get("date") is not None}
-    restored.extend(current_by[key] for key in orphaned if key not in present)
+    restored.extend(current_by[key] for key in given_back if key not in present)
     return _sorted_by_session(restored)
 
 
@@ -1591,6 +1636,32 @@ async def _with_long_ride_windows(
     )
 
 
+def _open_where_a_session_left(
+    written: list[dict], moved: list[dict]
+) -> set[tuple[str, int]]:
+    """The sessions of the weeks in which one left its day, for the second look at
+    the long ride.
+
+    The long-ride window is set on the plan as written. A ride that then moves
+    from a day off to a training day (ai-trainer-ops#438) came after that: a
+    Friday ride kept its length on Saturday, below the week's target, and one
+    that was long enough on Friday kept Saturday's short, before a weekday cut
+    it to two hours (ai-trainer-ops#433).
+    """
+
+    def week(day: dict) -> date:
+        when = date.fromisoformat(str(day["date"])[:10])
+        return when - timedelta(days=when.weekday())
+
+    sessions = {_key(d) for d in moved if not rest_days.is_rest(d)}
+    left = {
+        week(d)
+        for d in written
+        if d.get("date") and not rest_days.is_rest(d) and _key(d) not in sessions
+    }
+    return {_key(d) for d in moved if d.get("date") and week(d) in left}
+
+
 def _to_canonical_day(day: dict) -> dict:
     """This module's name for :func:`schemas.canonical_plan_day`.
 
@@ -1748,7 +1819,7 @@ async def _enforce_and_persist(
         )
         # A move is one decision across two days; applying only the half that
         # cleared the guards deletes the session outright (#651).
-        merged = _revert_orphaned_moves(merged, current_plan, proposal)
+        merged = _revert_orphaned_moves(merged, current_plan, proposal, today)
         # Then the two week-shaped guards, because they read the finished week:
         # every guard above protects a day in isolation, and a write can satisfy
         # all of them while still stacking two gym days back to back (#665) or
@@ -1775,7 +1846,7 @@ async def _enforce_and_persist(
         # be one half of a move whose other half already applied — exactly the
         # #651 failure mode, re-entered from a guard that runs after the repair.
         # So the repair runs again over the finished week.
-        merged = _revert_orphaned_moves(merged, current_plan, proposal)
+        merged = _revert_orphaned_moves(merged, current_plan, proposal, today)
         # Rest days and training days, last, on the finished week (#178, #189):
         # only the automatic writers, and only days nothing above protects.
         if source.trigger in rest_days.GUARDED_TRIGGERS:
@@ -1792,19 +1863,34 @@ async def _enforce_and_persist(
             after: dict[str, list[dict]] = {}
             for d in merged:
                 after.setdefault(str(d.get("date")), []).append(_without_notes([d])[0])
-            protected = (
-                set(activity_dates)
-                | {
-                    str(d.get("date"))
-                    for d in current_plan
-                    if d.get("completed") or d.get("source") == USER_SOURCE
-                }
-                | {iso for iso, days in after.items() if before.get(iso) == days}
+            settled = set(activity_dates) | {
+                str(d.get("date"))
+                for d in current_plan
+                if d.get("completed") or d.get("source") == USER_SOURCE
+            }
+            protected = settled | {
+                iso for iso, days in after.items() if before.get(iso) == days
+            }
+            no_data_yet = int(activities or 0) < plan_inputs.COLD_START_ACTIVITIES
+            # First a session on another day than the athlete's goes to a free
+            # training day of its week. The guard alone took the session and
+            # left the rest day the writer had put there: an empty week
+            # (ai-trainer-ops#438).
+            written = merged
+            merged, move_reasons = training_day_moves.onto_training_days(
+                merged,
+                training_days=user.training_days,
+                no_data_yet=no_data_yet,
+                today=today,
+                protected=protected,
+                closed=settled | plan_commitments.committed_dates(commitments),
+                allows=lambda day: not day_violates_constraint(day, constraints),
             )
+            guard_reasons.update(move_reasons)
             merged, rest_reasons = rest_days.guard(
                 merged,
                 training_days=user.training_days,
-                no_data_yet=int(activities or 0) < plan_inputs.COLD_START_ACTIVITIES,
+                no_data_yet=no_data_yet,
                 today=today,
                 protected=protected,
                 # Nothing stored before this write: the sign-up plan, whose
@@ -1812,6 +1898,21 @@ async def _enforce_and_persist(
                 first_plan=not current_plan,
             )
             guard_reasons.update(rest_reasons)
+            if source.trigger in LONG_RIDE_WRITERS:
+                merged = await _with_long_ride_windows(
+                    db,
+                    user,
+                    merged,
+                    asked=_open_where_a_session_left(written, merged)
+                    & {_key(d) for d in merged if str(d.get("date")) not in protected}
+                    & (asked | set(move_reasons)),
+                    # What stood on the day a session came to says nothing about
+                    # whether that session was cut.
+                    base_by_key={
+                        k: d for k, d in base_by_key.items() if k not in move_reasons
+                    },
+                    today=today,
+                )
             # A day the athlete prefers over another gets the week's key or long
             # session first (ai-trainer-ops#204), on the same days the rest-day
             # rule may change.
