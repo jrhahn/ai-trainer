@@ -510,14 +510,17 @@ async def test_a_rebuild_that_stays_too_long_is_stored_inside_the_limit(
 
 
 @pytest.mark.asyncio
-async def test_a_hard_ride_made_easy_gets_the_watts_of_an_easy_one(recovery_next_week):
+@pytest.mark.parametrize("kind", ["threshold", "endurance"])
+async def test_a_hard_ride_made_easy_gets_the_watts_of_an_easy_one(
+    recovery_next_week, kind
+):
     monday = recovery_next_week
     plan = _fortnight(monday)
     for day in plan:
         if day["date"] in {str(monday + timedelta(days=n)) for n in (1, 4)}:
             day.update(
-                workoutType="threshold",
-                title="Threshold 2x10",
+                workoutType=kind,
+                title="Steps 2x10",
                 description="2 x 10 min at 230 W.",
                 intervals=[{"duration": 600, "power": 230, "rest": 300}] * 2,
             )
@@ -526,7 +529,7 @@ async def test_a_hard_ride_made_easy_gets_the_watts_of_an_easy_one(recovery_next
         await plan_pipeline.commit_plan(db, user, plan, base_plan=[], source="generate")
         week = await _stored(db, user, monday)
 
-    assert [week[n]["workoutType"] for n in (1, 4)] == ["threshold", "endurance"]
+    assert [week[n]["workoutType"] for n in (1, 4)] == [kind, "endurance"]
     easy = week[4]
     # 55 to 75 % of 240 W, on the app's own grid.
     assert easy["targetPower"] == next(

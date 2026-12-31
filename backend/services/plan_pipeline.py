@@ -1708,6 +1708,8 @@ async def _with_recovery_week_limits(
     return [
         _with_class_watts(day, user.current_ftp)
         if day.get("workoutType") != before.get("workoutType")
+        # An endurance ride with steps counts as hard, and keeps its class.
+        or (before.get("intervals") and not day.get("intervals"))
         else day
         for before, day in zip(plan, held)
     ], reasons
