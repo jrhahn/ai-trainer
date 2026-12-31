@@ -237,7 +237,7 @@ async def rebuild_plan(
         db, user.id, today
     )
     # The weeks the new days must fit (ai-trainer-ops#98). No plan to depart from.
-    season_section = await plan_context.season_section_for_user(
+    season_section, week_labels = await plan_context.season_for_user(
         db, user.id, None, today
     )
     goal_section = await plan_context.goal_section_for_user(db, user.id, today)
@@ -267,6 +267,7 @@ async def rebuild_plan(
                 race_events=race_events,
                 timezone_name=timezone_name,
                 athlete_model_section=athlete_model_section,
+                week_labels=week_labels,
                 # A new plan is held to the hard priors on every day (ai-trainer-ops#87).
                 prior_check=plan_pipeline.full_plan_prior_check(
                     await plan_context.prior_check_for_user(db, user.id, today)

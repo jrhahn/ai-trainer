@@ -17,7 +17,8 @@ which names the illness. A rest day the athlete asked for while ill, for a trip
 say, is theirs and stays (review of #1057), and so does a day that is no
 training day. What the illness guard took (``illness_guard``, ai-trainer-ops#384)
 comes back too, whichever write ran it: a session a fever turned into rest, and
-a hard session an illness without fever made easy.
+a hard session an illness without fever made easy, and one the way back from a
+fever made short (ai-trainer-ops#446).
 """
 
 from __future__ import annotations
@@ -88,8 +89,11 @@ def _easy(day: dict) -> dict:
 
 
 def _taken_by_the_guard(old: dict, new: dict) -> bool:
-    """A session the illness guard turned into rest (fever) or made easy (ill
-    without fever), whichever writer's write ran it (ai-trainer-ops#384)."""
+    """A session the illness guard turned into rest (fever), made easy (ill
+    without fever) or made short (the way back from a fever), whichever writer's
+    write ran it (ai-trainer-ops#384, #446)."""
+    if new.get("description") in illness_guard.RETURN_TEXTS:
+        return not rest_days.is_rest(old)
     if new.get("description") == illness_guard.FEVER_REASON:
         return not rest_days.is_rest(old)
     return new.get("description") == illness_guard.EASY_DESCRIPTION and (
@@ -102,6 +106,8 @@ def _left_by_the_guard(day: dict) -> bool:
     there: a day the athlete or the coach has since given something else, a
     trip's rest day say, stays theirs."""
     if day.get("description") == illness_guard.EASY_DESCRIPTION:
+        return True
+    if day.get("description") in illness_guard.RETURN_TEXTS:
         return True
     return rest_days.is_rest(day) and _names_the_illness(day)
 

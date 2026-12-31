@@ -4,7 +4,9 @@ A rebuild can leave out the strength work, or a session with no day left for it,
 and the message after it did not say so: the narration is told to lead with what matters and not
 to list every day. So the sessions that went and came back on no other day are
 worked out here from the stored change, handed to the narration as facts, and
-said by the app when the message leaves them out.
+said by the app when the message leaves them out. "Without a replacement" is said
+only of a day that holds no session now: an easy hour where the tempo stood is one
+(ai-trainer-ops#448).
 """
 
 from __future__ import annotations
@@ -29,6 +31,11 @@ _LINE = {
     # A German date ends in a dot of its own.
     "English": "No longer in the plan, without a replacement: {sessions}.",
     "German": "Nicht mehr im Plan, ohne Ersatz: {sessions}",
+}
+# The day still holds another session.
+_LINE_REPLACED = {
+    "English": "No longer in the plan: {sessions}.",
+    "German": "Nicht mehr im Plan: {sessions}",
 }
 _LOSS_WORDS = re.compile(
     # Put off, in the words ``coach_summary`` reads as such.
@@ -116,15 +123,37 @@ def _said(text: str, when: date, kind: str) -> bool:
     )
 
 
+def _trained_days(plan: list[dict]) -> set[str]:
+    # A race may stand in the plan without a length.
+    return {
+        str(day.get("date"))
+        for day in plan
+        if kinds(day) or workout_type(day) == "race"
+    }
+
+
 def with_the_dropped(
-    text: str, sessions: list[tuple[date, str]], language: str | None
+    text: str,
+    sessions: list[tuple[date, str]],
+    language: str | None,
+    *,
+    plan: list[dict],
 ) -> str:
     """``text``, with a sentence naming the dropped sessions it does not mention.
 
-    In German and English. In any other language the prompt alone asks for it.
+    ``plan`` is the plan as it is now: only a day without a session in it lost one
+    without a replacement. In German and English. In any other language the prompt alone asks for it.
     """
     missing = [(when, kind) for when, kind in sessions if not _said(text, when, kind)]
     if not missing or (language or "English") not in _LINE:
         return text
     language = language or "English"
-    return f"{text}\n\n{_LINE[language].format(sessions=_listed(missing, language))}"
+    trained = _trained_days(plan)
+    for lines, days in (
+        (_LINE, [s for s in missing if s[0].isoformat() not in trained]),
+        (_LINE_REPLACED, [s for s in missing if s[0].isoformat() in trained]),
+    ):
+        if days:
+            said = lines[language].format(sessions=_listed(days, language))
+            text = f"{text}\n\n{said}"
+    return text

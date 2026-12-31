@@ -430,7 +430,12 @@ class PlanDay(CamelModel):
         shown titles marked «…» copied the markers into the days it wrote back
         (2026-10-15). They are never content; see ``untrusted_text.unmark``.
         """
-        return untrusted_text.unmark(drop_stale_snake_twins(data))
+        data = untrusted_text.unmark(drop_stale_snake_twins(data))
+        if isinstance(data, dict) and "trainingWeek" in data:
+            # A prompt's label beside the day (ai-trainer-ops#445), copied back by
+            # a writer: stored, it would outlive the week it was true for.
+            data = {k: v for k, v in data.items() if k != "trainingWeek"}
+        return data
 
     @field_validator("target_power", "target_heart_rate", mode="before")
     @classmethod

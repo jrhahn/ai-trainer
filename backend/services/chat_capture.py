@@ -122,6 +122,31 @@ class Captured:
     # (a warning sign's hold, an illness) sorts after the message, not before
     # it (ai-trainer-ops#391 U5). None for a Captured built elsewhere.
     received_at: datetime | None = None
+    # The plan before the message: what the capture changed in it (a fever's rest
+    # days) is a change of this turn too (ai-trainer-ops#447). None for a Captured
+    # built elsewhere.
+    plan_before: list[dict] | None = None
+
+    @property
+    def plan_moved(self) -> bool:
+        """The capture changed what the athlete sees of the plan: the screen needs
+        it, though the coach may change nothing (ai-trainer-ops#446)."""
+        before = self.plan_before
+        return before is not None and _plan_content(self.plan) != _plan_content(before)
+
+
+def _plan_content(plan: list[dict]) -> list[tuple]:
+    """What the athlete sees of each day, for whether a write moved the plan."""
+    return [
+        (
+            schemas.session_key(day),
+            day.get("workoutType"),
+            day.get("durationMinutes") or 0,
+            day.get("description"),
+        )
+        for day in plan
+        if isinstance(day, dict)
+    ]
 
 
 async def capture_from_message(
@@ -136,6 +161,7 @@ async def capture_from_message(
     """Everything the chat reads from the athlete's own words before it asks the
     model, in the order ask_trainer always read it (ai-trainer-ops#247)."""
     received_at = datetime.now(timezone.utc)
+    plan_before = plan
     (
         availability_constraints,
         lifted_constraints,
@@ -220,6 +246,7 @@ async def capture_from_message(
     )
     return Captured(
         plan=plan,
+        plan_before=plan_before,
         profile=profile,
         availability_constraints=availability_constraints,
         lifted_constraints=lifted_constraints,
@@ -868,6 +895,15 @@ async def _restore_illness_days(
                 source="illness_return",
                 timezone_name=timezone_name,
             )
+        # A session the way back from a fever keeps as it stood did not come
+        # back (ai-trainer-ops#446).
+        stood = {day_facts[0]: day_facts[1:3] for day_facts in _plan_content(plan)}
+        came_back = {
+            day_facts[0]
+            for day_facts in _plan_content(commit.plan)
+            if stood.get(day_facts[0]) != day_facts[1:3]
+        }
+        restored = {key: day for key, day in restored.items() if key in came_back}
         return commit.plan, restored, easy_until
     except Exception:
         logger.warning("The illness's rest days could not be restored", exc_info=True)

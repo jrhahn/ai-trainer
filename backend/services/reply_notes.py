@@ -38,6 +38,9 @@ CONSTRAINT_OVERRIDE = "constraint_override"
 SESSION_CAP = "session_cap"
 RULED_OUT_DAYS = "ruled_out_days"
 ILLNESS_RETURN = "illness_return"
+# A fever rests the coming days: until when, and what the plan holds after
+# (ai-trainer-ops#446).
+FEVER_PLAN = "fever_plan"
 CONSTRAINT_LIFT = "constraint_lift"
 # The reply says a day was made available, and the app lifted nothing (ai-trainer-ops#143).
 AVAILABILITY_CLAIM = "availability_claim"

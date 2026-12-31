@@ -11,7 +11,14 @@ import pytest
 
 import schemas
 from domain.plan_day import planned_minutes
-from services import ai_service, plan_translations, race_wording, session_structure
+from services import (
+    ai_service,
+    illness_guard,
+    plan_translations,
+    race_wording,
+    recovery_week_limit,
+    session_structure,
+)
 
 TODAY = date(2026, 10, 19)
 PROFILE = {"name": "Rider", "currentFTP": 200}
@@ -345,6 +352,25 @@ async def test_a_partial_change_is_read_with_the_day_it_changes():
     days, calls = await _adapt([_day()], reply, reply)
     assert len(calls) == 2
     assert days[0].keys() == harder.keys() | {"description", "intervals", "targetPower"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "words",
+    [
+        recovery_week_limit.EASY_INSTEAD_DESCRIPTION,
+        recovery_week_limit.EASY_DESCRIPTION,
+        illness_guard.PROVISIONAL_DESCRIPTION,
+        illness_guard.RETURN_DESCRIPTION,
+    ],
+)
+async def test_a_change_to_a_session_made_easy_brings_no_blocks(words):
+    """A recovery week (#445) or a fever (#446) made it easy, in words of its own."""
+    stored = _day("endurance", words)
+    assert session_structure.completed(stored, 200) is stored
+    change = {"date": stored["date"], "workoutType": "recovery", "intervals": None}
+    days, calls = await _adapt([stored], {"updatedDays": [change]})
+    assert (days, len(calls)) == ([change], 1)
 
 
 @pytest.mark.asyncio

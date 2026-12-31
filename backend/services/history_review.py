@@ -9,14 +9,20 @@ the whole plan at once from the new history, through the generation the night
 uses (#206), and the coach says so in the chat. The generation records what the
 plan was built from, so the night does not rebuild it again for the same
 history: one change, told once, not a second one in the morning.
+
+What changed is read from the two plans and said in fixed words, with no model call
+(ai-trainer-ops#448). The model was given the same changes and told a new athlete of
+long rides moved to the weekend that had been there before, and of a body that
+needed more recovery; the two rides that grew by an hour it left out.
 """
 
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -24,15 +30,19 @@ import crud
 import models
 from services.dates import app_today
 from services import (
-    coach_summary,
     dropped_sessions,
     opening_message,
+    plan_context,
     plan_generation,
     plan_inputs,
+    race_rebuild,
     summary_pipeline,
 )
+from services.plan_pipeline import PlanCommitResult
 
-# The plan-change trigger, narrated in the chat (services.coach_summary).
+logger = logging.getLogger(__name__)
+
+# The plan-change trigger, told in the chat here.
 SOURCE = "history_rebuild"
 
 # Why the plan was rebuilt, as the dashboard names it (``plan_inputs.REASONS``).
@@ -51,8 +61,28 @@ REBUILT_UNCHANGED = {
     ),
 }
 
-# Said when days changed but the narration of them failed: a rebuild is never
-# silent (jrhahn/ai-trainer#664).
+_FROM_YOUR_RIDES = {
+    "German": "Ich habe deinen Plan aus deinen Fahrten der letzten Monate neu aufgebaut.",
+    "English": "I've rebuilt your plan from your rides of the last few months.",
+}
+_MAIN_CHANGES = {
+    "German": "Das ändert sich vor allem:",
+    "English": "The main changes:",
+}
+# Only a few minutes more or less, or new days at the end.
+REBUILT_LITTLE = {
+    "German": (
+        f"{_FROM_YOUR_RIDES['German']} Dabei haben sich nur kleinere Dinge "
+        "geändert. Sie stehen bei den Planänderungen."
+    ),
+    "English": (
+        f"{_FROM_YOUR_RIDES['English']} Only smaller things changed. "
+        "They are listed under the plan changes."
+    ),
+}
+
+# Said when days changed but the changes could not be put into words: a rebuild is
+# never silent (jrhahn/ai-trainer#664).
 REBUILT = {
     "German": (
         "Ich habe deinen Plan aus deinen Fahrten der letzten Monate neu aufgebaut. "
@@ -165,6 +195,68 @@ async def say_not_rebuilt(db: AsyncSession, user_id: str) -> None:
     )
 
 
+def message(
+    commit: PlanCommitResult,
+    today: date,
+    language: str,
+    *,
+    recovery_weeks: frozenset[date] = frozenset(),
+) -> str | None:
+    """What the rebuild changed most, German or English; ``None`` when no session
+    changed enough to mention."""
+    lines, gone = race_rebuild.plan_lines(
+        commit, today, language, recovery_weeks=recovery_weeks
+    )
+    if not lines and not gone:
+        return None
+    text = _FROM_YOUR_RIDES[language]
+    if lines:
+        text += f" {_MAIN_CHANGES[language]}\n\n" + "\n".join(lines)
+    return dropped_sessions.with_the_dropped(text, gone, language, plan=commit.plan)
+
+
+async def _recovery_weeks(
+    db: AsyncSession, user: models.User, today: date
+) -> frozenset[date]:
+    weeks = await plan_context.season_weeks_for_user(db, user.id, today)
+    return frozenset(week.start for week in weeks if week.recovery)
+
+
+async def _tell(
+    db: AsyncSession,
+    user: models.User,
+    commit: PlanCommitResult,
+    *,
+    language: str,
+    today: date,
+) -> None:
+    """The one message about the rebuild, whatever it changed."""
+    text = None
+    if commit.applied_changes:
+        try:
+            async with db.begin_nested():
+                text = message(
+                    commit,
+                    today,
+                    language,
+                    recovery_weeks=await _recovery_weeks(db, user, today),
+                )
+                if text is not None:
+                    await race_rebuild.post(db, user, commit, text, source=SOURCE)
+                    return
+            text = REBUILT_LITTLE[language]
+        except Exception:  # noqa: BLE001 - the rebuild stands without the details
+            logger.warning("Rebuild message failed user_id=%s", user.id, exc_info=True)
+            text = REBUILT[language]
+    await crud.create_chat_message(
+        db,
+        user.id,
+        role="assistant",
+        content=text or REBUILT_UNCHANGED[language],
+        timestamp=datetime.now(timezone.utc).isoformat(),
+    )
+
+
 async def rebuild_from_imported_rides(
     db: AsyncSession,
     user: models.User,
@@ -211,30 +303,11 @@ async def rebuild_from_imported_rides(
     # after the newest ride rather than at it.
     user.intervals_analysis_complete = True
     await _advance_cursor(db, user, rides[0])
-    told = await coach_summary.narrate_plan_changes(
+    await _tell(
         db,
         user,
-        batch_id=commit.batch_id,
-        source=SOURCE,
-        applied_changes=commit.applied_changes,
-        plan=commit.plan,
-        reply_language=reply_language,
+        commit,
+        language="German" if reply_language == "German" else "English",
+        today=app_today(timezone_name=user.timezone_name or timezone_name),
     )
-    if told is None:
-        said = REBUILT if commit.applied_changes else REBUILT_UNCHANGED
-        said_in = "German" if reply_language == "German" else "English"
-        await crud.create_chat_message(
-            db,
-            user.id,
-            role="assistant",
-            content=dropped_sessions.with_the_dropped(
-                said[said_in],
-                dropped_sessions.dropped(
-                    commit.applied_changes,
-                    app_today(timezone_name=user.timezone_name or timezone_name),
-                ),
-                said_in,
-            ),
-            timestamp=datetime.now(timezone.utc).isoformat(),
-        )
     return HistoryReview(analysed=True, plan_changes=len(commit.applied_changes))
