@@ -12,6 +12,9 @@ chat's offer, the calendar's editor, Settings, and the night when the day's
 rebuilds were used up. The record is replaced in the same transaction, so the
 same race is not told twice.
 
+The changes themselves (``plan_lines``) and the message row (``post``) are shared
+with the rebuild after an import (``history_review``, ai-trainer-ops#448).
+
 Nothing is said when no session changed enough to mention: the chat's line about
 the changed days stands then, as it does after any other rebuild.
 """
@@ -19,7 +22,7 @@ the changed days stands then, as it does after any other rebuild.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,7 +31,7 @@ import models
 import schemas
 from domain.activity_identity import SPORT_RUNNING, SPORT_WALKING
 from domain.duration_range import duration_range
-from domain.plan_day import planned_minutes, workout_type
+from domain.plan_day import INTENSITY_TYPES, planned_minutes, workout_type
 from services import dropped_sessions, plan_inputs, plan_priors, summary_pipeline
 from services.phase_announcement import day_and_month
 from services.plan_pipeline import PlanCommitResult
@@ -246,6 +249,8 @@ class _Line:
     on: date
     text: str
     replaced: dict | None = None
+    # Shorter or less hard: what a recovery week explains.
+    easier: bool = False
 
 
 def _day_lines(
@@ -278,7 +283,8 @@ def _day_lines(
             text = (
                 f"{_described(session, language)} {instead} {_length(before, german)}"
             )
-            lines.append(_Line(minutes, on, text))
+            shorter = planned_minutes(session) < planned_minutes(before)
+            lines.append(_Line(minutes, on, text, easier=shorter))
     for session in new:
         text = _described(session, language)
         replaced = old.pop(0) if old else None
@@ -287,14 +293,30 @@ def _day_lines(
         else:
             text = f"{'neu' if german else 'new'}: {text}"
         weight = _OTHER_KIND + planned_minutes(session) // 10
-        lines.append(_Line(weight, on, text, replaced))
+        easier = replaced is not None and (
+            workout_type(session) not in (*INTENSITY_TYPES, "race")
+            if workout_type(replaced) in INTENSITY_TYPES
+            else workout_type(session) == "recovery"
+        )
+        lines.append(_Line(weight, on, text, replaced, easier))
     return lines
 
 
-def _plan_lines(
-    commit: PlanCommitResult, today: date, language: str
+_RECOVERY_WEEK = {"German": " (Erholungswoche)", "English": " (recovery week)"}
+
+
+def plan_lines(
+    commit: PlanCommitResult,
+    today: date,
+    language: str,
+    *,
+    recovery_weeks: frozenset[date] = frozenset(),
 ) -> tuple[list[str], list[tuple[date, str]]]:
-    """The largest changes ahead, by day, and the sessions gone for good."""
+    """The largest changes ahead, by day, and the sessions gone for good.
+
+    ``recovery_weeks`` are the Mondays of the season plan's recovery weeks: an
+    easier day in one says so, the one reason the code knows (ai-trainer-ops#448).
+    """
     # A day only one of the two plans reaches was not changed for the race.
     old_days = [
         str(c["date"]) for c in commit.applied_changes if c.get("old_day") is not None
@@ -334,6 +356,12 @@ def _plan_lines(
         # As the sentence about the sessions gone for good gives it.
         return f"{when.day}.{when.month}." if german else day_and_month(when, german)
 
+    def reason(line: _Line) -> str:
+        monday = line.on - timedelta(days=line.on.weekday())
+        return (
+            _RECOVERY_WEEK[language] if line.easier and monday in recovery_weeks else ""
+        )
+
     # "Endurance, instead of intervals" has said already that the intervals went.
     said = {
         (line.on, kind)
@@ -342,7 +370,7 @@ def _plan_lines(
     }
     return (
         [
-            f"- {names[line.on.weekday()]}, {day(line.on)}: {line.text}"
+            f"- {names[line.on.weekday()]}, {day(line.on)}: {line.text}{reason(line)}"
             for line in shown
         ],
         [item for item in gone if item not in said],
@@ -375,7 +403,7 @@ def message(
     if not races:
         return None
     language = "German" if language == "German" else "English"
-    lines, gone = _plan_lines(commit, today, language)
+    lines, gone = plan_lines(commit, today, language)
     if not lines and not gone:
         return None
     texts = _RACE[language]
@@ -387,7 +415,7 @@ def message(
     text = f"{said} {texts['rebuilt' if lines else 'rebuilt_only']}"
     if lines:
         text += "\n\n" + "\n".join(lines)
-    return dropped_sessions.with_the_dropped(text, gone, language)
+    return dropped_sessions.with_the_dropped(text, gone, language, plan=commit.plan)
 
 
 async def tell(
@@ -402,8 +430,6 @@ async def tell(
     """Write the message about ``commit`` into the chat, and return it.
 
     ``before`` is what the last plan was built from and ``now`` what this one was.
-    The run is recorded as told, so the chat does not show its line about the
-    changed days as well.
     """
     races = race_changes(before, now)
     if not races or commit.batch_id is None:
@@ -415,9 +441,23 @@ async def tell(
     text = message(races, commit, today, language)
     if text is None:
         return None
-    await crud.create_plan_change_summary(
-        db, user.id, batch_id=commit.batch_id, source="generate", summary=text
-    )
+    return await post(db, user, commit, text, source="generate")
+
+
+async def post(
+    db: AsyncSession,
+    user: models.User,
+    commit: PlanCommitResult,
+    text: str,
+    *,
+    source: str,
+) -> schemas.ChatMessageSchema:
+    """``text`` as the coach's message about ``commit``. The run is recorded as
+    told, so the chat does not show its line about the changed days as well."""
+    if commit.batch_id is not None:
+        await crud.create_plan_change_summary(
+            db, user.id, batch_id=commit.batch_id, source=source, summary=text
+        )
     row = await crud.create_chat_message(
         db,
         user.id,

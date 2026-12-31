@@ -179,10 +179,11 @@ def test_a_ride_that_moved_up_a_slot_is_the_same_ride():
         _change("2027-05-04", ("strength", 40), ("endurance", 90)),
         _change("2027-05-04", ("endurance", 90), None, slot=1),
     )
-    # Only the strength went, and there is no line about the ride.
+    # Only the strength went, and there is no line about the ride, which still
+    # fills the day (ai-trainer-ops#448).
     assert text.endswith(
         "Ich habe deinen Plan daraufhin neu aufgebaut.\n\n"
-        "Nicht mehr im Plan, ohne Ersatz: Krafttraining am Dienstag, 4.5."
+        "Nicht mehr im Plan: Krafttraining am Dienstag, 4.5."
     )
 
 
