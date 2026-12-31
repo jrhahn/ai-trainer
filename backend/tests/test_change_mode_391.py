@@ -101,7 +101,8 @@ def test_only_the_two_modes_are_read(value, mode):
     ],
 )
 def test_only_a_proposal_that_does_not_claim_a_change_is_offered(mode, claim, offered):
-    assert change_mode.proposes(mode, claim) is offered
+    said = "Hab ich eingetragen: Montag ist Bouldertag."
+    assert change_mode.proposes(mode, claim, said) is offered
 
 
 # --- The question taken out of an entered change --------------------------------

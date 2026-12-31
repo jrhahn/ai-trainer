@@ -39,6 +39,7 @@ from domain import (
     plan_compliance,
     red_flags,
 )
+from services import ai_service
 from services import chat_capture
 from services import fever_plan
 from services import metrics
@@ -255,17 +256,7 @@ async def apply_reply(
             timezone_name=timezone_name,
         )
     )
-    # The app itself changed the plan before the coach answered (a fever's rest
-    # days): a reply that says the plan changed is right, though its own updates
-    # found nothing left to change (ai-trainer-ops#446).
-    notes.extend(
-        note
-        for note in result.get("notes") or []
-        if not (
-            note.get("kind") == reply_notes.UNCARRIED_CLAIM
-            and (captured.plan_moved or held_plan is not None)
-        )
-    )
+    notes.extend(result.get("notes") or [])
 
     # The athlete's message at the time it came in, before the plan changes it
     # set off, so their lines in the chat follow it (ai-trainer-ops#391 U5).
@@ -454,7 +445,9 @@ async def apply_reply(
     mode = result.get("change_mode")
     plan_proposal: dict | None = None
     if plan_updates and change_mode.proposes(
-        mode, (result.get("claims") or {}).get("plan_changed")
+        mode,
+        (result.get("claims") or {}).get("plan_changed"),
+        result.get("response") or "",
     ):
         plan_proposal = _plan_proposal(plan_updates, result.get("day_summaries"))
         plan_updates = []
@@ -662,6 +655,20 @@ async def apply_reply(
                 ),
             )
             assistant_message.notes_json = list(notes)
+
+    # The reply was judged before these writes. A hold or a limit they put into the
+    # plan can be the change it claims: the note is about the plan as it now is
+    # (ai-trainer-ops#447).
+    if any(note["kind"] == reply_notes.UNCARRIED_CLAIM for note in notes) and (
+        ai_service.claim_holds(
+            result,
+            before=captured.plan_before,
+            plan=plan if persisted_updated_plan is None else persisted_updated_plan,
+            today=app_today(None, timezone_name),
+        )
+    ):
+        notes[:] = [n for n in notes if n["kind"] != reply_notes.UNCARRIED_CLAIM]
+        assistant_message.notes_json = list(notes) or None
 
     # A fever: until when the plan rests and what follows, read from the plan as
     # it stands after every write (ai-trainer-ops#446).

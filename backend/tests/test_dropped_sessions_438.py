@@ -61,31 +61,50 @@ def test_a_day_added_or_already_over_is_no_loss():
     assert dropped_sessions.dropped(LOST, date(2027, 5, 7)) == []
 
 
+# Thursday's tempo became an easy hour, Tuesday is free.
+NOW = [change["new_day"] for change in LOST]
+
+
+def _with(text: str, gone: list, language: str | None, plan: list[dict] = NOW) -> str:
+    return dropped_sessions.with_the_dropped(text, gone, language, plan=plan)
+
+
 def test_the_sentence_names_only_what_the_message_left_out():
     gone = dropped_sessions.dropped(LOST, TODAY)
     text = "Ich habe die Woche umgebaut; am Donnerstag fährst du locker statt Tempo."
-    assert dropped_sessions.with_the_dropped(text, gone, "German") == (
+    assert _with(text, gone, "German") == (
         text + "\n\nNicht mehr im Plan, ohne Ersatz: Krafttraining am Dienstag, 4.5."
     )
     named = "The strength session on Tuesday is gone, and Thursday is easy now."
-    assert dropped_sessions.with_the_dropped(named, gone, "English") == named
+    assert _with(named, gone, "English") == named
     # The day named for another reason says nothing about what it lost.
     other = "Your week starts on Tuesday, and I kept the strength of your long rides."
-    assert "strength on Tuesday" in dropped_sessions.with_the_dropped(
-        other, gone, "English"
-    )
+    assert "strength on Tuesday" in _with(other, gone, "English")
     # Nor does another day's rest, in the same sentence or the same list.
     for other in (
         "Dienstag ist Ruhetag, Donnerstag wird hart.",
         "- Dienstag frei\n- Donnerstag hart",
     ):
-        assert "harte Einheit am Donnerstag" in dropped_sessions.with_the_dropped(
-            other, gone, "German"
-        )
-    assert dropped_sessions.with_the_dropped("Done.", gone, None).endswith(
-        "without a replacement: strength on Tuesday, 4 May, "
-        "hard session on Thursday, 6 May."
+        assert "harte Einheit am Donnerstag" in _with(other, gone, "German")
+
+
+def test_only_a_day_without_a_session_lost_one_without_a_replacement():
+    """ai-trainer-ops#448: "without a replacement" was said of a day with an easy hour."""
+    gone = dropped_sessions.dropped(LOST, TODAY)
+    assert _with("Fertig.", gone, "German") == (
+        "Fertig.\n\nNicht mehr im Plan, ohne Ersatz: Krafttraining am Dienstag, 4.5."
+        "\n\nNicht mehr im Plan: harte Einheit am Donnerstag, 6.5."
     )
+    assert _with("Done.", gone, None) == (
+        "Done.\n\nNo longer in the plan, without a replacement: "
+        "strength on Tuesday, 4 May.\n\n"
+        "No longer in the plan: hard session on Thursday, 6 May."
+    )
+    # A ride stands beside the strength that went, or a race without a length.
+    for kind, minutes in (("endurance", 60), ("race", 0)):
+        beside = _change("2027-05-04", REST, (kind, minutes))["new_day"]
+        said = _with("Done.", gone[:1], "English", [*NOW, beside])
+        assert "without a replacement" not in said
 
 
 def test_the_narration_is_told_what_is_gone():
@@ -98,32 +117,18 @@ def test_the_narration_is_told_what_is_gone():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("narration_fails", [False, True])
-async def test_a_rebuild_says_the_strength_it_left_out(monkeypatch, narration_fails):
-    """Both ways the rebuild is told: the narration, and the fixed words when it fails."""
+async def test_a_rebuild_says_the_strength_it_left_out(monkeypatch):
     when = (app_today() + timedelta(days=3)).isoformat()
     user_id = await create_user_row("dropped@example.com", ai_provider="gemini")
     changes = [_change(when, GYM, REST)]
-    asked: list[str] = []
 
     async def rebuilt(db, user, *_args, **_kwargs):
         rows = await crud.record_plan_day_changes(
             db, user.id, [{**changes[0], "applied": True}], "history_rebuild"
         )
-        return PlanCommitResult([], rows[0].batch_id, changes)
-
-    async def narrate(*_args, dropped_section, **_kwargs):
-        asked.append(dropped_section)
-        if narration_fails:
-            raise RuntimeError("no answer")
-        return {
-            "summary": "Ich habe deinen Plan aus deinen Fahrten neu aufgebaut und die "
-            "langen Einheiten am Wochenende an das angepasst, was du wirklich fährst.",
-            "days": [],
-        }
+        return PlanCommitResult([changes[0]["new_day"]], rows[0].batch_id, changes)
 
     monkeypatch.setattr(plan_generation, "rebuild_plan", rebuilt)
-    monkeypatch.setattr(coach_summary.ai_service, "summarize_plan_changes", narrate)
     async with TestSessionLocal() as db:
         await crud.upsert_training_plan(db, user_id, [changes[0]["old_day"]])
         user = await crud.get_user_by_id(db, user_id)
@@ -136,5 +141,30 @@ async def test_a_rebuild_says_the_strength_it_left_out(monkeypatch, narration_fa
         )
         await db.commit()
         messages = await crud.get_chat_messages(db, user_id)
-    assert "strength" in asked[0]
     assert "Nicht mehr im Plan, ohne Ersatz: Krafttraining am" in messages[-1].content
+
+
+@pytest.mark.asyncio
+async def test_the_nights_message_looks_at_the_plan_for_the_day_s_session(monkeypatch):
+    when = (app_today() + timedelta(days=3)).isoformat()
+    user_id = await create_user_row("night@example.com", ai_provider="gemini")
+    change = _change(when, ("tempo", 60), ("recovery", 45))
+
+    async def narrate(*_args, **_kwargs):
+        return {"summary": "Ich habe deine Woche an den Schlaf angepasst.", "days": []}
+
+    monkeypatch.setattr(coach_summary.ai_service, "summarize_plan_changes", narrate)
+    async with TestSessionLocal() as db:
+        rows = await crud.record_plan_day_changes(
+            db, user_id, [{**change, "applied": True}], "nightly_maintenance"
+        )
+        row = await coach_summary.narrate_plan_changes(
+            db,
+            await crud.get_user_by_id(db, user_id),
+            batch_id=rows[0].batch_id,
+            source="nightly_maintenance",
+            applied_changes=[change],
+            plan=[change["new_day"]],
+            reply_language="German",
+        )
+    assert "Nicht mehr im Plan: harte Einheit am" in row.summary

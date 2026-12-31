@@ -33,6 +33,7 @@ from services import (
     prompts,
     rest_days,
     season_plan,
+    session_structure,
 )
 from services import recovery_week_limit as limit
 from services.dates import annotate_plan_days, app_today, plan_window_calendar
@@ -785,3 +786,80 @@ async def test_a_fever_s_easy_days_in_a_recovery_week_keep_the_fever_s_words(
     assert {d["description"] for d in week} == words
     why = {row.date: row.reason for row in rows}
     assert {why[d["date"]] for d in week} == words
+
+
+# --- Beside the fixed words of a session that had none (ai-trainer-ops#451) -------
+
+
+def test_the_fixed_words_of_a_long_ride_go_when_it_is_long_no_more():
+    ride = session_structure.completed(_day(0, 170, description=""), 240)
+    assert ride["description"] == session_structure.EASY_LONG
+
+    assert limit.shortened(ride, 125)["description"] == session_structure.EASY_LONG
+    assert limit.shortened(ride, 90)["description"] == limit.EASY_DESCRIPTION
+
+
+@pytest.mark.parametrize("kind", ["tempo", "sweet_spot", "threshold", "vo2max"])
+def test_the_fixed_blocks_still_fit_the_session_when_it_is_shortened(kind):
+    day = _day(0, 90, kind, description="Hard.")
+    session = session_structure.completed(day, 240)
+    floor = limit._floor(session)
+
+    cut = limit.shortened(session, floor)
+
+    assert floor < 90
+    assert cut["description"] == session["description"]
+    assert cut["intervals"] == session["intervals"]
+    assert session_structure.missing(cut) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("feverish", [False, True])
+async def test_no_blocks_are_filled_into_a_session_the_plan_makes_easy(
+    monkeypatch, recovery_next_week, feverish
+):
+    """The writer leaves hard sessions without blocks, twice. They get the fixed
+    ones, and what the week or a fever then makes easy loses them again."""
+    monday = recovery_next_week
+    plan = _fortnight(monday, (80,) * 7)
+    for day in plan:
+        if day["durationMinutes"] == 80:
+            day.update(
+                workoutType="threshold",
+                title="Hard ride",
+                description="Threshold intervals at 216-250 W.",
+            )
+
+    async def chat(_provider, _system, _user_msg, **_kwargs):
+        return json.dumps({"plan": plan})
+
+    monkeypatch.setattr(ai_service, "_chat", chat)
+    async with TestSessionLocal() as db:
+        rider = await _rider(db)
+        if feverish:
+            fever = StatedState(
+                KIND_FEVER,
+                monday - timedelta(days=7),
+                monday - timedelta(days=1),
+                said_on=app_today(),
+            )
+            await crud.record_state(db, rider.id, fever, app_today())
+        await db.commit()
+        user = await crud.get_user_by_id(db, rider.id)
+        await plan_generation.rebuild_plan(db, user, None, source="history_rebuild")
+        week = await _stored(db, user, monday)
+
+    hard = [d for d in week if limit._is_hard(d)]
+    assert len(hard) == (0 if feverish else 1)
+    for day in hard:
+        assert day["intervals"] and session_structure.missing(day) is None
+    easy = [d for d in week if d["durationMinutes"] and d not in hard]
+    assert easy
+    for day in easy:
+        assert not day.get("intervals")
+        assert day["description"] in {
+            limit.EASY_INSTEAD_DESCRIPTION,
+            illness_guard.PROVISIONAL_DESCRIPTION,
+            illness_guard.RETURN_DESCRIPTION,
+        }
+        assert session_structure.missing(day) is None

@@ -37,7 +37,12 @@ import schemas
 from domain.activity_identity import SPORT_STRENGTH
 from domain.duration_range import duration_range
 from domain.plan_day import INTENSITY_TYPES, planned_minutes, workout_type
-from services import plan_constraints, rest_days, training_day_moves
+from services import (
+    plan_constraints,
+    rest_days,
+    session_structure,
+    training_day_moves,
+)
 from services.long_sessions import LongSession
 from services.plan_priors import STATED_HOURS_SLACK_MINUTES, RecoveryWeekLoad
 
@@ -237,6 +242,9 @@ def shortened(day: dict, minutes: int) -> dict:
             return True
         if _parts(text, minutes) > minutes:
             return False
+        if text == session_structure.EASY_LONG:
+            # The fixed words of a long ride, with its eating in the first hour.
+            return minutes >= session_structure.LONG_MINUTES
         return hard or strength or not _MEANT_LONG.search(text)
 
     result = plan_constraints.capped(day, minutes)

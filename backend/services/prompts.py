@@ -1361,6 +1361,15 @@ def profile_plan_rules(profile: dict) -> str:
     return "\nRules for this athlete's profile:\n" + "\n".join(f"- {r}" for r in rules)
 
 
+# The plan writers were never told of this field, so 95 of 95 gym sessions in the
+# season simulation had no exercises (ai-trainer-ops#451). The chat has its own rule.
+STRENGTH_EXERCISES_FIELD = (
+    'A strength session needs "strengthExercises": 4-6 lifts that suit the athlete\'s '
+    'injuries and equipment, e.g. [{"exercise": "back squat", "sets": 3, "reps": 5, '
+    '"rir": 2}] (rir: reps in reserve; no kilos).\n'
+)
+
+
 def generate_plan_system() -> str:
     return (
         f"{COACH_PERSONA} Generate a {PLAN_HORIZON_DAYS}-day training plan as JSON.\n"
@@ -1402,6 +1411,7 @@ def generate_plan_system() -> str:
         '"intervals" (array of objects with "duration" (integer seconds), '
         '"power" (integer watts, a ride with an FTP only) or "heartRate" (integer bpm) '
         'or "pace" (string such as "4:30/km"), and "rest" (integer seconds)).\n'
+        f"{STRENGTH_EXERCISES_FIELD}"
         f"{TRAINING_PLAN_PRINCIPLES}"
         f"{plan_allocation_rule()}\n"
         "Workout type guidance:\n"
@@ -1650,6 +1660,7 @@ def _plan_writer_rules() -> str:
         "forwards — the capability they will have afterwards, not a justification of where "
         "it sits in the adapted plan), "
         '"keyFocusPoints" (array of 3-5 coaching-cue strings, each starting with an action verb).\n'
+        f"{STRENGTH_EXERCISES_FIELD}"
         f"{TRAINING_PLAN_PRINCIPLES}"
         f"{plan_allocation_rule()}\n"
         "Use TSB to guide adaptation: TSB < −20 suggests accumulated fatigue, prioritise recovery; "

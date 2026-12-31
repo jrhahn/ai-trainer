@@ -1211,6 +1211,7 @@ async def ask_trainer(
                     captured.race_proposal,
                     captured.profile_proposal,
                 ),
+                plan_before=captured.plan_before,
                 **coach_context.prompt_inputs(),
                 **sections.prompt_inputs(),
             )

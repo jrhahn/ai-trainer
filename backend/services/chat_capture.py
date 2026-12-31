@@ -122,9 +122,17 @@ class Captured:
     # (a warning sign's hold, an illness) sorts after the message, not before
     # it (ai-trainer-ops#391 U5). None for a Captured built elsewhere.
     received_at: datetime | None = None
-    # A hold or a return this message set off changed the stored plan before the
-    # coach answered (ai-trainer-ops#446).
-    plan_moved: bool = False
+    # The plan before the message: what the capture changed in it (a fever's rest
+    # days) is a change of this turn too (ai-trainer-ops#447). None for a Captured
+    # built elsewhere.
+    plan_before: list[dict] | None = None
+
+    @property
+    def plan_moved(self) -> bool:
+        """The capture changed what the athlete sees of the plan: the screen needs
+        it, though the coach may change nothing (ai-trainer-ops#446)."""
+        before = self.plan_before
+        return before is not None and _plan_content(self.plan) != _plan_content(before)
 
 
 def _plan_content(plan: list[dict]) -> list[tuple]:
@@ -153,6 +161,7 @@ async def capture_from_message(
     """Everything the chat reads from the athlete's own words before it asks the
     model, in the order ask_trainer always read it (ai-trainer-ops#247)."""
     received_at = datetime.now(timezone.utc)
+    plan_before = plan
     (
         availability_constraints,
         lifted_constraints,
@@ -172,7 +181,6 @@ async def capture_from_message(
         fever_return,
         withdrawn_at,
     ) = await _capture_athlete_states(db, current_user.id, question, timezone_name)
-    before_health = _plan_content(plan)
     plan, clearance_restored = await _restore_held_days(
         db, current_user, plan, cleared, timezone_name
     )
@@ -186,7 +194,6 @@ async def capture_from_message(
             db, current_user, plan, ended_illness, timezone_name
         )
     plan = await _hold_for_warning_sign(db, current_user, plan, question, timezone_name)
-    plan_moved = _plan_content(plan) != before_health
     heart_rate_was_off = bool(current_user.heart_rate_targets_off)
     heart_rate_chips, plan, heart_rate_stripped = await _capture_heart_rate_caution(
         db, current_user, plan, question, timezone_name
@@ -246,6 +253,7 @@ async def capture_from_message(
     )
     return Captured(
         plan=plan,
+        plan_before=plan_before,
         profile=profile,
         availability_constraints=availability_constraints,
         lifted_constraints=lifted_constraints,
@@ -293,7 +301,6 @@ async def capture_from_message(
             ill=bool(ended_illness) or fever_return,
         ),
         received_at=received_at,
-        plan_moved=plan_moved,
     )
 
 
