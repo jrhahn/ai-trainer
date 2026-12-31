@@ -118,6 +118,15 @@ PLAN_TIMING_GUIDANCE = (
 # The dashboard summary is shown again on later days while nothing new has
 # happened (ai-trainer-ops#391), so it names days the way they stay true: by
 # weekday and date. The plan days and activities in its input carry both.
+# A summary advised a rest day for tomorrow above a plan that held a session
+# tomorrow (ai-trainer-ops#438).
+SUMMARY_PLAN_RULE = (
+    "The athlete reads the training plan right below this text, so what you say about "
+    "a coming day must match it: never advise rest on a day that holds a session, or "
+    "a session on a rest day. When the recent load speaks against a planned session, "
+    "say what to watch for in it, and that they can ask you to change it."
+)
+
 SUMMARY_DAY_NAMING_RULE = (
     "This summary stays on the dashboard for several days, so name every day by its "
     'weekday and date as the input gives them (for example "Saturday, 26 December" '
@@ -1930,6 +1939,12 @@ def opening_message_system(
         if (ridden or {}).get("hoursPerWeek") is not None
         else ""
     )
+    start = (
+        "that they have trained today already (FACTS.ridden.trainedTodayMinutes), "
+        "and never offer to start today"
+        if (ridden or {}).get("trainedTodayMinutes")
+        else "that they can tell you if they want to start right away"
+    )
     return (
         "You are a knowledgeable "
         f"{sport} coach — warm, personal, respectful, direct, and genuinely "
@@ -1949,8 +1964,8 @@ def opening_message_system(
         '"not_a_training_day", today is not one of their training days; '
         '"eases_in", today is one of their training days, but the plan starts with '
         f"a day off on purpose. Say it in your own words in {language}, not as a "
-        "translation of these, then that they can tell you if they want to start "
-        "right away. When FACTS.first_day_is_rest is false, say nothing about "
+        "translation of these, then "
+        f"{start}. When FACTS.first_day_is_rest is false, say nothing about "
         "today.\n"
         "3. That the plan gets better the more you know: they can simply tell you "
         "things in this chat. Give exactly the three FACTS.examples as a short bullet "
@@ -5168,6 +5183,7 @@ def refresh_login_summary_system(reply_language: str | None = None) -> str:
         "matter. Omit categories with no meaningful signal. Be specific, warm, and encouraging — "
         "reference actual numbers from the data.\n"
         f"{SUMMARY_DAY_NAMING_RULE}\n"
+        f"{SUMMARY_PLAN_RULE}\n"
         "Some activities cannot be reliably auto-classified (missing/unusable data). When the "
         "input flags a ride's classification as unknown or low/medium confidence, treat its "
         "workout type as UNCONFIRMED: do not state or imply a specific session type, training "
@@ -6545,6 +6561,7 @@ def process_pending_feedbacks_system(reply_language: str | None = None) -> str:
         "the athlete's notes, ride load, plan alignment, fatigue, or next actions when they genuinely "
         "matter. Omit categories with no meaningful signal. Be specific, warm, and encouraging — "
         f"reference actual numbers from the data. {SUMMARY_DAY_NAMING_RULE}\n"
+        f"{SUMMARY_PLAN_RULE}\n"
         f"{ATHLETE_LANGUAGE_RULE} The bullet labels are yours to choose, so translate "
         "those too — the examples above are English only because these instructions are."
         f"{_named_summary_language(reply_language)}"
