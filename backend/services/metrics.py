@@ -211,7 +211,8 @@ def record_coach_rewrite(*, surface: str, reason: str) -> None:
     """Count one reply that was written a second time (ai-trainer-ops#87).
 
     ``reason`` names what the first attempt was found to contain, joined by
-    ``+`` (``numbers+priors``): ``numbers``, ``priors``, and for the chat coach
+    ``+`` (``numbers+priors``): ``numbers``, ``priors``, for the plan writers
+    ``structure`` (a session that does not say what to do), and for the chat coach
     ``standing`` (a race prior it left broken) and ``claim`` (a change it said
     it made but did not carry, ai-trainer-ops#103 Q33). Each rewrite is one
     more model call, so this is also the price of holding the coach to the

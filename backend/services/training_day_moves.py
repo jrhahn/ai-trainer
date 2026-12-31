@@ -81,7 +81,7 @@ def _weight(day: dict) -> int:
     return planned_minutes(day) * (2 if _is_hard(day) else 1)
 
 
-def _easy(day: dict) -> dict:
+def as_easy(day: dict) -> dict:
     return {
         **{key: value for key, value in day.items() if key not in _HARD_ONLY},
         "workoutType": "recovery",
@@ -223,7 +223,7 @@ def onto_training_days(
         if _is_strength(day):
             return None
         for when in free:
-            moved = _easy(shortened(_on(day, when), when))
+            moved = as_easy(shortened(_on(day, when), when))
             # Two easy rides of one length side by side: a shorter one.
             while repeats(moved, when) and planned_minutes(moved) > 20:
                 moved = plan_constraints.capped(moved, planned_minutes(moved) - 5)

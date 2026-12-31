@@ -137,6 +137,30 @@ async def has_reply_note(
     )
 
 
+async def last_reply_note(db: AsyncSession, user_id: str, kind: str) -> str | None:
+    """The text of the last note of ``kind`` under the athlete's replies
+    (ai-trainer-ops#446): what the app already told them, so it says it again
+    only when it changed."""
+    rows = await db.scalars(
+        select(models.ChatMessage.notes_json)
+        .where(
+            models.ChatMessage.user_id == user_id,
+            models.ChatMessage.role == "assistant",
+            models.ChatMessage.notes_json.is_not(None),
+        )
+        .order_by(
+            models.ChatMessage.timestamp.desc(),
+            models.ChatMessage.created_at.desc(),
+            models.ChatMessage.id.desc(),
+        )
+    )
+    for notes in rows:
+        for note in notes if isinstance(notes, list) else ():
+            if isinstance(note, dict) and note.get("kind") == kind:
+                return str(note.get("text") or "")
+    return None
+
+
 def _at_or_after(when: datetime | None, since: datetime | None) -> bool:
     """``when`` is ``since`` or later; a time without a zone is UTC, as SQLite
     hands it back."""

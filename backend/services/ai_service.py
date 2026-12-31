@@ -31,7 +31,13 @@ from domain.day_words import (
 )
 from . import coach_memory as coach_memory_notes
 from .athlete_language import athlete_language, in_other_language, written_in
-from . import heart_rate_caution, reply_notes, rest_days
+from . import (
+    heart_rate_caution,
+    race_wording,
+    reply_notes,
+    rest_days,
+    session_structure,
+)
 from .reply_notes import ReplyNote
 from domain.activity_identity import (
     SPORT_CYCLING,
@@ -66,6 +72,7 @@ from .dates import (
     app_today_iso,
     app_today_stamp,
     plan_day_date_labels,
+    training_week_label,
 )
 from .prompts import (
     PLAN_HORIZON_DAYS,
@@ -152,6 +159,8 @@ from domain import (
 MAX_CONVERSATION_HISTORY = 10
 MAX_PLAN_DAYS_PAST = 7
 MAX_PLAN_DAYS_AHEAD = 7
+# The days after those, shown to the coach in outline.
+MAX_LATER_PLAN_DAYS = 14
 
 logger = logging.getLogger(__name__)
 
@@ -1075,6 +1084,7 @@ async def generate_training_plan(
     timezone_name: str | None = None,
     athlete_model_section: str = "",
     prior_check: Callable[[list[dict]], list[PriorDeparture]] | None = None,
+    week_labels: dict[datetime.date, str] | None = None,
 ) -> list[dict]:
     system_prompt = generate_plan_system()
     assessment_section = (
@@ -1091,11 +1101,18 @@ async def generate_training_plan(
         weather_context_section=weather_context_section,
         race_events_section=race_events_context_section(race_events),
         athlete_model_section=athlete_model_section,
+        week_labels=week_labels,
         timezone_name=timezone_name,
     )
-    return await _generate_plan_days(
-        provider, system_prompt, user_msg, prior_check, today=today
+    plan = await _generate_plan_days(
+        provider,
+        system_prompt,
+        user_msg,
+        prior_check,
+        today=today,
+        ftp=float(profile.get("currentFTP") or 0),
     )
+    return race_wording.agreeing(plan, race_events)
 
 
 _MAX_PLAN_VALIDATION_ATTEMPTS = 3
@@ -1191,6 +1208,26 @@ def _held_to_priors(surface: str, departures: list[PriorDeparture]) -> str:
     )
 
 
+def _with_structure(days: list[dict], ftp: float | None) -> list[dict]:
+    """``days`` with fixed words and blocks where a session still lacks them."""
+    filled = [session_structure.completed(day, ftp) for day in days]
+    count = sum(before is not after for before, after in zip(days, filled))
+    if count:
+        logger.warning("Plan writer left %d sessions without their structure", count)
+    return filled
+
+
+def _with_missing_structure(update: dict, day: dict, ftp: float | None) -> dict:
+    """``update`` with what ``day``, the day it makes, still lacks."""
+    filled = _with_structure([day], ftp)[0]
+    if filled is day:
+        return update
+    return {
+        **update,
+        **{key: value for key, value in filled.items() if value != day.get(key)},
+    }
+
+
 async def _generate_plan_days(
     provider: str,
     system_prompt: str,
@@ -1198,6 +1235,7 @@ async def _generate_plan_days(
     prior_check: Callable[[list[dict]], list[PriorDeparture]] | None = None,
     *,
     today: str | None = None,
+    ftp: float | None = None,
 ) -> list[dict]:
     """Call the model and validate each day as a canonical ``PlanDay``.
 
@@ -1210,8 +1248,15 @@ async def _generate_plan_days(
     no fortnight from ``today`` (dates out of the window or not dates, sessions
     of no or impossible length, too few days) count as failed attempts too
     (ai-trainer-ops#113). An empty plan is never returned.
+
+    A plan with sessions that say nothing to do (no description, or a hard one
+    without its blocks) is asked for once more within the same attempts. What is
+    missing after that is filled in with fixed words and blocks, and so is a usable
+    plan whose rewrite failed (ai-trainer-ops#451).
     """
     correction = ""
+    usable: list[dict] | None = None
+    structure_asked = False
     last_error: Exception | None = None
     held = False
     attempt = 0
@@ -1239,6 +1284,11 @@ async def _generate_plan_days(
                 "the whole plan as JSON with the same schema, with shorter descriptions."
             )
             continue
+        except Exception:  # noqa: BLE001 - only the rewrite of a usable plan failed
+            if usable is None:
+                raise
+            logger.warning("Rewrite of a usable plan failed", exc_info=True)
+            break
         try:
             days = _plan_days_from(_parse_ai_json(raw))
         except ValueError as exc:  # json.JSONDecodeError is a ValueError
@@ -1288,13 +1338,21 @@ async def _generate_plan_days(
             )
             continue
         departures = prior_check(plan) if prior_check is not None and not held else []
+        unclear = "" if structure_asked else session_structure.rewrite_request(plan)
         if departures:
             # The rewrite for the priors comes on top of the validation budget.
             held = True
             attempt -= 1
-            correction = _held_to_priors("generate_plan", departures)
-            continue
-        return plan
+        elif not unclear or attempt >= _MAX_PLAN_VALIDATION_ATTEMPTS:
+            return _with_structure(plan, ftp)
+        usable = plan
+        correction = _held_to_priors("generate_plan", departures) if departures else ""
+        if unclear:
+            structure_asked = True
+            metrics.record_coach_rewrite(surface="generate_plan", reason="structure")
+            correction += unclear
+    if usable is not None:
+        return _with_structure(usable, ftp)
     raise AIResponseFormatError(
         "Generated plan failed validation after "
         f"{_MAX_PLAN_VALIDATION_ATTEMPTS} attempts: {last_error}"
@@ -1366,6 +1424,7 @@ async def _write_plan_days(
     prior_check: Callable[[list[dict] | None], list[PriorDeparture]] | None = None,
     athlete_words: str = "",
     fill_dates: list[str] | None = None,
+    week_labels: dict[datetime.date, str] | None = None,
 ) -> list[dict]:
     """The days this run wants to change or add — not a whole plan (#666).
 
@@ -1420,6 +1479,7 @@ async def _write_plan_days(
         plan_commitments=plan_commitments,
         timezone_name=timezone_name,
         athlete_words=athlete_words,
+        week_labels=week_labels,
         fill_dates=fill_dates,
     )
     # A completed session is history; a run that proposes to rewrite one is
@@ -1444,11 +1504,41 @@ async def _write_plan_days(
             and (not fill_dates or day.get("date") in fill_dates)
         ]
 
+    stored = {schemas.session_key(day): day for day in plan if isinstance(day, dict)}
+
+    def as_stored(update: dict) -> dict:
+        """The day as it will be stored: an update may name only what it changes."""
+        return schemas.canonical_plan_day(
+            {**stored.get(schemas.session_key(update), {}), **update}
+        )
+
+    def rewritten(update: dict) -> bool:
+        return any(key in update for key in ("workoutType", "description", "intervals"))
+
     proposed = await updates(user_msg)
     departures = prior_check(proposed) if prior_check is not None else []
+    unclear = session_structure.rewrite_request(
+        [as_stored(day) for day in proposed if rewritten(day)]
+    )
     if departures:
-        proposed = await updates(user_msg + _held_to_priors("adapt_plan", departures))
-    return proposed
+        # One rewrite for both.
+        proposed = await updates(
+            user_msg + _held_to_priors("adapt_plan", departures) + unclear
+        )
+    elif unclear:
+        metrics.record_coach_rewrite(surface="adapt_plan", reason="structure")
+        try:
+            proposed = await updates(user_msg + unclear)
+        except Exception:  # noqa: BLE001 - an extra call never costs the answer
+            # The first answer stands: what it lacks is filled in below.
+            logger.warning("Rewrite for the sessions' structure failed", exc_info=True)
+    return race_wording.agreeing(
+        [
+            _with_missing_structure(day, as_stored(day), ftp) if rewritten(day) else day
+            for day in proposed
+        ],
+        race_events,
+    )
 
 
 # What the adaptation takes is what the run takes; ``inspect.signature`` reads
@@ -2579,6 +2669,132 @@ def _span_fields(
     return "found" if _unchanged_in_span(updates, plan, today, until) else "clean"
 
 
+def _rides_changed(
+    before: list[dict] | None,
+    now: list[dict] | None,
+    keys: tuple[str, ...] = _RIDDEN_KEYS,
+) -> set[str]:
+    """The days whose ride differs in ``keys`` between two versions of the plan."""
+
+    def ridden(plan: list[dict] | None) -> dict[tuple[str, str], dict]:
+        return {
+            (str(d.get("date")), str(d.get("slot") or 0)): {
+                key: d.get(key) or None for key in keys
+            }
+            for d in plan or []
+            if isinstance(d, dict)
+        }
+
+    if before is None or now is None:
+        return set()
+    old, new = ridden(before), ridden(now)
+    return {key[0] for key in old.keys() | new.keys() if old.get(key) != new.get(key)}
+
+
+# A sentence that says a change was made, or gives the state after it.
+_SAYS_CHANGED = re.compile(
+    r"\b(?:angepasst|geändert|gekürzt|verkürzt|verlängert|reduziert|umgestellt|"
+    r"umgewandelt|ersetzt|gestrichen|verschoben|verlegt|getauscht|eingetragen|"
+    r"eingeplant|gemacht|gesetzt|freigehalten|jetzt|nun|"
+    r"changed|adjusted|updated|shortened|cut|extended|reduced|replaced|removed|"
+    r"moved|swapped|added|made|set|cleared|turned|now)\b",
+    re.IGNORECASE,
+)
+# "von 100 auf 60 Minuten", "statt 100 Minuten", "um 40 Minuten": not the length
+# the day has now.
+_OTHER_LENGTH = re.compile(
+    r"\b(?:von|statt|um|from|instead\s+of|by)\s+(?:bisher\s+|the\s+)?"
+    r"\d+(?:[.,:]\d+)?(?:\s*(?:min(?:uten|utes?)?|h|std|stunden?|hours?)\b)?",
+    re.IGNORECASE,
+)
+_SAYS_REST = re.compile(
+    r"\b(?:ruhetage?s?|ruhe|frei|rest\s+days?|day\s+off|off|free)\b", re.IGNORECASE
+)
+
+
+def _names_the_state(sentence: str, day: dict) -> bool:
+    """Whether ``sentence`` gives ``day`` the length it has, or calls a rest day
+    one. Anything else it may say of the day is not checked, so it is no match."""
+    lengths = _stated_minutes(_OTHER_LENGTH.sub(" ", sentence))
+    planned = _planned_minutes(day)
+    if planned is None:
+        return not lengths and bool(_SAYS_REST.search(sentence))
+    low, high = planned
+    return bool(lengths) and all(low <= said <= high for said in lengths)
+
+
+def _already_so(
+    response: str, updates: list[dict], plan: list[dict] | None, today: datetime.date
+) -> bool:
+    """Whether every change the reply says it made is how the plan already is
+    (ai-trainer-ops#447): "Saturday is down to 60 minutes" over a ride the turn
+    before had cut to 60.
+
+    Read from the reply's words, per day its updates name: the length it gives,
+    or the rest day. A reply that names no such state ("I have adjusted the
+    plan"), or another one than the plan holds, is not confirmed by it.
+    """
+    days = []
+    for update in updates:
+        when = _iso_date_of(update.get("date"))
+        stored = next(
+            (
+                d
+                for d in plan or []
+                if isinstance(d, dict)
+                and str(d.get("date")) == str(update.get("date"))
+                and str(d.get("slot") or 0) == str(update.get("slot") or 0)
+            ),
+            None,
+        )
+        if when is not None and stored is not None:
+            days.append((when, stored))
+    confirmed = False
+    for sentence in _SENTENCE.split(response or ""):
+        if sentence.rstrip().endswith("?") or not _SAYS_CHANGED.search(sentence):
+            continue
+        for when, stored in days:
+            if _mentions_day(sentence, when, today):
+                if not _names_the_state(sentence, stored):
+                    return False
+                confirmed = True
+    return confirmed
+
+
+def claim_holds(
+    result: dict,
+    *,
+    before: list[dict] | None,
+    plan: list[dict] | None,
+    today: datetime.date | None,
+) -> bool:
+    """Whether the plan holds the change a reply claims although the reply's own
+    updates change nothing (ai-trainer-ops#447).
+
+    ``before`` is the plan before the athlete's message and ``plan`` the one to
+    judge against. The app writes the plan too: a fever rests the days before the
+    coach is asked, and the coach's rest days then change nothing any more. Such a
+    change counts for the days the reply's updates name, or, without updates, for
+    a reply that names one of the changed days or none at all.
+    """
+    if today is None:
+        return False
+    response = result.get("response") or ""
+    updates = [u for u in result.get("plan_updates") or [] if isinstance(u, dict)]
+    changed = {day for day in _rides_changed(before, plan) if day >= today.isoformat()}
+    if changed:
+        named = {str(u.get("date")) for u in updates} or {
+            when.isoformat()
+            for d in plan or []
+            if (when := _iso_date_of(d.get("date"))) is not None
+            and when >= today
+            and _mentions_day(response, when, today)
+        }
+        if not named or named & changed:
+            return True
+    return _already_so(response, updates, plan, today)
+
+
 def _reply_findings(
     result: dict,
     audited_context: list,
@@ -2591,6 +2807,7 @@ def _reply_findings(
     summaries_held: bool = True,
     athlete_words: str = "",
     given_data: str = "",
+    plan_before: list[dict] | None = None,
 ) -> _Findings:
     """The numbers a reply cannot trace, the priors it breaks or leaves broken,
     and a change it claims but does not carry.
@@ -2600,6 +2817,8 @@ def _reply_findings(
     ``athlete_words`` is what the athlete wrote in this conversation, and
     ``given_data`` the prompt's sections about them: what a symptom or a
     recovery value in the reply can come from (ai-trainer-ops#424).
+    ``plan_before`` is the plan before the message, where the app changed it
+    before the coach was asked (ai-trainer-ops#447).
     """
     updates = result.get("plan_updates") or []
     context = _with_plan_change(audited_context, updates)
@@ -2636,7 +2855,11 @@ def _reply_findings(
     # carried and claimed as none ("understated") is counted, not rewritten:
     # the regex never looked for it either.
     claims = result.get("claims") or {}
-    claim = not carried and claims.get("plan_changed") is True
+    claim = (
+        not carried
+        and claims.get("plan_changed") is True
+        and not claim_holds(result, before=plan_before, plan=plan, today=today)
+    )
     # Nothing in a chat turn sets the FTP: it changes when the athlete confirms
     # the offer under the reply, or in Settings. The field replaced a regex over
     # the prose, which in 45 days of first drafts never found what the field
@@ -2650,9 +2873,14 @@ def _reply_findings(
         if in_other_language(result["response"], reply_language)
         else None
     )
-    # The span check applies to a reply that changes one day or none.
+    # The span check applies to a reply that changes one day or none, the days
+    # the app changed for this message counted with it (ai-trainer-ops#447).
     one_day_at_most = (
-        len({str(u.get("date")) for u in ridden if isinstance(u, dict)}) <= 1
+        len(
+            {str(u.get("date")) for u in ridden if isinstance(u, dict)}
+            | _rides_changed(plan_before, plan, ("workoutType", "durationMinutes"))
+        )
+        <= 1
     )
     span_claim = _announced_span(result["response"]) if one_day_at_most else None
     left_in_span = _left_in_span(
@@ -2703,7 +2931,7 @@ def _count_prose_checks(
     plan_changed = claims.get("plan_changed")
     if plan_changed is None:
         plan_fields = "absent"
-    elif plan_changed and not findings.carried:
+    elif findings.claim:
         # A change the reply says it made and does not carry.
         plan_fields = "found"
     elif not plan_changed and findings.carried:
@@ -3141,6 +3369,8 @@ async def ask_trainer(
     app_offers: list[str] | None = None,
     climb_section: str = "",
     reply_language: str | None = None,
+    plan_before: list[dict] | None = None,
+    week_labels: dict[datetime.date, str] | None = None,
 ) -> dict:
     """One coach reply. ``done_minutes`` holds the minutes ridden per matched
     session, by date and slot (``ride_matching.done_minutes_by_session``).
@@ -3153,7 +3383,8 @@ async def ask_trainer(
     cannot explain (ai-trainer-ops#87). So is one that leaves a race or state
     prior broken in the coming week, when the check was built with ``today``
     (ai-trainer-ops#103 Q33, Q37), and one that says the plan changed while it
-    carries no change (Q33)."""
+    carries no change (Q33). ``plan_before`` is the plan before the message, where
+    the app changed it on its own (``claim_holds``)."""
     today_date = app_today(timezone_name=timezone_name)
     today = today_date.isoformat()
     date_context = app_date_context(timezone_name=timezone_name)
@@ -3194,7 +3425,10 @@ async def ask_trainer(
 
     def slim(day: dict) -> dict:
         done_here = done.get(schemas.session_key(day))
-        return _slim_plan_entry(day, today_date=today_date, done_minutes=done_here)
+        return {
+            **_slim_plan_entry(day, today_date=today_date, done_minutes=done_here),
+            **training_week_label(day.get("date"), week_labels),
+        }
 
     last_7_days = [slim(day) for day in plan if day.get("date", "") < today][
         -MAX_PLAN_DAYS_PAST:
@@ -3202,6 +3436,16 @@ async def ask_trainer(
     next_7_days = [slim(day) for day in plan if day.get("date", "") >= today][
         :MAX_PLAN_DAYS_AHEAD
     ]
+    # What stands after them, in outline: a question about "the end of next week"
+    # was answered from the days above alone (ai-trainer-ops#446).
+    later_days = [
+        {
+            key: value
+            for key, value in slim(day).items()
+            if key in ("date", "dateLabel", "workoutType", "sport", "durationMinutes")
+        }
+        for day in [d for d in plan if d.get("date", "") >= today][MAX_PLAN_DAYS_AHEAD:]
+    ][:MAX_LATER_PLAN_DAYS]
     # The whole notes, cut at the end only past ``coach_memory.PROMPT_CHARS``
     # (ai-trainer-ops#119).
     marked_memory = untrusted_text.mark(
@@ -3263,6 +3507,7 @@ async def ask_trainer(
         reply_language=reply_language,
         app_offers=app_offers,
         climb_section=climb_section,
+        later_days=later_days,
     )
     system_prompt = "".join(prompt_sections.values())
     # Which part of the prompt is big is a question about the athlete's real
@@ -3309,6 +3554,7 @@ async def ask_trainer(
         summaries_held=provider == "gemini",
         athlete_words=athlete_words,
         given_data=given_data,
+        plan_before=plan_before,
     )
     # Only a reply the schema held has the fields to compare: the OpenAI
     # provider ignores the schema (services.llm), so its replies would count as
@@ -3364,6 +3610,7 @@ async def ask_trainer(
                 summaries_held=provider == "gemini",
                 athlete_words=athlete_words,
                 given_data=given_data,
+                plan_before=plan_before,
             )
 
         findings = judged(rewritten)

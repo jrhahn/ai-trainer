@@ -302,7 +302,10 @@ def test_the_context_reaches_the_model_call_under_its_parameter_names():
 
 def test_the_sections_reach_the_model_call_under_its_parameter_names():
     writer = plan_context.PlanWriterContext(
-        change_history="<history>", coherence="<coherence>", commitments="<agreed>"
+        change_history="<history>",
+        coherence="<coherence>",
+        commitments="<agreed>",
+        week_labels={"<monday>": "<week>"},
     )
     sections = chat_context.PromptSections(
         metrics_section="<metrics>",
@@ -324,6 +327,7 @@ def test_the_sections_reach_the_model_call_under_its_parameter_names():
         "plan_changes_section": "<history>",
         "plan_coherence_warnings": "<coherence>",
         "plan_commitment_notes": "<agreed>",
+        "week_labels": {"<monday>": "<week>"},
         "done_minutes": {"2026-10-01": 60},
         "prior_check": None,
         "climb_section": "<climb>",
