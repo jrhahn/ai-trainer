@@ -100,7 +100,7 @@ class Planned:
     longest: Session | None
 
 
-def _day_and_month(day: date, german: bool) -> str:
+def day_and_month(day: date, german: bool) -> str:
     if german:
         return f"{day.day}. {_MONTHS_DE[day.month - 1]}"
     return f"{day.day} {_MONTHS_EN[day.month - 1]}"
@@ -212,7 +212,7 @@ def _look_back(before: Trained, german: bool) -> str:
     total = round(before.hours)
     average = _hours(before.hours / before.weeks, german)
     length = plan_priors.length(before.longest.minutes)
-    on = _day_and_month(before.longest.on, german)
+    on = day_and_month(before.longest.on, german)
     noun = _sport_noun(before.longest.sport, german)
     if german:
         yours = "Dein längster Lauf" if noun == "Lauf" else f"Deine längste {noun}"
@@ -241,7 +241,7 @@ def _look_back(before: Trained, german: bool) -> str:
 def _what_comes(
     week: season_plan.SeasonWeek, grows: bool, hard: bool, german: bool
 ) -> str:
-    race = _day_and_month(week.next_race, german) if week.next_race else None
+    race = day_and_month(week.next_race, german) if week.next_race else None
     if german:
         texts = {
             BASE: "Jetzt ist Grundlagenzeit: viel ruhiges Training, wenig hartes. "

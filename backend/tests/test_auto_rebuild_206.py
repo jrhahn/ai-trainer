@@ -174,6 +174,7 @@ async def test_new_rides_alone_wait_for_the_nightly_run(
         "rebuilt": False,
         "reasons": ["history"],
         "plan": None,
+        "message": None,
         "limited": False,
     }
     mock_ai_service["generate_training_plan"].assert_not_called()

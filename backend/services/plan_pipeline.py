@@ -93,8 +93,11 @@ class PlanCommitResult(list):
     rows written by this commit (``None`` when nothing was recorded);
     ``applied_changes`` is the ``applied=True`` subset as
     ``{"date", "old_day", "new_day"}`` dicts — what actually changed for the
-    athlete. ``plan`` is an explicit alias for the list payload.
+    athlete. ``plan`` is an explicit alias for the list payload. ``told`` is the
+    chat message a rebuild wrote about them, if it did (ai-trainer-ops#442).
     """
+
+    told: schemas.ChatMessageSchema | None = None
 
     def __init__(
         self,

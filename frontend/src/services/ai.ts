@@ -13,7 +13,9 @@ import type {
   UserProfile,
   Weekday,
 } from '../types/domain'
+import type { ChatMessageSchema } from '../types/api.gen'
 import type { AthleteModel, AthletePerformanceModel } from './user'
+import { chatMessageFromServer } from './user'
 import { apiFetch } from './api'
 
 export type { AiProvider }
@@ -212,12 +214,18 @@ export interface PlanRebuildResult {
   plan?: TrainingDay[] | null
   /** A change waits: today's rebuilds are used up. */
   limited?: boolean
+  /** What the coach wrote in the chat about it (ai-trainer-ops#442). */
+  message?: ChatMessage | null
 }
 
 /** Rebuild the plan if the athlete changed what it was built from. The server
  *  decides; nothing happens when only rides or answers moved. */
 export async function rebuildPlanIfChanged(authToken: string): Promise<PlanRebuildResult> {
-  return apiFetch<PlanRebuildResult>('/ai/plan-rebuild', { token: authToken, method: 'POST', body: {} })
+  const result = await apiFetch<Omit<PlanRebuildResult, 'message'> & { message?: ChatMessageSchema | null }>(
+    '/ai/plan-rebuild',
+    { token: authToken, method: 'POST', body: {} },
+  )
+  return { ...result, message: result.message ? chatMessageFromServer(result.message) : null }
 }
 
 export async function askTrainer(

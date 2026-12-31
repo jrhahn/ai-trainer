@@ -522,6 +522,22 @@ describe('resolveRideMatch', () => {
     })
   })
 
+  it('gives the message about a rebuild as the chat keeps one (ai-trainer-ops#442)', async () => {
+    const { rebuildPlanIfChanged } = await import('./ai')
+    const stored = { id: 'm1', role: 'assistant', content: 'Your race is new.', timestamp: 't', planUpdateCount: 3, offers: null }
+    mockApiFetch.mockResolvedValueOnce({ rebuilt: true, reasons: ['race'], plan: [], message: stored })
+    expect((await rebuildPlanIfChanged('tok')).message).toEqual({
+      id: 'm1',
+      role: 'assistant',
+      content: 'Your race is new.',
+      timestamp: 't',
+      planUpdateCount: 3,
+    })
+
+    mockApiFetch.mockResolvedValueOnce({ rebuilt: false, reasons: [], plan: null, message: null })
+    expect((await rebuildPlanIfChanged('tok')).message).toBeNull()
+  })
+
   it('sends a null external id for a Strava ride rather than omitting it', async () => {
     mockApiFetch.mockResolvedValue({ ride: { stravaActivityId: 1 } })
 

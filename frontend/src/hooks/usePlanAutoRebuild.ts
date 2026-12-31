@@ -3,6 +3,8 @@ import { useShallow } from 'zustand/shallow'
 import { useAppStore } from '../store/useAppStore'
 import { useProfile } from '../queries/profile'
 import { setPlan } from '../queries/plan'
+import { queryClient } from '../lib/queryClient'
+import { COACH_TIMELINE_QUERY_KEY } from '../queries/keys'
 import type { RaceEvent, UserProfile } from '../store/useAppStore'
 import { fetchPlanInputsChanged, rebuildPlanIfChanged, refreshLoginSummary } from '../services/ai'
 import { useT } from '../i18n'
@@ -53,6 +55,7 @@ export function usePlanAutoRebuild() {
     setPlanRebuilding,
     showWarning,
     setRiderAssessment,
+    addChatMessage,
   } = useAppStore(
     useShallow((s) => ({
       authToken: s.authToken,
@@ -62,6 +65,7 @@ export function usePlanAutoRebuild() {
       setPlanRebuilding: s.setPlanRebuilding,
       showWarning: s.showWarning,
       setRiderAssessment: s.setRiderAssessment,
+      addChatMessage: s.addChatMessage,
     }))
   )
   const signature = inputsSignature(profile, raceEvents)
@@ -102,6 +106,10 @@ export function usePlanAutoRebuild() {
         if (result.rebuilt && result.plan) {
           setPlan(result.plan)
           setPlanRebuild({ at: new Date().toISOString(), reasons: result.reasons })
+          // What the coach wrote about it, and the chat's line about the changed
+          // days, were there only after a reload (ai-trainer-ops#442).
+          if (result.message) addChatMessage(result.message)
+          void queryClient.invalidateQueries({ queryKey: [COACH_TIMELINE_QUERY_KEY] })
           // The server drops the training summary with the old plan, and the card
           // kept describing the old week until the next load (ai-trainer-ops#273).
           // The same as the chat does after its plan changes; there is no
@@ -133,7 +141,7 @@ export function usePlanAutoRebuild() {
 
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => void rebuild(), first ? 0 : REBUILD_SETTLE_MS)
-  }, [authToken, isOnboarded, signature, setPlanRebuild, setPlanRebuilding, setRiderAssessment])
+  }, [authToken, isOnboarded, signature, setPlanRebuild, setPlanRebuilding, setRiderAssessment, addChatMessage])
 
   useEffect(
     () => () => {

@@ -42,7 +42,8 @@ _LOSS_WORDS = re.compile(
 _STRENGTH_WORDS = re.compile(r"kraft|strength|\bgym\b", re.IGNORECASE)
 
 
-def _kinds(day: dict | None) -> set[str]:
+def kinds(day: dict | None) -> set[str]:
+    """What ``day`` is as a session a rebuild can take away; empty for rest."""
     if not day or planned_minutes(day) <= 0:
         return set()
     if workout_type(day) == "strength" or schemas.day_sport(day) == SPORT_STRENGTH:
@@ -56,8 +57,8 @@ def _gone(changes: list[dict], kind: str) -> list[date]:
     lost: list[date] = []
     gained: list[date] = []
     for change in changes:
-        before = kind in _kinds(change.get("old_day"))
-        after = kind in _kinds(change.get("new_day"))
+        before = kind in kinds(change.get("old_day"))
+        after = kind in kinds(change.get("new_day"))
         if before != after:
             when = date.fromisoformat(str(change["date"]))
             (lost if before else gained).append(when)
