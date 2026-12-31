@@ -345,7 +345,7 @@ def _restated(text: object, old: set[int], cap: int) -> object:
     return _STATED_LENGTH.sub(replace, text)
 
 
-def _capped(day: dict, cap: int) -> dict:
+def capped(day: dict, cap: int) -> dict:
     """``day`` shortened to the per-session limit, its description saying so."""
     duration = int(_field(day, "durationMinutes", "duration_minutes", default=0) or 0)
     upper = _field(day, "durationMaxMinutes", "duration_max_minutes", default=None)
@@ -496,7 +496,7 @@ def sanitize_plan_for_constraints(
         elif over_session_cap(day, constraints):
             # The athlete's limit holds for every session, the stored ones too,
             # not only the day the chat happened to change (#185).
-            result.append(_capped(day, day_session_cap(day, constraints)))
+            result.append(capped(day, day_session_cap(day, constraints)))
         else:
             result.append(day)
     return [schemas.canonical_plan_day(day) for day in result]

@@ -21,7 +21,8 @@ import models
 import schemas
 from domain.availability import WEEKDAYS
 from domain.plan_day import planned_minutes
-from services import ai_service
+from services import ai_service, dropped_sessions
+from services.athlete_language import athlete_language, written_in
 from services.dates import app_today
 from services.llm import resolve_user_provider
 from services.token_accounting import track_llm_usage
@@ -274,6 +275,8 @@ async def narrate_plan_changes(
         # turn to mirror. These few lines are the only thing telling it which
         # language the athlete speaks (#658).
         language_samples = await crud.get_recent_athlete_messages(db, user.id)
+        today = app_today(timezone_name=getattr(user, "timezone_name", None))
+        dropped = dropped_sessions.dropped(applied_changes, today)
         async with track_llm_usage(db, user, source="step:coach-narration"):
             parsed = await ai_service.summarize_plan_changes(
                 applied_changes,
@@ -286,6 +289,7 @@ async def narrate_plan_changes(
                 language_samples=language_samples,
                 timezone_name=user.timezone_name,
                 reply_language=reply_language,
+                dropped_section=dropped_sessions.prompt_section(dropped),
             )
 
         summary = (parsed.get("summary") or "").strip()
@@ -296,7 +300,6 @@ async def narrate_plan_changes(
             )
             return None
 
-        today = app_today(timezone_name=getattr(user, "timezone_name", None))
         contradicted = _free_days_with_a_session(
             summary, plan, today
         ) + _put_off_days_still_trained(summary, plan, applied_changes, today)
@@ -308,6 +311,20 @@ async def narrate_plan_changes(
                 ", ".join(contradicted),
             )
             return None
+
+        # What is gone for good is said, whatever the model left out
+        # (ai-trainer-ops#438), in the language the message came out in.
+        summary = dropped_sessions.with_the_dropped(
+            summary,
+            dropped,
+            written_in(summary)
+            or reply_language
+            or (
+                athlete_language(language_samples[-1], language_samples[:-1])
+                if language_samples
+                else None
+            ),
+        )
 
         # A reason only for a day this run changed: it is written onto the
         # batch's rows by date, blocked ones included (ai-trainer-ops#316).
