@@ -59,13 +59,22 @@ def _week(*minutes: int) -> list[dict]:
     return [_day(offset, length) for offset, length in enumerate(minutes)]
 
 
-def _held(plan, *, targets=SIX_HOURS, long=None, closed=(), today=TODAY, last=600):
+def _held(
+    plan, *, targets=SIX_HOURS, long=None, closed=(), today=TODAY, last=600, hard=1
+):
     # The week before is as long as it was ridden: no lower limit from it.
     before = [_day(offset, 150) for offset in range(-4, 0)]
     loads = plan_priors.recovery_week_loads(
         [*before, *plan] if today < MONDAY else plan, today, targets, {}, last
     )
-    return limit.within_limits(plan, loads, long or {}, today=today, closed=set(closed))
+    return limit.within_limits(
+        plan,
+        loads,
+        long or {},
+        today=today,
+        closed=set(closed),
+        hard_sessions=hard,
+    )
 
 
 def _minutes(plan) -> list[int]:
@@ -159,10 +168,80 @@ def test_a_hard_session_goes_easy_before_any_session_goes():
     held, reasons = _held(plan, targets={MONDAY: (2.0, 2.5)})
 
     assert _minutes(held) == [0, 30, 30, 30, 30, 30, 0]
-    assert held[3]["workoutType"] == "recovery"
+    assert held[3]["workoutType"] == "endurance"
     assert "intervals" not in held[3] and "targetPower" not in held[3]
-    assert held[3]["description"] == limit.EASY_DESCRIPTION
+    assert held[3]["description"] == limit.EASY_INSTEAD_DESCRIPTION
     assert limit.REST_REASON not in reasons.values()
+
+
+def _hard_days(plan) -> list[int]:
+    return [i for i, d in enumerate(plan) if limit._is_hard(d)]
+
+
+def test_a_week_over_its_hours_keeps_one_hard_session_the_shortest():
+    steps = [{"duration": 600, "power": 220, "rest": 300}] * 2
+    plan = _week(0, 90, 60, 0, 100, 120, 120)
+    for day, kind in ((1, "sweet_spot"), (2, "threshold"), (4, "tempo")):
+        plan[day] = _day(
+            day,
+            plan[day]["durationMinutes"],
+            kind,
+            title=f"{kind} 2x10",
+            intervals=steps,
+            targetPower={"low": 210, "high": 230},
+            targetHeartRate={"low": 150, "high": 165},
+            keyFocusPoints=["Hold the power"],
+        )
+
+    held, reasons = _held(plan)
+
+    assert _hard_days(held) == [2]
+    assert held[2]["intervals"] == steps
+    assert 350 <= sum(_minutes(held)) <= 360
+    for day in (held[1], held[4]):
+        assert (day["workoutType"], day["title"]) == ("endurance", "Easy ride")
+        assert day["description"] == limit.EASY_INSTEAD_DESCRIPTION
+        assert not {"intervals", "targetPower", "targetHeartRate"} & set(day)
+        assert "keyFocusPoints" not in day
+        assert reasons[(day["date"], 0)] == limit.EASY_REASON
+
+
+def test_going_easy_comes_before_the_cut_and_happens_without_one_too():
+    """The ride's own length has room once another one gives; it is easy all the
+    same."""
+    plan = _week(0, 45, 45, 0, 45, 45, 240)
+    plan[1]["workoutType"] = plan[2]["workoutType"] = "tempo"
+
+    held, _ = _held(plan)
+
+    assert _hard_days(held) == [1]
+    assert held[2]["durationMinutes"] == 45
+    assert held[2]["workoutType"] == "endurance"
+
+
+@pytest.mark.parametrize("why", ["closed", "completed"])
+def test_a_hard_session_that_stays_is_the_weeks_one(why):
+    plan = _week(0, 90, 60, 0, 90, 120, 120)
+    plan[1]["workoutType"] = plan[2]["workoutType"] = "tempo"
+    closed = [plan[1]["date"]] if why == "closed" else []
+    if why == "completed":
+        plan[1]["completed"] = True
+
+    held, _ = _held(plan, closed=closed, targets={MONDAY: (3.0, 4.0)})
+
+    assert _hard_days(held) == [1]
+    assert held[1] is plan[1]
+
+
+def test_a_race_is_no_hard_session_and_a_week_inside_its_hours_is_left_alone():
+    plan = _week(0, 90, 60, 0, 90, 120, 120)
+    plan[1]["workoutType"], plan[6]["workoutType"] = "tempo", "race"
+    held, _ = _held(plan, targets={MONDAY: (3.0, 4.0)})
+    assert held[1]["workoutType"] == "tempo" and held[6] is plan[6]
+
+    inside = _week(0, 60, 60, 0, 60, 60, 60)
+    inside[1]["workoutType"] = inside[2]["workoutType"] = "tempo"
+    assert _held(inside) == (inside, {})
 
 
 def test_a_session_becomes_rest_only_where_that_brings_the_week_to_its_limit():
@@ -204,6 +283,9 @@ def test_every_week_the_open_days_can_bring_inside_is_inside(days, closed, high)
     fixed = sum(d["durationMinutes"] for d in plan if d["date"] in shut)
     if fixed <= high * 60:
         assert sum(_minutes(held)) <= high * 60 + 10
+    if held != plan and sum(_minutes(plan)) > high * 60 + 10:
+        pinned = sum(limit._is_hard(d) for d in plan if d["date"] in shut)
+        assert len(_hard_days(held)) <= max(1, pinned)
     for before, after in zip(plan, held):
         assert after["durationMinutes"] <= before["durationMinutes"]
         if before["date"] in shut:
@@ -424,6 +506,34 @@ async def test_a_rebuild_that_stays_too_long_is_stored_inside_the_limit(
     sunday = monday + timedelta(days=6)
     line = next(x for x in calls[0].splitlines() if x.startswith(f"- {sunday} "))
     assert line.endswith("base, recovery week")
+
+
+@pytest.mark.asyncio
+async def test_a_hard_ride_made_easy_gets_the_watts_of_an_easy_one(recovery_next_week):
+    monday = recovery_next_week
+    plan = _fortnight(monday)
+    for day in plan:
+        if day["date"] in {str(monday + timedelta(days=n)) for n in (1, 4)}:
+            day.update(
+                workoutType="threshold",
+                title="Threshold 2x10",
+                description="2 x 10 min at 230 W.",
+                intervals=[{"duration": 600, "power": 230, "rest": 300}] * 2,
+            )
+    async with TestSessionLocal() as db:
+        user = await _rider(db)
+        await plan_pipeline.commit_plan(db, user, plan, base_plan=[], source="generate")
+        week = await _stored(db, user, monday)
+
+    assert [week[n]["workoutType"] for n in (1, 4)] == ["threshold", "endurance"]
+    easy = week[4]
+    # 55 to 75 % of 240 W, on the app's own grid.
+    assert easy["targetPower"] == next(
+        d["targetPower"] for d in week if d["title"].startswith("Ride")
+    )
+    assert not easy.get("intervals")
+    assert easy["title"] == "Easy ride"
+    assert easy["description"] == limit.EASY_INSTEAD_DESCRIPTION
 
 
 @pytest.mark.asyncio

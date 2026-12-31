@@ -5,6 +5,9 @@ told, checked and asked once more (ai-trainer-ops#419). What it returned then wa
 stored, however long. So the code shortens what is still too long.
 
 - No ride or run stays longer than the week's own limit for it.
+- A week over its hours keeps no more hard sessions than a recovery week holds: the
+  shortest stays, the others become easy endurance. Cut in hours alone, such a week
+  was still mostly hard.
 - Then the week comes down to its limit. The longest rides and runs give the most
   and none goes below 45 minutes; after them gym work and hard sessions too, and
   nothing below 30. A hard session keeps its steps whole and loses the easy time
@@ -47,6 +50,7 @@ FLOOR_MINUTES = 30
 AROUND_STEPS_MINUTES = 20
 
 SHORTER_REASON = "Shorter, so the recovery week keeps to its hours."
+EASY_REASON = "Easy instead of hard, because this is a recovery week."
 REST_REASON = "Free, so the recovery week keeps to its hours."
 PURPOSE = (
     "A recovery week holds less on purpose, so your body can absorb the training of "
@@ -56,6 +60,10 @@ EASY_DESCRIPTION = (
     "Easy the whole time, at an effort you could talk through. Shorter on purpose: "
     "this is your recovery week."
 )
+EASY_INSTEAD_DESCRIPTION = (
+    "Easy the whole time, at an effort you could talk through: a recovery week holds "
+    "one hard session at most."
+)
 STRENGTH_DESCRIPTION = (
     "Fewer sets than usual, with the same clean form. Shorter on purpose: this is "
     "your recovery week."
@@ -63,6 +71,7 @@ STRENGTH_DESCRIPTION = (
 # Fixed words, so the German is fixed too (``plan_translations.FIXED``).
 GERMAN = {
     SHORTER_REASON: "Kürzer, damit die Erholungswoche ihren Umfang einhält.",
+    EASY_REASON: "Locker statt hart, weil das eine Erholungswoche ist.",
     REST_REASON: "Frei, damit die Erholungswoche ihren Umfang einhält.",
     PURPOSE: (
         "Eine Erholungswoche hat absichtlich weniger Umfang, damit dein Körper das "
@@ -71,6 +80,10 @@ GERMAN = {
     EASY_DESCRIPTION: (
         "Die ganze Zeit locker, so dass du dich unterhalten könntest. Absichtlich "
         "kürzer: Das ist deine Erholungswoche."
+    ),
+    EASY_INSTEAD_DESCRIPTION: (
+        "Die ganze Zeit locker, so dass du dich unterhalten könntest: In einer "
+        "Erholungswoche ist höchstens eine Einheit hart."
     ),
     STRENGTH_DESCRIPTION: (
         "Weniger Sätze als sonst, genauso sauber ausgeführt. Absichtlich kürzer: Das "
@@ -172,7 +185,11 @@ def _is_strength(day: dict) -> bool:
 
 
 def _is_hard(day: dict) -> bool:
-    return workout_type(day) in INTENSITY_TYPES or bool(day.get("intervals"))
+    """An intense session that is no race."""
+    kind = workout_type(day)
+    if kind == "race" or _is_strength(day):
+        return False
+    return kind in INTENSITY_TYPES or bool(day.get("intervals"))
 
 
 def _steps_minutes(day: dict) -> int:
@@ -250,10 +267,12 @@ def shortened(day: dict, minutes: int) -> dict:
 
 
 def _as_easy(day: dict, minutes: int) -> dict:
-    """A hard session as an easy one of ``minutes``."""
+    """A hard session as easy endurance of ``minutes``. The caller gives a ride the
+    watts of its new class."""
     return {
         **training_day_moves.as_easy(plan_constraints.capped(day, minutes)),
-        "description": EASY_DESCRIPTION,
+        "workoutType": "endurance",
+        "description": EASY_INSTEAD_DESCRIPTION,
         "workoutPurpose": PURPOSE,
     }
 
@@ -268,6 +287,8 @@ class _Week:
 
     load: RecoveryWeekLoad
     sessions: dict[int, dict]
+    # The hard sessions the open days may hold.
+    hard_sessions: int
     lengths: dict[int, int] = field(init=False)
     # Hard sessions made easy, and sessions given up.
     easy: set[int] = field(default_factory=set)
@@ -281,6 +302,22 @@ class _Week:
         before = sum(planned_minutes(day) for day in self.sessions.values())
         saved = before - sum(self.lengths.values())
         return self.load.minutes - saved - self.load.limit
+
+    def _hard(self, index: int) -> bool:
+        return index not in self.easy and _is_hard(self.sessions[index])
+
+    def _floor(self, index: int) -> int:
+        if index in self.easy:
+            return min(self.lengths[index], FLOOR_MINUTES)
+        return _floor(self.sessions[index])
+
+    def hold_hard_sessions(self) -> None:
+        """The shortest stay hard, the earlier of two alike."""
+        hard = sorted(
+            (index for index in self.sessions if self._hard(index)),
+            key=lambda i: (self.lengths[i], str(self.sessions[i].get("date"))),
+        )
+        self.easy.update(hard[self.hard_sessions :])
 
     def _step_down(self, index: int, floor: int) -> None:
         step = (self.lengths[index] - 1) // GRID_MINUTES * GRID_MINUTES
@@ -296,7 +333,7 @@ class _Week:
                 or self.lengths[index] <= limit + STATED_HOURS_SLACK_MINUTES
             ):
                 continue
-            floor = max(limit, _floor(day))
+            floor = max(limit, self._floor(index))
             while self.lengths[index] > floor:
                 self._step_down(index, floor)
 
@@ -317,20 +354,19 @@ class _Week:
         slack = STATED_HOURS_SLACK_MINUTES
         if self.over() <= slack:
             return
-        floors = {index: _floor(day) for index, day in self.sessions.items()}
+        floors = {index: self._floor(index) for index in self.sessions}
         self._shorten_to(
             {
                 index: max(floor, min(self.lengths[index], EASY_FLOOR_MINUTES))
                 for index, floor in floors.items()
-                if not _is_strength(self.sessions[index])
-                and not _is_hard(self.sessions[index])
+                if not _is_strength(self.sessions[index]) and not self._hard(index)
             }
         )
         self._shorten_to(floors)
         for index in sorted(self.sessions, key=lambda i: -self.lengths[i]):
             if (
                 self.over() > slack
-                and _is_hard(self.sessions[index])
+                and self._hard(index)
                 and self.lengths[index] > FLOOR_MINUTES
             ):
                 self.lengths[index] = FLOOR_MINUTES
@@ -351,7 +387,7 @@ class _Week:
             if index in self.rested:
                 found[index] = (rest_days.rested(day, REST_REASON), REST_REASON)
             elif index in self.easy:
-                found[index] = (_as_easy(day, minutes), SHORTER_REASON)
+                found[index] = (_as_easy(day, minutes), EASY_REASON)
             elif minutes != planned_minutes(day):
                 found[index] = (shortened(day, minutes), SHORTER_REASON)
         return found
@@ -364,6 +400,7 @@ def within_limits(
     *,
     today: date,
     closed: Collection[str],
+    hard_sessions: int,
 ) -> tuple[list[dict], dict[tuple[str, int], str]]:
     """``plan`` with its recovery weeks inside their limits; and why, per
     ``(date, slot)`` of the sessions changed.
@@ -371,6 +408,7 @@ def within_limits(
     ``loads`` are the recovery weeks by their Monday
     (``plan_priors.recovery_week_loads``), ``long_sessions`` each week's limit
     for one ride or run. ``closed`` are the dates whose sessions stay.
+    ``hard_sessions`` is the most a recovery week holds, the closed ones counted.
     """
     result = list(plan)
     reasons: dict[tuple[str, int], str] = {}
@@ -380,17 +418,25 @@ def within_limits(
             for offset in range(7)
             if (when := monday + timedelta(days=offset)) >= today
         } - set(closed)
-        week = _Week(
-            load,
-            {
-                index: day
-                for index, day in enumerate(plan)
-                if str(day.get("date")) in dates
-                and not day.get("completed")
-                and not rest_days.is_rest(day)
-                and workout_type(day) != "race"
-            },
+        sessions = {
+            index: day
+            for index, day in enumerate(plan)
+            if str(day.get("date")) in dates
+            and not day.get("completed")
+            and not rest_days.is_rest(day)
+            and workout_type(day) != "race"
+        }
+        whole = {(monday + timedelta(days=offset)).isoformat() for offset in range(7)}
+        fixed = sum(
+            _is_hard(day)
+            for index, day in enumerate(plan)
+            if index not in sessions
+            and str(day.get("date")) in whole
+            and not rest_days.is_rest(day)
         )
+        week = _Week(load, sessions, max(hard_sessions - fixed, 0))
+        if week.over() > STATED_HOURS_SLACK_MINUTES:
+            week.hold_hard_sessions()
         week.hold_long_sessions(long_sessions.get(monday, ()))
         week.hold_total()
         for index, (day, reason) in week.changed().items():

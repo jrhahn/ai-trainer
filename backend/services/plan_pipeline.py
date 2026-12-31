@@ -1693,7 +1693,7 @@ async def _with_recovery_week_limits(
             if c.get("constraintType") == "required_workout"
         }
     )
-    return recovery_week_limit.within_limits(
+    held, reasons = recovery_week_limit.within_limits(
         plan,
         plan_priors.recovery_week_loads(
             plan, now, inputs["recovery_weeks"], done, inputs["last_week_minutes"]
@@ -1701,7 +1701,16 @@ async def _with_recovery_week_limits(
         inputs["long_sessions"],
         today=now,
         closed=closed,
+        hard_sessions=season_plan.RECOVERY_HARD_SESSIONS[1],
     )
+    # A hard ride made easy gets the watts of an easy one: the watts of each class
+    # were set before this step.
+    return [
+        _with_class_watts(day, user.current_ftp)
+        if reasons.get(_key(day)) == recovery_week_limit.EASY_REASON
+        else day
+        for day in held
+    ], reasons
 
 
 def _open_where_a_session_left(
