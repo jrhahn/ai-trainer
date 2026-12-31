@@ -749,8 +749,20 @@ class RaceEvent(Base):
     )
     date: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
     start_time: Mapped[str | None] = mapped_column(String(10), nullable=True)
-    distance_km: Mapped[float] = mapped_column(Float, nullable=False)
-    elevation_m: Mapped[int] = mapped_column(Integer, nullable=False)
+    # What the athlete calls it. Asked for by the form since ai-trainer-ops#429;
+    # a race from before has none.
+    name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # A race over a fixed time ("6 h race") has a duration and no distance, and
+    # any of the course may be unknown months ahead (ai-trainer-ops#429).
+    distance_km: Mapped[float | None] = mapped_column(Float, nullable=True)
+    elevation_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The race's own duration when ``fixed_time``, else what the athlete expects.
+    duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fixed_time: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    # One of ``domain.race_facts.DISCIPLINES``.
+    discipline: Mapped[str | None] = mapped_column(String(30), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow
     )

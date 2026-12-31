@@ -41,6 +41,8 @@ fields instead of on the prose (ai-trainer-ops#266).
 
 from __future__ import annotations
 
+from domain import race_facts
+
 # {low, high} — the shape ``schemas.plan_day._coerce_target_range`` normalises to. It
 # accepts a bare scalar too, but a schema has to pick one spelling, and the
 # range is the one the plan stores.
@@ -243,6 +245,36 @@ _REPORTED_STATE = {
     "propertyOrdering": ["kind", "since", "until"],
 }
 
+# A race the athlete names (ai-trainer-ops#432): the words for one are endless
+# ("die Sonnenrunde", "die 24 Stunden von …"), so the reply says it beside its prose.
+_REPORTED_RACE = {
+    "type": "OBJECT",
+    "properties": {
+        "date": {
+            "type": "STRING",
+            "description": "YYYY-MM-DD; empty when the day is not certain",
+        },
+        "name": {"type": "STRING"},
+        "distanceKm": {"type": "NUMBER"},
+        "climbM": {"type": "NUMBER"},
+        "hours": {"type": "NUMBER"},
+        "fixedTime": {
+            "type": "BOOLEAN",
+            "description": "true when the race goes over a fixed time",
+        },
+        "discipline": {"type": "STRING", "enum": list(race_facts.DISCIPLINES)},
+    },
+    "propertyOrdering": [
+        "date",
+        "name",
+        "distanceKm",
+        "climbM",
+        "hours",
+        "fixedTime",
+        "discipline",
+    ],
+}
+
 COACH_REPLY_SCHEMA: dict = {
     "type": "OBJECT",
     "properties": {
@@ -270,6 +302,7 @@ COACH_REPLY_SCHEMA: dict = {
             "description": "YYYY-MM-DD, or empty when nothing reported lasts",
         },
         "reportedState": _REPORTED_STATE,
+        "reportedRace": _REPORTED_RACE,
         # Entered or only offered (ai-trainer-ops#391 C8): the code saves the
         # updates or puts them under the reply with a button, and takes a
         # question asking leave for an entered change out of the reply.
@@ -292,6 +325,7 @@ COACH_REPLY_SCHEMA: dict = {
         "claims",
         "affectedUntil",
         "reportedState",
+        "reportedRace",
         "changeMode",
         "planUpdates",
         "ride_label_update",

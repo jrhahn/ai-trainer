@@ -4,6 +4,7 @@ import { setProfile } from '../queries/profile'
 import {
   clearProfileRaceRemote,
   fetchCurrentUser,
+  fetchRaceEvents,
   removeConstraintRemote,
   removeDayPreferenceRemote,
   removeGoalRemote,
@@ -13,6 +14,7 @@ import {
 import type { ChatMessage } from '../store/useAppStore'
 import { rememberOfferAnswer } from '../services/chatOffers'
 import { formatNumber, useLanguage, useT, type Language, type Translate } from '../i18n'
+import { useRaceActions } from '../hooks/useRaceActions'
 import { button, textButton } from './ui'
 
 // The confirm step under a coach reply (ai-trainer-ops#65, #71). A goal said in
@@ -62,6 +64,8 @@ export default function ReplyConfirmations({ msg }: { msg: ChatMessage }) {
   const t = useT()
   const language = useLanguage()
   const authToken = useAppStore((s) => s.authToken)
+  const setRaceEvents = useAppStore((s) => s.setRaceEvents)
+  const { remove: removeRace } = useRaceActions()
   const [goals, setGoals] = useState<Record<string, GoalState>>({})
   const [states, setStates] = useState<Record<string, GoalState>>({})
   const [constraints, setConstraints] = useState<Record<string, GoalState>>({})
@@ -164,7 +168,13 @@ export default function ReplyConfirmations({ msg }: { msg: ChatMessage }) {
   const clearRace = async () => {
     if (!authToken) return
     try {
-      await clearProfileRaceRemote(authToken)
+      if (proposal?.eventId) {
+        await removeRace(proposal.eventId)
+      } else {
+        await clearProfileRaceRemote(authToken)
+        // The server cleared every race ahead; the calendar kept showing them.
+        fetchRaceEvents(authToken).then(setRaceEvents).catch(() => {})
+      }
       setRace('cleared')
       rememberOfferAnswer(authToken, msg.id, 'raceProposal', 'accepted')
       const user = await fetchCurrentUser(authToken).catch(() => null)
@@ -355,7 +365,7 @@ export default function ReplyConfirmations({ msg }: { msg: ChatMessage }) {
         <div className="text-gray-600">
           <p>
             <span>
-              {t('Remove the race from your profile')}{calendarText}
+              {proposal.eventId ? t('Remove this race') : t('Remove the race from your profile')}{calendarText}
               {raceLabel ? ` (${raceLabel})` : ''}?
             </span>
           </p>
@@ -381,7 +391,7 @@ export default function ReplyConfirmations({ msg }: { msg: ChatMessage }) {
             </div>
           )}
           {race === 'kept' && <p className="text-gray-500">{t('Kept.')}</p>}
-          {race === 'cleared' && <p className="text-gray-500">{t('Removed. The coach now plans without a race.')}</p>}
+          {race === 'cleared' && <p className="text-gray-500">{proposal.eventId ? t('Removed. Your plan is rebuilt without it.') : t('Removed. The coach now plans without a race.')}</p>}
           {race === 'failed' && <p className="text-red-600">{t('Could not remove it. Try again later.')}</p>}
         </div>
       )}

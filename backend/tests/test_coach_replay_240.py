@@ -82,4 +82,7 @@ async def test_a_real_reply_passes_the_checks_untouched(case):
         )
 
     assert result["notes"] == []
-    assert result["response"] == case["reply"]["response"]
+    # One recorded reply has a Swiss ss, the only thing the app puts right in
+    # these replies (ai-trainer-ops#425).
+    said = case["reply"]["response"].replace("gleichmässig", "gleichmäßig")
+    assert result["response"] == said

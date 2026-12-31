@@ -162,6 +162,17 @@ async def apply_reply(
     if held_plan is not None:
         plan = held_plan
 
+    # A race the message named in words of its own (ai-trainer-ops#432).
+    await chat_capture.offer_reported_race(
+        db,
+        current_user,
+        result.get("reported_race"),
+        captured,
+        question=question,
+        response=result.get("response") or "",
+        timezone_name=timezone_name,
+    )
+
     # The app's own notes under the reply, never in its text (ai-trainer-ops#262).
     # A warning sign or a heart-rate medication comes first, in fixed words: what
     # the model says about either is not left to chance (ai-trainer-ops#338).
@@ -232,6 +243,16 @@ async def apply_reply(
                 reply_notes.AGE_UNKNOWN, age_health.age_note(notes_in_german)
             )
         )
+    notes.extend(
+        await chat_capture.race_notes(
+            db,
+            current_user,
+            captured,
+            result.get("response") or "",
+            german=notes_in_german,
+            timezone_name=timezone_name,
+        )
+    )
     notes.extend(result.get("notes") or [])
 
     # The athlete's message at the time it came in, before the plan changes it
