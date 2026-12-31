@@ -596,3 +596,33 @@ async def test_a_reply_cannot_call_a_race_entered_that_is_not(
     assert "not in your calendar yet" in _notes(offered)["race_claim"]
     assert "race_claim" in _notes(nothing)
     assert "race_claim" not in _notes(stored)
+
+
+# --- where a sentence ends
+
+
+@pytest.mark.parametrize(
+    ("text", "sentences"),
+    [
+        (
+            "Am 6. Juni ist es.  Nr. 5 startet!",
+            ["Am 6. Juni ist es.", "Nr. 5 startet!"],
+        ),
+        ("Ja!! Wann?\r\n\n  Am 5. Juli\n", ["Ja!", "!", "Wann?", "Am 5. Juli"]),
+        (
+            "Ich bin weg.\tIch fahre z. B. mit.",
+            ["Ich bin weg.", "Ich fahre z. B. mit."],
+        ),
+        # A second space before the number is a slip and ends nothing either.
+        ("My race is on Nov.  12.", ["My race is on Nov.  12."]),
+        (" \n ", []),
+    ],
+)
+def test_a_sentence_ends_after_a_word_and_not_at_a_day(text, sentences):
+    assert race_intent._sentences(text) == sentences
+
+
+def test_a_day_after_two_spaces_is_still_the_races():
+    assert race_intent.stated_race_date("My race is on Nov.  12.", TODAY) == date(
+        2027, 11, 12
+    )

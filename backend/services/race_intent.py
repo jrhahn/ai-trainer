@@ -256,8 +256,15 @@ _NUMERIC = re.compile(
 )
 
 # A full stop ends a sentence after a word, not after a day ("am 3. Mai") and
-# not before one ("Nov. 12").
-_SENTENCE_END = re.compile(r"(?<=[!?\n])\s*|(?<=[^\W\d_]{2}\.)\s+(?!\d)")
+# not before one ("Nov. 12", also typed with two spaces). It matches one place or
+# one space and never a run of them, which a long message could make slow.
+_SENTENCE_END = re.compile(r"(?<=[!?\n])|(?<=[^\W\d_]{2}\.)\s(?!\s?\d)")
+
+
+def _sentences(text: str) -> list[str]:
+    """The sentences of ``text``, without the space around them."""
+    return [part for piece in _SENTENCE_END.split(text) if (part := piece.strip())]
+
 
 # How far ahead a stated race may be and still be read as one.
 RACE_HORIZON_DAYS = 730
@@ -348,7 +355,7 @@ _TWO_DAY_HOLIDAY = re.compile(
 def sentence_naming(name: str | None, message: str) -> str:
     """The sentence of ``message`` that holds the race's name, else all of it:
     "Am Karfreitag bin ich weg. Ich fahre den Cup." gives the cup no day."""
-    for sentence in _SENTENCE_END.split(message):
+    for sentence in _sentences(message):
         if name and name.casefold() in sentence.casefold():
             return sentence
     return message
@@ -403,7 +410,7 @@ def _race_sentence(
     """
     course = has_goal or bool(_COURSE.search(message))
     first = None
-    for sentence in _SENTENCE_END.split(message.replace("’", "'")):
+    for sentence in _sentences(message.replace("’", "'")):
         if _NO_RACE.search(sentence) or not (
             _RACE_WORD.search(sentence) or (course and _EVENT_WORD.search(sentence))
         ):
@@ -522,7 +529,7 @@ def claims_race_entered(reply: str, *, race_spoken_of: bool = False) -> bool:
     # "Ich trage es ein — wie sieht deine Woche aus?" claims before it asks.
     clauses = [
         clause
-        for sentence in _SENTENCE_END.split(text)
+        for sentence in _sentences(text)
         for clause in re.split(r"\s[—–-]\s", sentence)
     ]
     for sentence in clauses:
