@@ -287,6 +287,11 @@ def ridden_facts(rows: list, today: date) -> dict | None:
     hours = starting_hypothesis_check.weekly_hours(recent, today)
     if hours is not None:
         facts["hoursPerWeek"] = round(hours * 2) / 2
+    # A message that offered to start right away went to an athlete who had
+    # trained that day already (ai-trainer-ops#438).
+    done = sum(seconds for when, seconds in recent if when[:10] == today.isoformat())
+    if done:
+        facts["trainedTodayMinutes"] = round(done / 60)
     return facts
 
 
@@ -451,6 +456,7 @@ def fixed_message(facts: dict, language: str | None) -> str:
     german = language == "German"
     days = answers.get("trainingDays") or []
     ridden = facts.get("ridden")
+    trained_today = bool((ridden or {}).get("trainedTodayMinutes"))
     if german:
         built = ["deinen Antworten aus der Anmeldung"]
         if ridden:
@@ -482,7 +488,11 @@ def fixed_message(facts: dict, language: str | None) -> str:
                     if ridden
                     else "Heute ist deshalb ein Ruhetag. "
                 )
-                + "Wenn du lieber gleich loslegen willst, sag es mir einfach."
+                + (
+                    "Trainiert hast du heute ja schon."
+                    if trained_today
+                    else "Wenn du lieber gleich loslegen willst, sag es mir einfach."
+                )
             )
         lines += [
             "",
@@ -518,7 +528,11 @@ def fixed_message(facts: dict, language: str | None) -> str:
                 if ridden
                 else "That is why today is a rest day. "
             )
-            + "If you would rather start right away, just tell me."
+            + (
+                "You have trained today already."
+                if trained_today
+                else "If you would rather start right away, just tell me."
+            )
         )
     lines += [
         "",

@@ -47,6 +47,7 @@ def test_four_weeks_of_rides_say_the_hours_a_week():
         "inTheLastDays": 28,
         "longestMinutes": 120,
         "hoursPerWeek": 8.0,
+        "trainedTodayMinutes": 120,
     }
 
 
@@ -55,6 +56,38 @@ def test_a_few_days_of_rides_are_known_but_say_no_weekly_hours():
     assert facts is not None
     assert facts["sessions"] == 3
     assert "hoursPerWeek" not in facts
+
+
+@pytest.mark.parametrize(
+    ("language", "offer", "done"),
+    [
+        ("German", "gleich loslegen", "Trainiert hast du heute ja schon."),
+        ("English", "start right away", "You have trained today already."),
+    ],
+)
+def test_no_offer_to_start_today_to_someone_who_trained_today(language, offer, done):
+    """The rest day of the sign-up day came with an offer to start right away, to
+    an athlete with that day's ride on record (ai-trainer-ops#438)."""
+    rest = {"first_day_is_rest": True, "first_day_reason": "eases_in"}
+    trained = opening_message.ridden_facts(_rows([0, 2]), TODAY)
+    text = opening_message.fixed_message({**rest, "ridden": trained}, language)
+    assert done in text and offer not in text
+    system = prompts.opening_message_system(language, "cycling", trained)
+    assert "never offer to start today" in system
+
+    before = opening_message.ridden_facts(_rows([1, 2]), TODAY)
+    text = opening_message.fixed_message({**rest, "ridden": before}, language)
+    assert offer in text and done not in text
+    system = prompts.opening_message_system(language, "cycling", before)
+    assert "if they want to start right away" in system
+
+
+def test_the_summaries_keep_to_the_plan_below_them():
+    for system in (
+        prompts.refresh_login_summary_system(),
+        prompts.process_pending_feedbacks_system(),
+    ):
+        assert prompts.SUMMARY_PLAN_RULE in system
 
 
 def test_no_ride_or_only_old_or_later_ones_are_no_facts():

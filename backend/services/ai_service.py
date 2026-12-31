@@ -1435,6 +1435,7 @@ async def summarize_plan_changes(
     language_samples: list[str] | None = None,
     timezone_name: str | None = None,
     reply_language: str | None = None,
+    dropped_section: str = "",
 ) -> dict:
     """Narrate a coach run's applied plan changes for the athlete (#439).
 
@@ -1445,6 +1446,8 @@ async def summarize_plan_changes(
 
     ``language_samples`` are the athlete's own recent messages, passed so the
     narration is written in their language rather than in English (#658).
+    ``dropped_section`` names the sessions that left the plan for good
+    (``services.dropped_sessions``, ai-trainer-ops#438).
     """
     expected = (
         athlete_language(language_samples[-1], language_samples[:-1])
@@ -1461,6 +1464,7 @@ async def summarize_plan_changes(
         weather_context_section=weather_context_section,
         language_samples=language_samples,
         timezone_name=timezone_name,
+        dropped_section=dropped_section,
     )
     # An athlete who has not chatted yet gave no words to read the language
     # from; the caller may know it from the interface (ai-trainer-ops#306).
