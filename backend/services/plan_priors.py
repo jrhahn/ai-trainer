@@ -132,6 +132,7 @@ from domain.activity_identity import SPORT_CYCLING, training_sport
 from domain.duration_range import duration_range
 from domain.plan_day import INTENSITY_TYPES, planned_minutes
 from domain.plan_day import workout_type as _workout_type
+from services.dates import week_span
 
 EVIDENCE_ATHLETE = "athlete-stated"
 EVIDENCE_STRONG = "strong evidence"
@@ -313,7 +314,7 @@ def _stated_hours(plan, today, weekly_hours, done_minutes) -> list[PriorDepartur
             PriorDeparture(
                 PRIOR_STATED_HOURS,
                 EVIDENCE_ATHLETE,
-                f"The week of {monday.isoformat()} holds {_hours(minutes)}"
+                f"The week {week_span(monday)} holds {_hours(minutes)}"
                 # Said only when something is: told so over a week with nothing
                 # ridden, the coach counted a planned ride as done (#86).
                 + (" with what is already done" if ridden else "")
@@ -358,11 +359,23 @@ def _week_minutes(
     return ridden, sessions
 
 
-def _recovery_weeks(
+@dataclass(frozen=True, slots=True)
+class RecoveryWeekLoad:
+    """What a recovery week holds and what it may, in minutes."""
+
+    minutes: int
+    limit: int
+    # The calendar week before it, or ``None`` when it is unknown.
+    before: int | None
+    # Of ``minutes``: what is done, and the sessions still to come.
+    ridden: int
+    sessions: list[tuple[date, int]]
+
+
+def recovery_week_loads(
     plan, today, targets, done_minutes, last_week_minutes
-) -> list[PriorDeparture]:
-    """Recovery weeks planned above their target hours, or above the week before
-    them (ai-trainer-ops#419).
+) -> dict[date, RecoveryWeekLoad]:
+    """Each recovery week with something left to plan, by its Monday.
 
     ``targets`` maps the Monday of each recovery week to its target hours
     (``season_plan``). Counted as the season plan counts a week, so the check
@@ -389,7 +402,7 @@ def _recovery_weeks(
         ridden, sessions = _week_minutes(days, today, minutes, done)
         return ridden + sum(length for _, length in sessions)
 
-    found = []
+    found = {}
     for monday, (low, high) in sorted((targets or {}).items()):
         if monday <= today:
             before = last_week_minutes
@@ -400,32 +413,47 @@ def _recovery_weeks(
             limit = max(min(limit, before), round(low * 60))
         days = _week_days(monday)
         ridden, sessions = _week_minutes(days, today, planned, done)
-        minutes = week_total(days, planned)
-        if not sessions or minutes <= limit + STATED_HOURS_SLACK_MINUTES:
+        if sessions:
+            found[monday] = RecoveryWeekLoad(
+                week_total(days, planned), limit, before, ridden, sessions
+            )
+    return found
+
+
+def _recovery_weeks(
+    plan, today, targets, done_minutes, last_week_minutes
+) -> list[PriorDeparture]:
+    """Recovery weeks planned above their target hours, or above the week before
+    them (ai-trainer-ops#419), as :func:`recovery_week_loads` counts them."""
+    found = []
+    loads = recovery_week_loads(plan, today, targets, done_minutes, last_week_minutes)
+    for monday, load in loads.items():
+        if load.minutes <= load.limit + STATED_HOURS_SLACK_MINUTES:
             continue
+        low, high = targets[monday]
         found.append(
             PriorDeparture(
                 PRIOR_RECOVERY_WEEK,
                 EVIDENCE_HEURISTIC,
-                f"The week of {monday.isoformat()} is a recovery week with a target "
-                f"of {low:g}-{high:g} h, and it holds {_hours(minutes)}"
-                + (" with what is already done" if ridden else "")
+                f"The week {week_span(monday)} is a recovery week with a target "
+                f"of {low:g}-{high:g} h, and it holds {_hours(load.minutes)}"
+                + (" with what is already done" if load.ridden else "")
                 + (
-                    f", more than the week before it ({_hours(before)})"
-                    if before is not None and minutes > before
+                    f", more than the week before it ({_hours(load.before)})"
+                    if load.before is not None and load.minutes > load.before
                     else ""
                 )
                 + ". "
                 + _hours_arithmetic(
-                    sessions,
-                    ridden,
-                    limit,
-                    "week before's" if limit == before else "target's",
+                    load.sessions,
+                    load.ridden,
+                    load.limit,
+                    "week before's" if load.limit == load.before else "target's",
                 )
                 + " Shorten the longest sessions first; a recovery week needs no "
                 "long ride.",
-                tuple(days),
-                (round(minutes / 60, 1), round(limit / 60, 1)),
+                tuple(_week_days(monday)),
+                (round(load.minutes / 60, 1), round(load.limit / 60, 1)),
             )
         )
     return found
@@ -485,7 +513,7 @@ def long_session_departures(plan, today: date, targets) -> list[LongSessionDepar
                 found.append(
                     LongSessionDeparture(
                         monday,
-                        f"In the week of {monday.isoformat()} no {name} is meant to be "
+                        f"In the week {week_span(monday)} no {name} is meant to be "
                         f"longer than {length(target.high)}: {listed}. Shorten it.",
                         tuple(when for when, _ in over),
                     )
@@ -506,7 +534,7 @@ def long_session_departures(plan, today: date, targets) -> list[LongSessionDepar
                 found.append(
                     LongSessionDeparture(
                         monday,
-                        f"The longest {name} in the week of {monday.isoformat()} is "
+                        f"The longest {name} in the week {week_span(monday)} is "
                         f"{length(longest)}; the week's long {name} is meant to be "
                         f"{length(target.low)} to {length(target.high)}. Make one easy "
                         f"{name} that long and take the time from the other easy "

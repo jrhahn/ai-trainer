@@ -229,7 +229,8 @@ async def test_a_new_plan_that_fits_costs_one_call():
 
 @pytest.mark.asyncio
 async def test_a_rewrite_still_over_the_target_is_kept():
-    """No cut by code, as for the stated hours: the days carry the note."""
+    """The writer is asked once. What is still over is shortened by the commit
+    (``recovery_week_limit``, ai-trainer-ops#445)."""
     minutes, calls = await _generated(LONG, LONG)
 
     assert minutes == [d["durationMinutes"] for d in LONG]
@@ -356,7 +357,8 @@ async def test_the_stored_sessions_of_a_week_still_over_carry_the_note(monkeypat
             user,
             _week(0, 60, 0, 90, 0, 120, 0, monday=monday),
             base_plan=[],
-            source="history_rebuild",
+            # A writer of a whole plan would have shortened them (#445).
+            source="nightly_maintenance",
         )
         await db.commit()
         stored = (await crud.get_training_plan(db, user.id)).plan

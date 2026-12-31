@@ -177,6 +177,7 @@ STRUCTURAL_KEYS = frozenset(
         "dateLabel",
         "date_label",
         "weekday",
+        "trainingWeek",
         "relativeDay",
         "relative_day",
         "raceDate",

@@ -42,6 +42,7 @@ from services import plan_coherence
 from services import plan_commitments
 from services import plan_context
 from services import plan_priors
+from services import recovery_week_limit
 from services import run_durability
 from services import season_plan
 from services import stale_mentions
@@ -1639,6 +1640,70 @@ async def _with_long_ride_windows(
     )
 
 
+# The writers of a whole new plan. Their recovery weeks are brought to the target
+# by code when the one rewrite was not enough (ai-trainer-ops#445). Not the
+# writers of single days: the athlete's own change stays as they asked for it.
+WHOLE_PLAN_WRITERS = frozenset({"generate", "history_rebuild"})
+
+
+async def _with_recovery_week_limits(
+    db: AsyncSession,
+    user: models.User,
+    plan: list[dict],
+    *,
+    current_plan: list[dict],
+    activity_dates: set[str],
+    constraints: list[dict],
+    commitments: list[dict],
+    today: str,
+) -> tuple[list[dict], dict[tuple[str, int], str]]:
+    """``plan`` with its recovery weeks inside their target
+    (``recovery_week_limit``), and why, per session changed.
+
+    Closed are the days done or ridden, set by the athlete, asked for by them
+    (a required session), agreed on in the chat, and today where the stored plan
+    has it already.
+    """
+    now = date.fromisoformat(today)
+    # In a savepoint, as the notes: a failed read costs the limit, not the plan.
+    try:
+        async with db.begin_nested():
+            rows = await plan_context.athlete_activity_history(db, user.id)
+            inputs = await plan_context.prior_inputs(db, user.id, now, rows)
+    except Exception:
+        logger.warning("Could not read the recovery weeks' targets", exc_info=True)
+        return plan, {}
+    if not inputs or not inputs["recovery_weeks"]:
+        return plan, {}
+    done = inputs["done_minutes_by_date"]
+    closed = (
+        set(activity_dates)
+        | {when.isoformat() for when, minutes in done.items() if minutes}
+        | {
+            str(d.get("date"))
+            for d in current_plan
+            if d.get("completed")
+            or d.get("source") == USER_SOURCE
+            or str(d.get("date")) == today
+        }
+        | plan_commitments.committed_dates(commitments)
+        | {
+            str(c.get("constraintDate"))
+            for c in constraints
+            if c.get("constraintType") == "required_workout"
+        }
+    )
+    return recovery_week_limit.within_limits(
+        plan,
+        plan_priors.recovery_week_loads(
+            plan, now, inputs["recovery_weeks"], done, inputs["last_week_minutes"]
+        ),
+        inputs["long_sessions"],
+        today=now,
+        closed=closed,
+    )
+
+
 def _open_where_a_session_left(
     written: list[dict], moved: list[dict]
 ) -> set[tuple[str, int]]:
@@ -1951,6 +2016,22 @@ async def _enforce_and_persist(
     if source.trigger != "user_edit":
         merged, hold_reasons = await _held_for_health(db, user, merged, today)
         guard_reasons.update(hold_reasons)
+    # After every step that moves, lengthens or hands back a session, so nothing
+    # makes the week longer again: the long-ride windows, the training-day moves
+    # and the second look at the long ride (#433, #438), the preferred day and the
+    # athlete's limits. This one only shortens, so their limits still hold.
+    if source.trigger in WHOLE_PLAN_WRITERS:
+        merged, limit_reasons = await _with_recovery_week_limits(
+            db,
+            user,
+            merged,
+            current_plan=current_plan,
+            activity_dates=set(activity_dates),
+            constraints=constraints,
+            commitments=commitments,
+            today=today,
+        )
+        guard_reasons.update(limit_reasons)
     # A sentence that points at a session the plan no longer has is struck
     # (ai-trainer-ops#235, the owner's decision of 2026-10-31). The days the
     # athlete set keep their words, and so do the days the athlete or the
