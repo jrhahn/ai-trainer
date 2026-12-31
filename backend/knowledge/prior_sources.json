@@ -147,11 +147,18 @@
       "query": "TITLE_ABS:(\"pre-competition\" OR precompetition OR \"pre-race\" OR priming OR \"pre-load\" OR \"race week\") AND TITLE_ABS:(endurance OR cycling OR cyclist* OR running OR runner*)"
     },
     "recovery-week": {
-      "rule": "A recovery week holds no more than about 65 % of the reference hours, the top of its target, and no more than the week before it.",
+      "rule": "A recovery week holds no more than about 70 % of a load week, the top of its target, and no more than the week before it.",
       "evidence": "heuristic",
       "sources": [],
       "newest": 2025,
       "query": "TITLE_ABS:(deload* OR \"recovery week\" OR \"recovery weeks\" OR \"unloading week\" OR \"recovery microcycle\") AND TITLE_ABS:(endurance OR cycling OR cyclist* OR running OR athlete*)"
+    },
+    "taper-week": {
+      "rule": "The week before race week holds about 80 % of a load week and race week about half, the top of their targets; short hard efforts stay.",
+      "evidence": "heuristic",
+      "sources": [],
+      "newest": 2025,
+      "query": "TITLE_ABS:(taper OR tapering) AND TITLE_ABS:(endurance OR cycling OR cyclist* OR running OR runner*) AND TITLE_ABS:(volume OR \"training load\")"
     },
     "long-session": {
       "rule": "The week's longest ride or run keeps to the length worked out for that week: a step longer each load week, clearly shorter in a recovery week.",

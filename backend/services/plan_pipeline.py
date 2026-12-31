@@ -900,7 +900,7 @@ def update_prior_check(
             held += [
                 d
                 for d in departures
-                if d.prior == plan_priors.PRIOR_RECOVERY_WEEK
+                if d.prior in plan_priors.LIGHT_WEEK_PRIORS
                 and _lengthened(d, stored, merged)
             ]
             held += [
@@ -1632,7 +1632,8 @@ async def _with_long_ride_windows(
     )
 
 
-# The writers of a whole new plan. Their recovery weeks are brought to the target
+# The writers of a whole new plan. Their recovery weeks, and the two weeks before a
+# race (ai-trainer-ops#452), are brought to the target
 # by code when the one rewrite was not enough (ai-trainer-ops#445). Not the
 # writers of single days: the athlete's own change stays as they asked for it.
 WHOLE_PLAN_WRITERS = frozenset({"generate", "history_rebuild"})
@@ -1649,8 +1650,8 @@ async def _with_recovery_week_limits(
     commitments: list[dict],
     today: str,
 ) -> tuple[list[dict], dict[tuple[str, int], str]]:
-    """``plan`` with its recovery weeks inside their target
-    (``recovery_week_limit``), and why, per session changed.
+    """``plan`` with its recovery weeks, and the two weeks before a race, inside
+    their target (``recovery_week_limit``), and why, per session changed.
 
     Closed are the days done or ridden, set by the athlete, asked for by them
     (a required session), agreed on in the chat, and today where the stored plan
@@ -1665,7 +1666,7 @@ async def _with_recovery_week_limits(
     except Exception:
         logger.warning("Could not read the recovery weeks' targets", exc_info=True)
         return plan, {}
-    if not inputs or not inputs["recovery_weeks"]:
+    if not inputs or not (inputs["recovery_weeks"] or inputs["taper_weeks"]):
         return plan, {}
     done = inputs["done_minutes_by_date"]
     closed = (
@@ -1685,16 +1686,32 @@ async def _with_recovery_week_limits(
             if c.get("constraintType") == "required_workout"
         }
     )
-    held, reasons = recovery_week_limit.within_limits(
-        plan,
-        plan_priors.recovery_week_loads(
-            plan, now, inputs["recovery_weeks"], done, inputs["last_week_minutes"]
+    held, reasons = plan, {}
+    for targets, hard_sessions, words in (
+        (
+            inputs["recovery_weeks"],
+            season_plan.RECOVERY_HARD_SESSIONS[1],
+            recovery_week_limit.RECOVERY,
         ),
-        inputs["long_sessions"],
-        today=now,
-        closed=closed,
-        hard_sessions=season_plan.RECOVERY_HARD_SESSIONS[1],
-    )
+        # The last two weeks before a race (ai-trainer-ops#452).
+        (
+            inputs["taper_weeks"],
+            season_plan.HARD_SESSIONS[training_phase.TAPER][1],
+            recovery_week_limit.TAPER,
+        ),
+    ):
+        held, why = recovery_week_limit.within_limits(
+            held,
+            plan_priors.recovery_week_loads(
+                held, now, targets, done, inputs["last_week_minutes"]
+            ),
+            inputs["long_sessions"],
+            today=now,
+            closed=closed,
+            hard_sessions=hard_sessions,
+            words=words,
+        )
+        reasons |= why
     # A hard ride made easy gets the watts of an easy one: the watts of each class
     # were set before this step.
     return [
@@ -2041,7 +2058,7 @@ async def _enforce_and_persist(
             {
                 key: reason
                 for key, reason in limit_reasons.items()
-                if key not in hold_reasons or reason == recovery_week_limit.REST_REASON
+                if key not in hold_reasons or reason in recovery_week_limit.REST_REASONS
             }
         )
     # A sentence that points at a session the plan no longer has is struck

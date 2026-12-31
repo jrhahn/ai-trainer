@@ -413,6 +413,8 @@ async def prior_inputs(db, user_id: str, today, activity_rows: list) -> dict | N
         # The recovery weeks and their hours, which a plan is held to (#419), and
         # the length of each week's long ride or run (#433).
         "recovery_weeks": season_plan.recovery_targets(weeks),
+        # The two lighter weeks before a race, held the same way (#452).
+        "taper_weeks": season_plan.taper_targets(weeks),
         "long_sessions": season_plan.long_session_targets(weeks),
         # The calendar week before this one: a recovery week holds less (#419).
         "last_week_minutes": round(

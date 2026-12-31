@@ -27,8 +27,10 @@ moves sequentially from high-volume / low-intensity to low-volume / high-intensi
    Introduce threshold and sweet-spot work (Z3–Z4).
    Duration: 6–8 weeks.
 
-3. **Competition (Peak)**: Lower volume, high intensity.
-   Race-specific workouts, VO2max intervals, taper.
+3. **Competition (Peak)**: The most race-like training, high intensity.
+   Race-specific workouts, VO2max intervals. In this app's plans the volume stays up
+   until the largest week, about three weeks before the race; only the last two weeks
+   are lighter (the taper), with short race-pace efforts kept.
    Duration: 4–6 weeks.
 
 4. **Transition (Recovery)**: Active rest, unstructured riding, cross-training.
@@ -60,7 +62,8 @@ controlled-trial result.
 | Base 2 | 4–6 | Z2, some Z3 | 8–12 |
 | Build 1 | 3–4 | SST, threshold | 8–12 |
 | Build 2 | 3–4 | Threshold, VO2max | 8–11 |
-| Peak/Race | 2–4 | Race-specific, taper | 6–9 |
+| Peak | 3–5 | Race-specific | 8–12 |
+| Last two weeks before the race | 2 | Short race-pace efforts | about 80 %, then 50 % |
 
 ## Overload and Recovery Principles
 

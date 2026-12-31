@@ -333,6 +333,8 @@ export const DE: Record<string, string> = {
   'intensity on a day you said you have less to give':
     'Intensität an einem Tag, an dem du weniger Kraft hast',
   'a recovery week with more hours than it should have': 'eine Erholungswoche mit mehr Stunden als vorgesehen',
+  'more hours than there should be in the last two weeks before the race':
+    'mehr Stunden als vorgesehen in den letzten zwei Wochen vor dem Rennen',
   'the week holds more hours than you said you have':
     'die Woche hat mehr Stunden, als du angegeben hast',
   // Confirming an address (#687)

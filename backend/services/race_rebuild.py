@@ -320,6 +320,10 @@ def _day_lines(
 
 
 _RECOVERY_WEEK = {"German": " (Erholungswoche)", "English": " (recovery week)"}
+_TAPER_WEEK = {
+    "German": " (weniger Training vor dem Rennen)",
+    "English": " (less training before the race)",
+}
 
 
 def plan_lines(
@@ -328,11 +332,13 @@ def plan_lines(
     language: str,
     *,
     recovery_weeks: frozenset[date] = frozenset(),
+    taper_weeks: frozenset[date] = frozenset(),
 ) -> tuple[list[str], list[tuple[date, str]]]:
     """The largest changes ahead, by day, and the sessions gone for good.
 
     ``recovery_weeks`` are the Mondays of the season plan's recovery weeks: an
-    easier day in one says so, the one reason the code knows (ai-trainer-ops#448).
+    easier day in one says so, a reason the code knows (ai-trainer-ops#448).
+    ``taper_weeks`` are those of the two weeks before a race (ai-trainer-ops#452).
     """
     # A day only one of the two plans reaches was not changed for the race.
     old_days = [
@@ -375,9 +381,11 @@ def plan_lines(
 
     def reason(line: _Line) -> str:
         monday = line.on - timedelta(days=line.on.weekday())
-        return (
-            _RECOVERY_WEEK[language] if line.easier and monday in recovery_weeks else ""
-        )
+        if not line.easier:
+            return ""
+        if monday in recovery_weeks:
+            return _RECOVERY_WEEK[language]
+        return _TAPER_WEEK[language] if monday in taper_weeks else ""
 
     # "Endurance, instead of intervals" has said already that the intervals went.
     said = {

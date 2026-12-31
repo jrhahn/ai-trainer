@@ -36,6 +36,7 @@ from services import (
     plan_generation,
     plan_inputs,
     race_rebuild,
+    season_plan,
     summary_pipeline,
 )
 from services.plan_pipeline import PlanCommitResult
@@ -201,11 +202,16 @@ def message(
     language: str,
     *,
     recovery_weeks: frozenset[date] = frozenset(),
+    taper_weeks: frozenset[date] = frozenset(),
 ) -> str | None:
     """What the rebuild changed most, German or English; ``None`` when no session
     changed enough to mention."""
     lines, gone = race_rebuild.plan_lines(
-        commit, today, language, recovery_weeks=recovery_weeks
+        commit,
+        today,
+        language,
+        recovery_weeks=recovery_weeks,
+        taper_weeks=taper_weeks,
     )
     if not lines and not gone:
         return None
@@ -215,11 +221,15 @@ def message(
     return dropped_sessions.with_the_dropped(text, gone, language, plan=commit.plan)
 
 
-async def _recovery_weeks(
+async def _light_weeks(
     db: AsyncSession, user: models.User, today: date
-) -> frozenset[date]:
+) -> dict[str, frozenset[date]]:
+    """The Mondays of the recovery weeks and of the two weeks before a race."""
     weeks = await plan_context.season_weeks_for_user(db, user.id, today)
-    return frozenset(week.start for week in weeks if week.recovery)
+    return {
+        "recovery_weeks": frozenset(week.start for week in weeks if week.recovery),
+        "taper_weeks": frozenset(season_plan.taper_targets(weeks)),
+    }
 
 
 async def _tell(
@@ -239,7 +249,7 @@ async def _tell(
                     commit,
                     today,
                     language,
-                    recovery_weeks=await _recovery_weeks(db, user, today),
+                    **await _light_weeks(db, user, today),
                 )
                 if text is not None:
                     await race_rebuild.post(db, user, commit, text, source=SOURCE)

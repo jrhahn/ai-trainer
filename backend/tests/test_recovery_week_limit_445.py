@@ -403,6 +403,7 @@ def recovery_next_week(monkeypatch):
                 easing_in=False,
                 return_share=None,
                 before_race_week=False,
+                weeks_to_race=None,
                 largest=False,
                 light=n == 1,
                 long_sessions=(LongSession("cycling", 0, 95, 95, at_most=True),)

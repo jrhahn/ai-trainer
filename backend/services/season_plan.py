@@ -115,9 +115,12 @@ BLOCK_COST = {0: TOO_LONG, 1: 4.0, 2: 1.0, 3: 0.0}
 STEP_IN_BLOCK = 0.05
 STEP_TO_NEXT_BLOCK = 0.03
 # After a race the weeks around it say little about what the athlete carries: for so
-# many weeks the level is at least this share of the load weeks before. Heuristic.
+# many weeks the level is at least this share of the load weeks before. At 90 % the
+# level still sank from race to race; at this share it holds. Heuristic.
 AFTER_RACE_WEEKS = 5
-AFTER_RACE_LEVEL = 0.9
+AFTER_RACE_LEVEL = 0.97
+# The weeks a level is read from where a race made others light. Heuristic.
+LEVEL_WEEKS = 6
 # Heuristic: on the way back after a break, into a taper and through a transition,
 # a target further ahead is at most a tenth higher for each week.
 PROGRESSION_PER_WEEK = RETURN_GROWTH
@@ -288,15 +291,35 @@ def _second_highest(weekly_hours: list[float]) -> float:
     return sorted(weekly_hours)[-2] if len(weekly_hours) > 1 else 0.0
 
 
-def _usual_week(rows: list, this_monday: date) -> float:
-    """The median of the weeks trained in the last year, in hours."""
+def _hours_by_week(rows: list, this_monday: date) -> dict[date, float]:
+    """The hours of the weeks trained in the last year, by their Monday."""
     weekly: dict[date, float] = {}
     for day, hours in _activity_days(rows).items():
         monday = day - timedelta(days=day.weekday())
         if this_monday - timedelta(weeks=USUAL_WEEKS_BACK) <= monday < this_monday:
             weekly[monday] = weekly.get(monday, 0.0) + hours
-    trained = [hours for hours in weekly.values() if hours]
-    return median(trained) if trained else 0.0
+    return {monday: hours for monday, hours in weekly.items() if hours}
+
+
+def _level_between_races(
+    weekly: dict[date, float], monday: date, raced: list[date], usual: float
+) -> float:
+    """What the athlete rides in a normal load week, read past the weeks a race made
+    light: the second-highest of the last six others, or the usual week.
+
+    Each race took its two light weeks for the level, so with a race every month the
+    targets fell from one to the next (ai-trainer-ops#452).
+    """
+
+    def light(week: date) -> bool:
+        return any(
+            day >= week and weeks_to_race(week, day) in RACE_BANDS for day in raced
+        )
+
+    others = [
+        weekly[week] for week in sorted(weekly) if week < monday and not light(week)
+    ][-LEVEL_WEEKS:]
+    return _second_highest(others) or usual
 
 
 @cache
@@ -350,7 +373,9 @@ def season_weeks(
     # As the phase prompt's cold-start note counts it.
     no_history = not any(rhythm.weekly_hours) and back is None
     recent = sum(rhythm.weekly_hours[-4:]) / 4
-    usual = _usual_week(rows, this_monday)
+    # Ridden, and from here on as asked for.
+    weekly = _hours_by_week(rows, this_monday)
+    usual = median(weekly.values()) if weekly else 0.0
     raced = sorted({day for day in map(_as_date, races) if day})
     ridden = recent >= plan_priors.RAMP_MIN_BASELINE_HOURS
     stated = weekly_hours if weekly_hours and weekly_hours > 0 else None
@@ -432,14 +457,15 @@ def season_weeks(
                 ceiling = recent * (1 + growth)
             elif easing is not None:
                 # The load weeks before them, whatever the week in between held.
-                ceiling = _second_highest(seen[-6:])
+                ceiling = _level_between_races(weekly, monday, raced, usual)
             else:
                 # The block's level is that of the weeks before it, so it does not
                 # move with the block's own weeks.
                 block = 0 if recovery else (load_week or 1) - 1
                 level = _load_level(seen[: len(seen) - block][-4:])
                 if since_race and since_race[-1] <= AFTER_RACE_WEEKS * WEEK_DAYS:
-                    level = max(level, AFTER_RACE_LEVEL * _second_highest(seen[-8:]))
+                    between = _level_between_races(weekly, monday, raced, usual)
+                    level = max(level, AFTER_RACE_LEVEL * between)
                 ceiling = level
                 if not recovery:
                     low, high = LEVEL_BAND
@@ -504,6 +530,7 @@ def season_weeks(
             )
         )
         seen.append(sum(hours) / 2 if hours is not None else recent)
+        weekly[monday] = seen[-1]
     athlete = replace(athlete or long_sessions.Athlete(), stated_hours=stated)
     by_sport = [
         long_sessions.targets(weeks, rows, sport, athlete, back)
@@ -554,6 +581,16 @@ def recovery_targets(weeks: list[SeasonWeek]) -> dict[date, tuple[float, float]]
         week.start: week.hours
         for week in weeks
         if week.recovery and week.hours is not None
+    }
+
+
+def taper_targets(weeks: list[SeasonWeek]) -> dict[date, tuple[float, float]]:
+    """The target hours of the week before a race week and of race week, by their
+    Monday: held like a recovery week's (ai-trainer-ops#452)."""
+    return {
+        week.start: week.hours
+        for week in weeks
+        if week.weeks_to_race in RACE_BANDS and week.hours is not None
     }
 
 

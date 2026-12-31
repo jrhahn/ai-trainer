@@ -21,6 +21,9 @@ The priors and their evidence:
   (``season_plan.RECOVERY_BAND``, about two thirds of a load week), and no more than the
   week before it. The prompt gave the target already, and a fortnight still
   came back with far more in one (ai-trainer-ops#419).
+* **The two weeks before a race** (heuristic). Held to their target hours the same
+  way: about 80 % and about half of a load week (``season_plan.RACE_BANDS``,
+  ai-trainer-ops#452).
 * **Taper** (strong). Bosquet et al. 2007 (meta-analysis), Mujika & Padilla
   2003: in the last one to two weeks volume drops by about 40-60 %, intensity
   and frequency stay; Wang et al. 2023 (meta-analysis) found the same
@@ -146,6 +149,7 @@ EVIDENCE_PRACTICE = "practice"
 PRIOR_STATED_HOURS = "stated-hours"
 PRIOR_TRAINING_DAYS = "training-days"
 PRIOR_RECOVERY_WEEK = "recovery-week"
+PRIOR_TAPER_WEEK = "taper-week"
 PRIOR_TAPER_VOLUME = "taper-volume"
 PRIOR_TAPER_INTENSITY = "taper-intensity"
 PRIOR_RAMP = "ramp"
@@ -362,7 +366,7 @@ def _week_minutes(
 
 @dataclass(frozen=True, slots=True)
 class RecoveryWeekLoad:
-    """What a recovery week holds and what it may, in minutes."""
+    """What a recovery week, or a week before a race, holds and may, in minutes."""
 
     minutes: int
     limit: int
@@ -421,11 +425,15 @@ def recovery_week_loads(
     return found
 
 
-def _recovery_weeks(
-    plan, today, targets, done_minutes, last_week_minutes
-) -> list[PriorDeparture]:
-    """Recovery weeks planned above their target hours, or above the week before
-    them (ai-trainer-ops#419), as :func:`recovery_week_loads` counts them."""
+LIGHT_WEEK_PRIORS = frozenset({PRIOR_RECOVERY_WEEK, PRIOR_TAPER_WEEK})
+
+
+def _light_weeks(
+    plan, today, targets, done_minutes, last_week_minutes, name: str, without: str
+) -> list[tuple[str, tuple[date, ...], tuple[float, float]]]:
+    """Weeks meant to be light, planned above their target hours or above the week
+    before them (ai-trainer-ops#419, #452), as :func:`recovery_week_loads` counts
+    them: the statement, the days, and the hours held and allowed."""
     found = []
     loads = recovery_week_loads(plan, today, targets, done_minutes, last_week_minutes)
     for monday, load in loads.items():
@@ -433,10 +441,8 @@ def _recovery_weeks(
             continue
         low, high = targets[monday]
         found.append(
-            PriorDeparture(
-                PRIOR_RECOVERY_WEEK,
-                EVIDENCE_HEURISTIC,
-                f"The week {week_span(monday)} is a recovery week with a target "
+            (
+                f"The week {week_span(monday)} is {name} with a target "
                 f"of {low:g}-{high:g} h, and it holds {_hours(load.minutes)}"
                 + (" with what is already done" if load.ridden else "")
                 + (
@@ -451,13 +457,34 @@ def _recovery_weeks(
                     load.limit,
                     "week before's" if load.limit == load.before else "target's",
                 )
-                + " Shorten the longest sessions first; a recovery week needs no "
-                "long ride.",
+                + f" Shorten the longest sessions first; {without}.",
                 tuple(_week_days(monday)),
                 (round(load.minutes / 60, 1), round(load.limit / 60, 1)),
             )
         )
     return found
+
+
+def _recovery_weeks(*week_inputs) -> list[PriorDeparture]:
+    """Recovery weeks that are none (ai-trainer-ops#419)."""
+    return [
+        PriorDeparture(PRIOR_RECOVERY_WEEK, EVIDENCE_HEURISTIC, *departure)
+        for departure in _light_weeks(
+            *week_inputs, "a recovery week", "a recovery week needs no long ride"
+        )
+    ]
+
+
+def _taper_weeks(*week_inputs) -> list[PriorDeparture]:
+    """The two weeks before a race, where they are not light (ai-trainer-ops#452)."""
+    return [
+        PriorDeparture(PRIOR_TAPER_WEEK, EVIDENCE_HEURISTIC, *departure)
+        for departure in _light_weeks(
+            *week_inputs,
+            "one of the two lighter weeks before the race",
+            "the short hard efforts stay, only the volume comes down",
+        )
+    ]
 
 
 def length(minutes: float) -> str:
@@ -1348,6 +1375,7 @@ def find_prior_departures(
     done_minutes_by_date: dict[date, int] | None = None,
     return_hours: float | None = None,
     recovery_weeks: dict[date, tuple[float, float]] | None = None,
+    taper_weeks: dict[date, tuple[float, float]] | None = None,
     last_week_minutes: int | None = None,
     long_sessions: dict | None = None,
 ) -> list[PriorDeparture]:
@@ -1359,6 +1387,9 @@ def find_prior_departures(
         *_training_days(plan, today, training_days),
         *_recovery_weeks(
             plan, today, recovery_weeks, done_minutes_by_date, last_week_minutes
+        ),
+        *_taper_weeks(
+            plan, today, taper_weeks, done_minutes_by_date, last_week_minutes
         ),
         *_taper(plan, totals, today, race_dates, covered),
         *_race_eve(plan, today, race_dates),
@@ -1463,14 +1494,15 @@ REPLY_PRIORS = HARD_PRIORS | STATE_PRIORS | {PRIOR_STATED_HOURS}
 UNATTENDED_PRIORS = (
     HARD_PRIORS
     | STATE_PRIORS
-    | {PRIOR_STATED_HOURS, PRIOR_RECOVERY_WEEK, PRIOR_LONG_SESSION}
+    | {PRIOR_STATED_HOURS, PRIOR_LONG_SESSION}
+    | LIGHT_WEEK_PRIORS
 )
 
 # What a day's note names: whatever any writer is held to and left in after its
 # rewrite. A week over its hours is noted on its sessions (#116).
 # Not the long session: a ride a quarter of an hour off its length is no warning.
 NOTED_PRIORS = UNATTENDED_PRIORS - {PRIOR_LONG_SESSION}
-WEEK_HOURS_PRIORS = frozenset({PRIOR_STATED_HOURS, PRIOR_RECOVERY_WEEK})
+WEEK_HOURS_PRIORS = LIGHT_WEEK_PRIORS | {PRIOR_STATED_HOURS}
 
 
 def hard_departures_on(
