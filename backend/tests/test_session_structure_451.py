@@ -87,6 +87,10 @@ def test_blocks_in_the_fields_or_the_title_count():
     assert session_structure.missing(_day("sweet_spot", words, title="3x10")) is None
 
 
+def test_a_description_that_is_no_text_names_nothing():
+    assert session_structure.missing(_day("tempo", None)) == session_structure.NO_BLOCKS
+
+
 def test_a_tempo_ride_at_one_effort_is_its_own_block():
     text = "Ride for 60 minutes at 150–180 W."
     assert session_structure.missing(_day("tempo", text)) is None
@@ -263,6 +267,16 @@ async def test_a_usable_plan_survives_a_failed_rewrite():
 
 
 @pytest.mark.asyncio
+async def test_a_provider_that_fails_costs_the_rewrite_and_not_the_plan():
+    down = RuntimeError("provider down")
+    plan, calls = await _generate({"plan": _fortnight(SILENT)}, down)
+    assert len(calls) == 2
+    assert plan[0]["description"] == session_structure.EASY
+    with pytest.raises(RuntimeError):
+        await _generate(down)
+
+
+@pytest.mark.asyncio
 async def test_the_last_attempt_is_filled_in_without_a_further_call():
     plan, calls = await _generate("no", "plan", {"plan": _fortnight(SILENT)})
     assert len(calls) == 3
@@ -307,8 +321,9 @@ async def test_an_unclear_change_is_asked_for_once_more_and_then_filled_in():
 
 
 @pytest.mark.asyncio
-async def test_a_failed_rewrite_leaves_the_first_changes_filled_in():
-    days, calls = await _adapt([], {"updatedDays": [SILENT]}, "not json at all")
+@pytest.mark.parametrize("failure", ["not json at all", RuntimeError("down")])
+async def test_a_failed_rewrite_leaves_the_first_changes_filled_in(failure):
+    days, calls = await _adapt([], {"updatedDays": [SILENT]}, failure)
     assert len(calls) == 2
     assert days == [{**SILENT, "description": session_structure.EASY}]
 

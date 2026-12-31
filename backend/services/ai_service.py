@@ -1279,6 +1279,11 @@ async def _generate_plan_days(
                 "the whole plan as JSON with the same schema, with shorter descriptions."
             )
             continue
+        except Exception:  # noqa: BLE001 - only the rewrite of a usable plan failed
+            if usable is None:
+                raise
+            logger.warning("Rewrite of a usable plan failed", exc_info=True)
+            break
         try:
             days = _plan_days_from(_parse_ai_json(raw))
         except ValueError as exc:  # json.JSONDecodeError is a ValueError
@@ -1517,7 +1522,7 @@ async def _write_plan_days(
         metrics.record_coach_rewrite(surface="adapt_plan", reason="structure")
         try:
             proposed = await updates(user_msg + unclear)
-        except (ValueError, AIResponseFormatError):
+        except Exception:  # noqa: BLE001 - an extra call never costs the answer
             # The first answer stands: what it lacks is filled in below.
             logger.warning("Rewrite for the sessions' structure failed", exc_info=True)
     return race_wording.agreeing(
