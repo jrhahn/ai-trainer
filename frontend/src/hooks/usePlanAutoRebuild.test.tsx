@@ -5,6 +5,8 @@ import { useAppStore } from '../store/useAppStore'
 import type { RiderAssessment, TrainingDay, UserProfile } from '../store/useAppStore'
 import { getPlan } from '../queries/plan'
 import { setProfile } from '../queries/profile'
+import { queryClient } from '../lib/queryClient'
+import { COACH_TIMELINE_QUERY_KEY } from '../queries/keys'
 
 const { mockChanged, mockRebuild, mockSummary } = vi.hoisted(() => ({
   mockChanged: vi.fn(),
@@ -101,6 +103,34 @@ describe('usePlanAutoRebuild (ai-trainer-ops#206)', () => {
     expect(mockRebuild).toHaveBeenCalledTimes(1)
     expect(getPlan()).toEqual(NEW_PLAN)
     expect(useAppStore.getState().planRebuild?.reasons).toEqual(['training_days'])
+  })
+
+  it('shows what the coach wrote about a race without a reload (ai-trainer-ops#442)', async () => {
+    const message = {
+      id: 'm1',
+      role: 'assistant' as const,
+      content: 'Your race “Alpentour” on 20 June is new.',
+      timestamp: '2027-04-30T10:00:00+00:00',
+      planUpdateCount: 3,
+    }
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    signIn()
+    renderHook(() => usePlanAutoRebuild())
+    await settle()
+    mockChanged.mockResolvedValue({ changed: true, reasons: ['race'], rebuildsLeft: 6 })
+    mockRebuild.mockResolvedValue({ rebuilt: true, reasons: ['race'], plan: NEW_PLAN, message })
+    act(() => signIn({ raceDate: '2027-06-20' }))
+    await settle(REBUILD_SETTLE_MS)
+
+    expect(useAppStore.getState().chatHistory).toEqual([message])
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: [COACH_TIMELINE_QUERY_KEY] })
+
+    // A rebuild the coach says nothing about adds nothing to the chat.
+    mockRebuild.mockResolvedValue({ rebuilt: true, reasons: ['ftp'], plan: NEW_PLAN, message: null })
+    act(() => signIn({ raceDate: '2027-06-20', currentFTP: 250 }))
+    await settle(REBUILD_SETTLE_MS)
+    expect(mockRebuild).toHaveBeenCalledTimes(2)
+    expect(useAppStore.getState().chatHistory).toEqual([message])
   })
 
   it('gives several changes in a row one rebuild', async () => {

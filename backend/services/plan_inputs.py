@@ -101,6 +101,13 @@ def _race_input(event: models.RaceEvent) -> list:
     return course + kind if any(kind) else course
 
 
+def _race_record(event: models.RaceEvent) -> dict:
+    """A calendar race as the plan's record keeps it, to say later which race came,
+    went or moved (``services.race_rebuild``, ai-trainer-ops#442). Never a reason to
+    rebuild: ``raceEvents`` is compared for that, and leaves the name out."""
+    return {"id": event.id, "name": event.name, "input": _race_input(event)}
+
+
 def _race_order(race: list) -> list[tuple[bool, object]]:
     # A missing distance does not compare with a number.
     return [(value is not None, value if value is not None else 0) for value in race]
@@ -131,6 +138,7 @@ async def current_inputs(db: AsyncSession, user: models.User) -> dict:
         "assumptions": list(settled),
         "hours": user.weekly_hours,
         "raceEvents": sorted((_race_input(e) for e in events), key=_race_order),
+        "races": [_race_record(e) for e in events],
         # Both can be changed in Settings and in the chat (ai-trainer-ops#202).
         "sports": sorted(user.sports or []),
         "level": user.fitness_level,

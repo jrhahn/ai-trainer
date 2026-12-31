@@ -9,8 +9,9 @@ turns that into a status code, and the nightly run into a log line.
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +25,7 @@ from services import (
     plan_context,
     plan_inputs,
     plan_pipeline,
+    race_rebuild,
     rest_days,
     summary_pipeline,
 )
@@ -32,6 +34,8 @@ from services.llm import resolve_user_provider
 from services.prompts import ride_metrics_context_section
 from services.token_accounting import track_llm_usage
 from services.weather_service import training_weather_context_for_user
+
+logger = logging.getLogger(__name__)
 
 
 class RebuildLimitReached(Exception):
@@ -111,8 +115,9 @@ def is_generating(user_id: str) -> bool:
 
 async def generate_plan_for_user(
     db: AsyncSession, user: models.User, timezone_name: str | None
-) -> list[dict]:
-    """Generate and commit a whole new plan, and return it.
+) -> plan_pipeline.PlanCommitResult:
+    """Generate and commit a whole new plan, and return it. When a race came, went
+    or moved since the last one, the chat says so (``services.race_rebuild``).
 
     Raises :class:`RebuildLimitReached` before the model is called when today's
     rebuilds are used up, :class:`PlanGenerationFailed` when the model's answer
@@ -121,7 +126,7 @@ async def generate_plan_for_user(
     user_id = user.id
     _generating[user_id] += 1
     try:
-        return (await rebuild_plan(db, user, timezone_name, source="generate")).plan
+        return await rebuild_plan(db, user, timezone_name, source="generate")
     finally:
         _generating[user_id] -= 1
         if not _generating[user_id]:
@@ -287,10 +292,29 @@ async def rebuild_plan(
         source=source,
         timezone_name=timezone_name,
     )
+    # Read under the lock the commit took: a rebuild that landed while this one
+    # was generated has told its races, and they are not told twice.
+    row = await crud.get_training_plan(db, user.id)
+    read_before = row.generated_inputs if row is not None else None
     # What this plan was built from, so the dashboard can tell when the coach
     # has learned enough to offer a rebuild (ai-trainer-ops#158).
     await plan_inputs.record(db, user, inputs=inputs_read)
-    row = await crud.get_training_plan(db, user.id)
+    # In the transaction that stores the plan and the record: a request that ends
+    # early leaves both or neither, and a retry finds nothing to tell. A rebuild
+    # under another trigger is told by who asked for it.
+    if source == "generate":
+        try:
+            async with db.begin_nested():
+                commit.told = await race_rebuild.tell(
+                    db,
+                    user,
+                    commit,
+                    before=read_before,
+                    now=inputs_read,
+                    today=date.fromisoformat(day),
+                )
+        except Exception:  # noqa: BLE001 - the plan stands without the message
+            logger.warning("Race message failed user_id=%s", user.id, exc_info=True)
     if row is not None:
         plan_inputs.count_rebuild(row, day)
         await db.flush()

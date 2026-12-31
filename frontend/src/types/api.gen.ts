@@ -1016,6 +1016,7 @@ export type PlanProposalSchema = {
 
 export type PlanRebuildResponse = {
   limited?: boolean
+  message?: ChatMessageSchema | null
   plan?: unknown[] | null
   reasons?: string[]
   rebuilt?: boolean

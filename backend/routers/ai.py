@@ -716,7 +716,7 @@ async def _generate_plan_for_user(
     current_user: models.User,
     timezone_name: str | None,
     language: str | None = None,
-) -> list[dict]:
+) -> plan_pipeline.PlanCommitResult:
     """Generate the plan, with the domain's errors as the statuses the app reads.
 
     For an interface the plan is translated into, the new plan's texts are
@@ -814,7 +814,9 @@ async def plan_rebuild(
     await plan_generation.mark_rebuilt(
         db, current_user, reasons, datetime.now(timezone.utc).isoformat()
     )
-    return schemas.PlanRebuildResponse(rebuilt=True, reasons=reasons, plan=plan)
+    return schemas.PlanRebuildResponse(
+        rebuilt=True, reasons=reasons, plan=plan.plan, message=plan.told
+    )
 
 
 @router.post("/generate-plan")

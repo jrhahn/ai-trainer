@@ -7,6 +7,7 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from schemas.base import CamelModel, _to_camel
+from schemas.chat import ChatMessageSchema
 
 
 # ---------------------------------------------------------------------------
@@ -153,6 +154,8 @@ class PlanRebuildResponse(CamelModel):
     reasons: list[str] = Field(default_factory=list)
     # The new plan when rebuilt.
     plan: Optional[list[Any]] = None
+    # What the coach wrote in the chat about it, when it did (ai-trainer-ops#442).
+    message: Optional[ChatMessageSchema] = None
     # True when a change waits because today's rebuilds are used up.
     limited: bool = False
 
