@@ -12,6 +12,7 @@ from datetime import date, timedelta
 
 import pytest
 
+import crud
 from domain import fever_words
 from domain.athlete_states import (
     KIND_FEVER,
@@ -19,6 +20,17 @@ from domain.athlete_states import (
     extract_states,
     says_not_ill,
     says_recovered,
+)
+from domain.plan_day import planned_minutes
+from services.dates import app_today
+from tests.conftest import TestSessionLocal
+from tests.test_fever_way_back_446 import (
+    _ask,
+    _athlete,
+    _fever_notes,
+    _plan,
+    _reply,
+    _stored,
 )
 
 MONDAY = date(2026, 10, 12)
@@ -116,6 +128,39 @@ STATED = [
     "My temp is 38.5.",
     "Letzte Nacht schlecht geschlafen, seit heute 38,5 Fieber.",
     "Ich habe 37,8 Fieber, sagt das Thermometer.",
+    # Earlier today or last night, said as past: today still rests.
+    "Ich hatte heute früh 38,5 Fieber.",
+    "Ich hatte heute früh Fieber.",
+    "Ich hatte heute früh Fieber, jetzt ist es weg.",
+    "Ich hatte heute Morgen noch 38,5 Fieber, bin aber wieder fit.",
+    "Heute Nacht Fieber gehabt.",
+    "Heute Nacht 38,5 Fieber gehabt.",
+    "Ich habe heute Nacht Fieber gehabt.",
+    "Ich habe heute Nacht 38,5 Fieber gehabt, jetzt geht es.",
+    "Heute früh hatte ich 39 Fieber.",
+    "Hatte heute Nacht 38,7 Fieber.",
+    "Hatte heute früh leichtes Fieber.",
+    "Ich hatte letzte Nacht Fieber.",
+    "Fieber hatte ich heute früh.",
+    "Ich hatte Fieber heute Morgen.",
+    "Ich hatte heute Morgen Halsweh und Fieber.",
+    "Ich hatte heute Fieber.",
+    "I had a fever this morning.",
+    "I had a 38.5 fever this morning.",
+    "I had a fever of 38.5 last night.",
+    "I had a fever last night.",
+    "Had a fever last night.",
+    "Last night I had a fever.",
+    "This morning I had a 38.5 fever, it's gone now.",
+    "I've had a fever this morning.",
+    "Meine Temperatur war heute früh 38,5.",
+    "My temperature was 38.5 this morning.",
+    "Mir geht es gut, hatte heute Nacht aber 38,5 Fieber.",
+    "Seit letzter Woche habe ich 38,5 Fieber.",
+    "Ich habe seit letzter Woche Fieber.",
+    "I've had a fever since last week.",
+    "Ich habe seit der letzten Woche 38,5 Fieber.",
+    "Seit letzter Woche Fieber.",
 ]
 NOT_STATED = [
     "Ich habe kein Fieber.",
@@ -216,6 +261,32 @@ NOT_STATED = [
     "Letzte Woche seit Montag 38,5 Fieber.",
     # "Sie" may be anybody: without a verb it is left to the model.
     "Sie liegt flach, seit heute 38,5 Fieber.",
+    # Over, and on an earlier day; or not today's, not theirs, not one.
+    "Ich hatte gestern Fieber, jetzt ist es weg.",
+    "Ich hatte gestern 38,5 Fieber, heute ist es weg.",
+    "Ich hatte gestern Fieber und heute ist es weg.",
+    "Ich hatte gestern Abend Fieber.",
+    "Ich hatte letzte Woche Fieber.",
+    "Letzte Woche hatte ich 38,5 Fieber.",
+    "I had a fever yesterday, it's gone today.",
+    "I had a fever last week.",
+    "Ich hatte heute kein Fieber.",
+    "Ich hatte heute früh kein Fieber mehr.",
+    "Heute Nacht kein Fieber gehabt.",
+    "Meine Tochter hatte heute früh 38,5 Fieber.",
+    "Meine Tochter ist krank, hatte heute Nacht Fieber.",
+    "My son had a fever this morning.",
+    "I had no fever last night.",
+    "Ich dachte, ich hatte heute Nacht Fieber.",
+    "Wenn ich heute Nacht Fieber hatte, pausiere ich.",
+    "Hatte ich heute Nacht Fieber?",
+    "Did I have a fever last night?",
+    "Ich hatte heute Angst vor Fieber.",
+    "Seit letzter Woche habe ich kein Fieber mehr.",
+    "Seit letzter Woche kein Fieber.",
+    "My temperature was 38.5 last week.",
+    "Seit heute fieberfrei, gestern hatte ich 39 Fieber.",
+    "Die Temperatur war heute früh 38 Grad.",
 ]
 
 
@@ -244,6 +315,9 @@ def test_what_is_no_fever_of_theirs_now(message):
         ("Ich habe seit gestern 38,5 Fieber.", 1),
         ("38.5 fever since yesterday.", 1),
         ("Ich habe seit vorgestern 39 Grad Fieber.", 2),
+        ("Seit letzter Woche habe ich 38,5 Fieber.", 7),
+        ("I've had a fever since last week.", 7),
+        ("Ich hatte heute früh 38,5 Fieber, jetzt ist es weg.", 0),
     ],
 )
 def test_the_fever_starts_when_they_say(message, back):
@@ -298,3 +372,62 @@ def test_a_long_message_is_read_in_no_time():
         started = time.perf_counter()
         extract_states("ich habe " + piece * (8000 // len(piece)), MONDAY)
         assert time.perf_counter() - started < 5
+
+
+# --- Through the app ---------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("message", "started"),
+    [
+        ("Ich hatte heute früh 38,5 Fieber", 0),
+        ("Ich hatte heute früh Fieber, jetzt ist es weg.", 0),
+        ("Ich hatte heute früh Fieber, bin aber wieder fit.", 0),
+        ("Heute Nacht Fieber gehabt", 0),
+        ("I had a fever last night", 0),
+        ("Seit letzter Woche habe ich 38,5 Fieber.", 7),
+    ],
+)
+async def test_the_plan_rests_from_today_as_for_a_fever_just_reported(
+    client, auth_headers, mock_ai_service, message, started
+):
+    user_id = await _athlete(client, auth_headers)
+    today = app_today()
+    async with TestSessionLocal() as db:
+        plan = _plan(today)
+        plan[0] = {**plan[1], "date": today.isoformat()}
+        await crud.upsert_training_plan(db, user_id, plan)
+        await db.commit()
+    _reply(mock_ai_service)
+
+    body = await _ask(client, auth_headers, message)
+
+    assert [planned_minutes(d) for d in await _stored(user_id)] == [0, 0, 0, 45, 45, 75]
+    [chip] = body["capturedStates"]
+    since = today - timedelta(days=started)
+    assert chip["label"] == f"Ill with fever since {since.isoformat()}: no training"
+    assert _fever_notes(body)
+
+
+@pytest.mark.asyncio
+async def test_still_a_fever_this_morning_keeps_the_one_in_force(
+    client, auth_headers, mock_ai_service
+):
+    """Fit now, after a fever hours ago: the fever in force is not ended."""
+    user_id = await _athlete(client, auth_headers)
+    _reply(mock_ai_service)
+    await _ask(client, auth_headers, "Ich habe Fieber.")
+
+    await _ask(
+        client, auth_headers, "Heute früh hatte ich 38,5 Fieber, bin aber wieder fit."
+    )
+    async with TestSessionLocal() as db:
+        (state,) = await crud.list_relevant_states(db, user_id, app_today())
+    assert (state.kind, state.ends_on) == (KIND_FEVER, None)
+
+    # "Wieder gesund" with no fever today ends it, as before.
+    await _ask(client, auth_headers, "Ich bin wieder gesund.")
+    async with TestSessionLocal() as db:
+        (state,) = await crud.list_relevant_states(db, user_id, app_today())
+    assert state.ends_on is not None

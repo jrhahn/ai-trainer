@@ -324,6 +324,10 @@ _ELAPSED = re.compile(
 _SINCE_DAY_BEFORE = re.compile(
     r"\b(?:seit\s+vorgestern|since\s+the\s+day\s+before\s+yesterday)\b", re.IGNORECASE
 )
+_SINCE_LAST_WEEK = re.compile(
+    r"\b(?:seit\s+(?:der\s+)?(?:letzte|vorige)[rn]?\s+woche|since\s+last\s+week)\b",
+    re.IGNORECASE,
+)
 _SINCE_YESTERDAY = re.compile(
     r"\b(?:seit\s+gestern|since\s+(?:yesterday|last\s+night))\b", re.IGNORECASE
 )
@@ -461,6 +465,9 @@ def _illness_start(sentence: str, today: date, illness: re.Match[str]) -> date:
     shortens nothing: "sick for 14 days" starts 14 days back (review of #927).
     """
     context = _illness_context(sentence, illness)
+    # Some day of it: a week back is the middle of what it can mean.
+    if _SINCE_LAST_WEEK.search(context):
+        return today - timedelta(days=7)
     if _SINCE_DAY_BEFORE.search(context):
         return today - timedelta(days=2)
     if _SINCE_YESTERDAY.search(context):

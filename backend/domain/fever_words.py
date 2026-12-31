@@ -64,6 +64,12 @@ _NUMBER_FIRST = re.compile(
 )
 _NUMBER_AFTER = re.compile(rf"\b({_FEVER}){_LINK}{_FEVER_AMOUNT}\)?", re.IGNORECASE)
 _MY_TEMPERATURE = re.compile(rf"\b{_WHO} {_BODY_AMOUNT}", re.IGNORECASE)
+_MY_TEMPERATURE_WAS = re.compile(
+    r"\b(?:meine|my) (?:(?:körper|body) ?)?temp(?:erature?)?"
+    r" (?:war|was)(?: ((?:heute|gestern)(?: (?:früh|morgen|mittag|abend|nacht))?))?(?: (?:bei|at))?"
+    rf" {_BODY_AMOUNT}",
+    re.IGNORECASE,
+)
 _HAVE_TEMPERATURE = re.compile(
     # Only after "ich habe": "Temperatur: 38 Grad" is the weather's as well.
     rf"\b((?:ich habe?|habe? ich|i have|i've) (?:\w+ ){{0,4}}?)"
@@ -83,10 +89,16 @@ def plain(message: str) -> str:
         english = match.group().lower().startswith("my")
         return "I have a fever" if english else "ich habe Fieber"
 
+    def my_temperature_was(match: re.Match[str]) -> str:
+        english = match.group().lower().startswith("my")
+        when = f"{match.group(1)} " if match.group(1) else ""
+        return "I had a fever" if english else f"ich hatte {when}Fieber"
+
     message = _SPACES.sub(" ", message.replace("’", "'"))
     # English for a fever, whatever the number.
     message = _RUNNING.sub("running a fever", message)
     message = _MY_TEMPERATURE.sub(my_temperature, message)
+    message = _MY_TEMPERATURE_WAS.sub(my_temperature_was, message)
     message = _NUMBER_FIRST.sub(lambda m: m.group(2), message)
     message = _NUMBER_AFTER.sub(lambda m: m.group(1), message)
     message = _HAVE_TEMPERATURE.sub(
@@ -108,7 +120,7 @@ def plain(message: str) -> str:
 # symptom beside it. A name for anything else ("Angst vor", "ein Mittel gegen",
 # "kein", "vielleicht", "früher") is not here, so it is not read.
 _SINCE = (
-    r"(?:(?:seit|since) (?:(?:the )?(?:day before )?"
+    r"(?:(?:seit|since) (?:der )?(?:(?:the )?(?:day before )?"
     r"(?:heute|gestern|vorgestern|today|yesterday|this|last)|\w+)"
     r"(?: (?:früh|morgen|vormittag|mittag|nachmittag|abend|nacht|tagen?|wochen?"
     r"|morning|noon|afternoon|evening|night|days?|weeks?))?)"
@@ -177,7 +189,8 @@ _NOTE = re.compile(
 )
 _ADVERSE = re.compile(
     r"\b(?:if|in\s+case|hope|hoping|might|may|could|should|falls|wenn|sollte|hoffe|hoffentlich"
-    r"|vielleicht|angenommen|(?:letzte|vorige)\w* (?:woche\w*|monat\w*|jahr\w*|winter|sommer|mal)|früher|damals|last\s+(?:week|month|year)|als\s+ob"
+    # "Seit letzter Woche" is now, "letzte Woche" was then.
+    r"|vielleicht|angenommen|(?<!seit )(?<!seit der )(?:letzte|vorige)\w* (?:woche\w*|monat\w*|jahr\w*|winter|sommer|mal)|früher|damals|(?<!since )last\s+(?:week|month|year)|als\s+ob"
     r"|dachte|thought|glaube|think|träum\w*|dream\w*|said|sagt\w*|meint\w*)\b",
     re.IGNORECASE,
 )
@@ -191,8 +204,54 @@ _SOMEONE = re.compile(
 _CLAUSE = re.compile(r"[,;:]|\s[-–—]\s")
 
 
+# A fever of today, said as past: "Ich hatte heute früh 38,5 Fieber", "heute Nacht
+# Fieber gehabt", "I had a fever last night". It is hours old, so today still
+# rests, whatever they say of now ("jetzt ist es weg").
+_TODAY_WHEN = (
+    r"(?:(?:heute|today)(?: (?:in der )?(?:früh|morgen|vormittag|mittag|nachmittag|abend|nacht))?"
+    r"|(?:diese|letzte|in der) nacht|vorhin|(?:earlier|late) today|this (?:morning|afternoon|evening)"
+    r"|last night|tonight|(?:during|in) the night|overnight)"
+)
+_FILL = rf"(?:(?:{_HOW}|{_SYMPTOMS}|{_AND}|noch|kurz|bis|zu|briefly),? ){{0,5}}"
+_HAD_TODAY = re.compile(
+    r"\b(?:"
+    rf"(?:ich hatte|hatte ich) {_FILL}{_TODAY_WHEN} {_FILL}{_WORD}"
+    rf"|(?:ich hatte|hatte ich) {_FILL}{_WORD}(?= {_TODAY_WHEN}\b)"
+    rf"|{_TODAY_WHEN} (?:hatte|habe?) ich {_FILL}{_WORD}"
+    rf"|{_WORD} hatte ich (?=(?:{_HOW} )?{_TODAY_WHEN}\b)"
+    rf"|(?:ich habe?|habe? ich) {_FILL}{_TODAY_WHEN} {_FILL}{_WORD}(?= gehabt\b)"
+    rf"|(?:i|i've|i have) had {_FILL}{_WORD}(?=,? {_TODAY_WHEN}\b)"
+    rf"|{_TODAY_WHEN},? i(?:'ve| have)? had {_FILL}{_WORD}"
+    r")",
+    re.IGNORECASE,
+)
+# The same with the "I" left out: the start of a clause.
+_HAD_TODAY_NOTE = re.compile(
+    rf" ?(?:hatte {_FILL}{_TODAY_WHEN} {_FILL}{_WORD}"
+    rf"|(?:habe? )?{_FILL}{_TODAY_WHEN} {_FILL}{_WORD}(?= gehabt\b)"
+    rf"|{_TODAY_WHEN} (?:noch )?{_FILL}{_WORD} gehabt"
+    rf"|(?:hatte|had) {_FILL}{_WORD}(?=,? {_TODAY_WHEN}\b))",
+    re.IGNORECASE,
+)
+
+
+def _todays_fever(sentence: str, *, alone: bool) -> re.Match[str] | None:
+    """A fever the athlete had earlier today or last night."""
+    for match in _HAD_TODAY.finditer(sentence):
+        if not _ADVERSE.search(sentence, 0, match.end()):
+            return match
+    if not alone:
+        return None
+    for start in [0, *(cut.end() for cut in _CLAUSE.finditer(sentence))]:
+        match = _HAD_TODAY_NOTE.match(sentence, start)
+        if match and not _ADVERSE.search(sentence, 0, match.end()):
+            return match
+    return None
+
+
 def own_fever(sentence: str, *, alone: bool) -> re.Match[str] | None:
-    """Where ``sentence`` (after ``plain``) says the athlete has a fever now.
+    """Where ``sentence`` (after ``plain``) says the athlete has a fever now, or
+    had one earlier today or last night: that one holds today too.
 
     ``alone``: nobody else is named in the message, so a fever with no verb
     ("38,5 Fieber seit heute") is the athlete's.
@@ -202,6 +261,9 @@ def own_fever(sentence: str, *, alone: bool) -> re.Match[str] | None:
             sentence, match
         ):
             return match
+    today = _todays_fever(sentence, alone=alone)
+    if today:
+        return today
     if not alone or _ADVERSE.search(sentence):
         return None
     starts = [0, *(cut.end() for cut in _CLAUSE.finditer(sentence))]

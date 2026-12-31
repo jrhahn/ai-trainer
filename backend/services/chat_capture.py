@@ -658,7 +658,13 @@ async def _capture_athlete_states(
                             "removable": False,
                         }
                     )
-            elif athlete_states.says_recovered(message):
+            # "Heute früh 38,5 Fieber, jetzt fit": hours ago is not over, today
+            # still rests (ai-trainer-ops#455).
+            elif athlete_states.says_recovered(message) and not any(
+                state.kind == athlete_states.KIND_FEVER
+                and athlete_states.effective_end(state) >= today
+                for state in athlete_states.extract_states(message, today)
+            ):
                 ended = await crud.end_illness(db, user_id, today)
                 if ended is not None and ended.ends_on:
                     captured.append(

@@ -7,14 +7,16 @@ gave them back; now all three do, a withdrawn illness with no easy days.
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 
 import crud
 from domain.athlete_states import KIND_FEVER, StatedState
 from domain.plan_day import planned_minutes
-from services import plan_pipeline, reply_notes
+from services import ai_service, plan_pipeline, reply_notes
 from services.dates import app_today
 from tests.conftest import TestSessionLocal
 from tests.test_fever_way_back_446 import (
@@ -165,3 +167,41 @@ async def test_an_illness_with_no_plan_is_removed(client, auth_headers):
 
     assert await _remove(client, auth_headers, state_id) == 200
     assert await _stored(user_id) == []
+
+
+@pytest.mark.asyncio
+async def test_a_reply_that_says_the_sessions_are_back_carries_no_claim_note(
+    client, auth_headers
+):
+    """The app put them back before the coach was asked, so the claim holds
+    (ai-trainer-ops#447), and the screen gets the plan. The model's reply runs
+    through the real checks."""
+    user_id, before = await _with_a_hard_day(client, auth_headers)
+    calls = []
+
+    async def model(_provider, _system, messages, **_kwargs):
+        calls.append(messages)
+        said = "Gut zu hören. Ich habe deine Einheiten wieder in den Plan gesetzt."
+        rested = "Mit Fieber wird nicht trainiert."
+        return json.dumps(
+            {
+                "response": said if len(calls) > 1 else rested,
+                "claims": {"planChanged": len(calls) > 1, "ftpChanged": False},
+                "sources": [],
+            }
+        )
+
+    with patch.object(ai_service, "_chat_history", side_effect=model):
+        await _ask(client, auth_headers, FEVER)
+        rested = len(calls)
+        calls[:] = calls[:1]
+        body = await _ask(client, auth_headers, TAKEN_BACK)
+
+    kinds = [note["kind"] for note in body["notes"]]
+    assert rested >= 1
+    assert reply_notes.UNCARRIED_CLAIM not in kinds
+    assert reply_notes.ILLNESS_RETURN in kinds
+    # One call: the claim asked for no rewrite.
+    assert len(calls) == 2
+    assert _content(body["updatedPlan"]) == before
+    assert _content(await _stored(user_id)) == before
