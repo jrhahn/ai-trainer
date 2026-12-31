@@ -118,6 +118,15 @@ PLAN_TIMING_GUIDANCE = (
 # The dashboard summary is shown again on later days while nothing new has
 # happened (ai-trainer-ops#391), so it names days the way they stay true: by
 # weekday and date. The plan days and activities in its input carry both.
+# A summary advised a rest day for tomorrow above a plan that held a session
+# tomorrow (ai-trainer-ops#438).
+SUMMARY_PLAN_RULE = (
+    "The athlete reads the training plan right below this text, so what you say about "
+    "a coming day must match it: never advise rest on a day that holds a session, or "
+    "a session on a rest day. When the recent load speaks against a planned session, "
+    "say what to watch for in it, and that they can ask you to change it."
+)
+
 SUMMARY_DAY_NAMING_RULE = (
     "This summary stays on the dashboard for several days, so name every day by its "
     'weekday and date as the input gives them (for example "Saturday, 26 December" '
@@ -1265,11 +1274,13 @@ def _parse_today(today: str) -> date | None:
         return None
 
 
-def _plan_window_section(today: str, days: int) -> str:
+def _plan_window_section(
+    today: str, days: int, training_days: list[str] | None = None
+) -> str:
     """The dated calendar for a planning window, or nothing if today is unusable."""
     start = _parse_today(today)
     # A malformed date should cost the calendar, not the whole plan request.
-    return plan_window_calendar(start, days) if start else ""
+    return plan_window_calendar(start, days, training_days) if start else ""
 
 
 # A session's numbers have to be ones the athlete can ride or run to
@@ -1500,7 +1511,7 @@ def generate_plan_user(
     events_section = f"\n{race_events_section}" if race_events_section else ""
     return (
         f"{app_date_context(timezone_name=timezone_name)}\n"
-        f"{_plan_window_section(today, PLAN_HORIZON_DAYS)}\n"
+        f"{_plan_window_section(today, PLAN_HORIZON_DAYS, profile.get('trainingDays'))}\n"
         f"Profile: {untrusted_text.marked_json(prompt_profile(profile, plan_today))}{race_profile_section}{assessment_section}{metrics_section}{weather_section}{events_section}{athlete_model_section}{profile_plan_rules(profile)}{power_targets_section(profile.get('currentFTP'))}\n"
         f"Generate a {PLAN_HORIZON_DAYS}-day training plan starting from today that reflects "
         "the athlete's actual fitness level from recent rides and any upcoming race context."
@@ -1727,7 +1738,7 @@ def adapt_plan_user(
     commitments_section = f"\n{plan_commitments}" if plan_commitments else ""
     return (
         f"{app_date_context(timezone_name=timezone_name)}\n"
-        f"{_plan_window_section(today, PLAN_HORIZON_DAYS)}\n"
+        f"{_plan_window_section(today, PLAN_HORIZON_DAYS, profile.get('trainingDays'))}\n"
         f"Profile: {untrusted_text.marked_json(prompt_profile(profile, app_today(timezone_name=timezone_name)))}{race_profile_section}{assessment_section}{load_section}{metrics_section}{weather_section}{events_section}{athlete_model_section}{taper_section}{profile_plan_rules(profile)}{power_targets_section(profile.get('currentFTP'))}{terrain_and_long_rides_section([*(recent_feedback or []), *(incomplete_days or [])])}\n"
         f"Recent feedback: {untrusted_text.marked_json(recent_feedback)}\n"
         f"Remaining plan days: {untrusted_text.marked_json(annotated_days)}"
@@ -1928,6 +1939,12 @@ def opening_message_system(
         if (ridden or {}).get("hoursPerWeek") is not None
         else ""
     )
+    start = (
+        "that they have trained today already (FACTS.ridden.trainedTodayMinutes), "
+        "and never offer to start today"
+        if (ridden or {}).get("trainedTodayMinutes")
+        else "that they can tell you if they want to start right away"
+    )
     return (
         "You are a knowledgeable "
         f"{sport} coach — warm, personal, respectful, direct, and genuinely "
@@ -1947,8 +1964,8 @@ def opening_message_system(
         '"not_a_training_day", today is not one of their training days; '
         '"eases_in", today is one of their training days, but the plan starts with '
         f"a day off on purpose. Say it in your own words in {language}, not as a "
-        "translation of these, then that they can tell you if they want to start "
-        "right away. When FACTS.first_day_is_rest is false, say nothing about "
+        "translation of these, then "
+        f"{start}. When FACTS.first_day_is_rest is false, say nothing about "
         "today.\n"
         "3. That the plan gets better the more you know: they can simply tell you "
         "things in this chat. Give exactly the three FACTS.examples as a short bullet "
@@ -2035,6 +2052,7 @@ def plan_change_summary_user(
     language_samples: list[str] | None = None,
     timezone_name: str | None = None,
     now: datetime | None = None,
+    dropped_section: str = "",
 ) -> str:
     """User prompt carrying the per-day old→new diff and athlete context (#439).
 
@@ -2078,7 +2096,7 @@ def plan_change_summary_user(
         f"{assessment_section}{load_section}{weather_section}\n"
         f"{athlete_language_section(language_samples)}"
         "Changes you just made (old → new):\n"
-        f"{diff_lines}\n"
+        f"{diff_lines}{dropped_section}\n"
         f"Write the summary and per-day reasons as instructed.{weather_rule}"
     )
 
@@ -5165,6 +5183,7 @@ def refresh_login_summary_system(reply_language: str | None = None) -> str:
         "matter. Omit categories with no meaningful signal. Be specific, warm, and encouraging — "
         "reference actual numbers from the data.\n"
         f"{SUMMARY_DAY_NAMING_RULE}\n"
+        f"{SUMMARY_PLAN_RULE}\n"
         "Some activities cannot be reliably auto-classified (missing/unusable data). When the "
         "input flags a ride's classification as unknown or low/medium confidence, treat its "
         "workout type as UNCONFIRMED: do not state or imply a specific session type, training "
@@ -6542,6 +6561,7 @@ def process_pending_feedbacks_system(reply_language: str | None = None) -> str:
         "the athlete's notes, ride load, plan alignment, fatigue, or next actions when they genuinely "
         "matter. Omit categories with no meaningful signal. Be specific, warm, and encouraging — "
         f"reference actual numbers from the data. {SUMMARY_DAY_NAMING_RULE}\n"
+        f"{SUMMARY_PLAN_RULE}\n"
         f"{ATHLETE_LANGUAGE_RULE} The bullet labels are yours to choose, so translate "
         "those too — the examples above are English only because these instructions are."
         f"{_named_summary_language(reply_language)}"
