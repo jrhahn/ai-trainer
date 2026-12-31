@@ -12,6 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
+import crud
+import models
 from domain import ride_terrain
 from services import long_sessions, plan_context, plan_pipeline, training_phase
 from tests.conftest import TestSessionLocal
@@ -269,12 +271,13 @@ async def test_a_week_without_a_length_among_others_is_light(
 
 
 async def _week_with_a_friday_ride(
-    monkeypatch, minutes: dict[int, int], **changes
+    monkeypatch, minutes: dict[int, int], *, pinned=None, cap=None, **changes
 ) -> dict[int, dict]:
     """The week after next Saturday's as a rebuild stores it, by weekday.
 
     ``minutes`` are the writer's rides by weekday, rest on the others. Friday is
-    no training day.
+    no training day. ``pinned`` are the minutes of a Saturday ride the athlete set
+    before, ``cap`` the most they allow that day.
     """
     saturday = date.fromisoformat(_coming_weekday(5)) + timedelta(days=7)
     monday = saturday - timedelta(days=5)
@@ -300,8 +303,22 @@ async def _week_with_a_friday_ride(
     async with TestSessionLocal() as db:
         user = await _rider(db, training_days=days)
         user.weekly_hours = 10
+        stored = []
+        if pinned:
+            stored = [_ride(saturday.isoformat(), pinned, source="user")]
+            await crud.upsert_training_plan(db, user.id, stored)
+        if cap:
+            db.add(
+                models.AthleteAvailabilityConstraint(
+                    user_id=user.id,
+                    constraint_type="max_session_minutes",
+                    constraint_date=saturday.isoformat(),
+                    required_workout={"maxDurationMinutes": cap},
+                )
+            )
+        await db.flush()
         result = await plan_pipeline.commit_plan(
-            db, user, plan, base_plan=[], source="generate"
+            db, user, plan, base_plan=stored, source="generate"
         )
     return {
         (date.fromisoformat(d["date"]) - monday).days: d
@@ -348,3 +365,25 @@ async def test_a_moved_ride_keeps_its_length_in_a_recovery_week(
         monkeypatch, {1: 45, 3: 45, 4: 70}, recovery=True
     )
     assert week[5]["durationMinutes"] == 70
+
+
+@pytest.mark.asyncio
+async def test_a_saturday_the_athlete_set_keeps_its_length_beside_a_moved_ride(
+    client, auth_headers, monkeypatch
+):
+    # The longest of the week, so the one the week's length would go to.
+    week = await _week_with_a_friday_ride(
+        monkeypatch, {1: 60, 3: 60, 4: 100, 5: 130}, pinned=120
+    )
+    assert week[4]["workoutType"] == "rest"
+    assert week[6]["durationMinutes"] == 100
+    assert (week[5]["durationMinutes"], _window(week[5])) == (120, (None, None))
+
+
+@pytest.mark.asyncio
+async def test_the_athletes_cap_wins_over_the_length_of_a_moved_ride(
+    client, auth_headers, monkeypatch
+):
+    week = await _week_with_a_friday_ride(monkeypatch, {1: 60, 3: 60, 4: 100}, cap=130)
+    assert week[5]["workoutType"] != "rest"
+    assert max(week[5]["durationMinutes"], _window(week[5])[1] or 0) <= 130
