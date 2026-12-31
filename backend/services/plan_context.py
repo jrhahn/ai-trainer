@@ -53,12 +53,13 @@ from services.prompts import (
 
 
 async def race_events_for_prompt(db, user_id: str) -> list[dict]:
-    """The athlete's race calendar as the prompts read it."""
+    """The athlete's race calendar as the prompts read it, without the fields
+    the athlete left empty (ai-trainer-ops#429)."""
     events = await crud.get_race_events(db, user_id)
     return [
         schemas.RaceEventResponse.model_validate(
             event, from_attributes=True
-        ).model_dump(by_alias=True)
+        ).model_dump(by_alias=True, exclude_none=True)
         for event in events
     ]
 

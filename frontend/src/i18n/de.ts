@@ -703,26 +703,51 @@ export const DE: Record<string, string> = {
   'Calendar day {date}': 'Kalendertag {date}',
   missed: 'verpasst',
   'Add race': 'Rennen hinzufügen',
+  // The race form and what it stores (ai-trainer-ops#429).
+  'Save race': 'Rennen speichern',
+  'Delete race': 'Rennen löschen',
+  'Race on {date}': 'Rennen am {date}',
+  'Delete this race? Your plan is rebuilt without it.': 'Dieses Rennen löschen? Dein Plan wird ohne das Rennen neu gebaut.',
+  'Your plan follows the change. Done and logged sessions stay.':
+    'Dein Plan folgt der Änderung. Erledigte und erfasste Einheiten bleiben.',
+  'Start (optional)': 'Start (optional)',
+  'The race goes over': 'Das Rennen geht über',
+  'a distance': 'eine Distanz',
+  'a fixed time': 'eine feste Zeit',
+  'Distance (optional)': 'Distanz (optional)',
+  'Climb (optional)': 'Höhenmeter (optional)',
+  'Expected time (optional)': 'Erwartete Zeit (optional)',
+  'Expected distance (optional)': 'Erwartete Distanz (optional)',
+  'Discipline (optional)': 'Disziplin (optional)',
+  'Not given': 'Keine Angabe',
+  'Still missing: {fields}': 'Es fehlt noch: {fields}',
+  'about {duration}': 'etwa {duration}',
+  '{elevation} m climbing': '{elevation} Höhenmeter',
+  'Road race': 'Straßenrennen',
+  Criterium: 'Kriterium',
+  'Time trial': 'Zeitfahren',
+  'Hill climb': 'Bergzeitfahren',
+  Cyclocross: 'Cyclocross',
+  'MTB cross-country (XC)': 'MTB Cross-Country (XC)',
+  'MTB marathon': 'MTB-Marathon',
+  'Road run': 'Straßenlauf',
+  'Trail run': 'Traillauf',
+  'Mountain run': 'Berglauf',
+  'Cross-country run': 'Crosslauf',
+  'Track race': 'Bahnlauf',
   'matched to plan': 'dem Plan zugeordnet',
   'ambiguous match': 'Zuordnung unklar',
   unmatched: 'nicht zugeordnet',
   unplanned: 'ungeplant',
   'Logged: {sport}{duration} ({status})': 'Erfasst: {sport}{duration} ({status})',
   '+{count} more': '+{count} weitere',
-  'Race events': 'Renntermine',
-  'Close race event editor': 'Renntermine schließen',
   'Open {label} planned workout': 'Geplante Einheit {label} öffnen',
   'Open planned workout': 'Geplante Einheit öffnen',
-  '{distance} km · {elevation} m climbing': '{distance} km · {elevation} Höhenmeter',
   '{date} at {time}': '{date} um {time}',
-  'Edit race event': 'Renntermin bearbeiten',
-  'Remove race event': 'Renntermin entfernen',
   Date: 'Datum',
   Distance: 'Distanz',
   Climb: 'Höhenmeter',
   New: 'Neu',
-  'Save event': 'Termin speichern',
-  'Add event': 'Termin hinzufügen',
   'Could not save race event': 'Der Renntermin ließ sich nicht speichern',
   'Could not remove race event': 'Der Renntermin ließ sich nicht entfernen',
   // A race from the chat, or from "+ Add race" (ai-trainer-ops#175)
@@ -2132,6 +2157,43 @@ const germanDecimal = (value: string) => value.replace('.', ',')
  * has no entry of its own. Each pattern is the server's sentence, anchored;
  * patterns.test.ts checks their fixed parts against the backend sources.
  */
+/** The disciplines as the coach's notes name them (`domain/race_facts.py`). */
+const GERMAN_DISCIPLINE: Record<string, string> = {
+  'road race': 'Straßenrennen',
+  criterium: 'Kriterium',
+  'time trial': 'Zeitfahren',
+  'hill climb': 'Bergzeitfahren',
+  'gravel race': 'Gravelrennen',
+  'cyclocross race': 'Cyclocross-Rennen',
+  'mountain bike race': 'MTB-Rennen',
+  'MTB cross-country (XC) race': 'MTB-Cross-Country (XC)',
+  'MTB marathon': 'MTB-Marathon',
+  'road running race': 'Straßenlauf',
+  'trail running race': 'Traillauf',
+  'uphill running race': 'Berglauf',
+  'cross-country running race': 'Crosslauf',
+  'track running race': 'Bahnlauf',
+  race: 'Rennen',
+}
+const RACE_FACT = `(?:${[
+  ...Object.keys(GERMAN_DISCIPLINE).map((name) => name.replace(/[\\()]/g, '\\$&')),
+  '(?:over a fixed time of|expected to take about) [\\dhmin ]+',
+  '\\d+(?:\\.\\d+)? km',
+  '\\d+ m climbing',
+].join('|')})`
+
+function germanRaceFact(fact: string): string {
+  if (fact.startsWith('"')) return `„${fact.slice(1, -1)}“`
+  return (
+    GERMAN_DISCIPLINE[fact] ??
+    fact
+      .replace('over a fixed time of', 'über eine feste Zeit von')
+      .replace('expected to take about', 'erwartet etwa')
+      .replace(/^(\d+)\.(\d+) km$/, '$1,$2 km')
+      .replace('m climbing', 'Höhenmeter')
+  )
+}
+
 export const DE_PATTERNS: ReadonlyArray<readonly [RegExp, (m: RegExpMatchArray) => string]> = [
   [
     /^The AI provider \(([^)]+)\) refused the API key\. If you added your own key, check it in Settings → Your AI Provider Key\.$/,
@@ -2177,8 +2239,11 @@ export const DE_PATTERNS: ReadonlyArray<readonly [RegExp, (m: RegExpMatchArray) 
   [/^([\d,]+) km in one (ride|week)$/, (m) => `${germanNumber(m[1])} km in einer ${m[2] === 'ride' ? 'Fahrt' : 'Woche'}`],
   // A race in the coach's notes, as the app writes it there (ai-trainer-ops#258).
   [
-    /^(\d{4})-(\d{2})-(\d{2})(?: at (\d{1,2}:\d{2}))?: (\d+(?:\.\d+)?) km, (\d+) m climbing$/,
-    (m) => `${m[3]}.${m[2]}.${m[1]}${m[4] ? ` um ${m[4]}` : ''}: ${germanDecimal(m[5])} km, ${m[6]} Höhenmeter`,
+    new RegExp(`^(\\d{4})-(\\d{2})-(\\d{2})(?: at (\\d{1,2}:\\d{2}))?: ("[^"]*"|${RACE_FACT})((?:, ${RACE_FACT})*)$`),
+    (m) => {
+      const said = [m[5], ...m[6].split(', ').slice(1)].map(germanRaceFact).join(', ')
+      return `${m[3]}.${m[2]}.${m[1]}${m[4] ? ` um ${m[4]}` : ''}: ${said}`
+    },
   ],
   // A limit for the next such day only (ai-trainer-ops#295).
   [

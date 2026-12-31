@@ -94,7 +94,9 @@ vi.mock('../components/PlanChangesPanel', () => ({
 }))
 
 vi.mock('../components/TrainingCalendar', () => ({
-  default: () => <div data-testid="training-calendar" />,
+  default: ({ editableEvents }: { editableEvents?: boolean }) => (
+    <div data-testid="training-calendar" data-races-editable={String(Boolean(editableEvents))} />
+  ),
 }))
 
 vi.mock('../components/AIChat', () => ({
@@ -1182,7 +1184,9 @@ describe('DashboardPage — TrainingCalendar', () => {
     renderDashboard()
 
     const dialog = await openOverview()
-    expect(within(dialog).getByTestId('training-calendar')).toBeInTheDocument()
+    // With races to add, change and delete: the switch was lost in a refactoring
+    // once and nothing noticed (ai-trainer-ops#429).
+    expect(within(dialog).getByTestId('training-calendar')).toHaveAttribute('data-races-editable', 'true')
   })
 
   it('closes the calendar again on Escape', async () => {

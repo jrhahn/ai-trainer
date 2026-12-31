@@ -24,6 +24,7 @@ from domain import (
     medical_line,
     plan_compliance,
     power_targets,
+    race_facts,
     ride_terrain,
     run_model,
     untrusted_text,
@@ -1416,13 +1417,28 @@ def race_events_context_section(race_events: list[dict] | None) -> str:
     for event in race_events:
         date = event.get("date", "")
         start_time = event.get("startTime") or event.get("start_time")
-        distance = event.get("distanceKm") or event.get("distance_km")
-        elevation = event.get("elevationM") or event.get("elevation_m")
         time_part = f" at {start_time}" if start_time else ""
+        name = event.get("name")
+        facts = [
+            untrusted_text.mark(name) if name else "",
+            *race_facts.kind_facts(
+                discipline=event.get("discipline"),
+                duration_minutes=event.get("durationMinutes"),
+                fixed_time=bool(event.get("fixedTime")),
+            ),
+            " with ".join(
+                race_facts.course_facts(
+                    event.get("distanceKm"), event.get("elevationM")
+                )
+            ),
+        ]
+        said = ", ".join(filter(None, facts))
+        lines.append(f"- {date}{time_part}: {said or 'race, no details yet'}")
+    if any(not event.get("distanceKm") for event in race_events):
+        # Said only then: the model fills a gap it sees (ai-trainer-ops#429).
         lines.append(
-            f"- {date}{time_part}: {distance:g} km with {elevation} m climbing"
-            if isinstance(distance, (int, float)) and elevation is not None
-            else f"- {untrusted_text.marked_json(event)}"
+            "A race listed without a distance has none the athlete gave: do not state "
+            "or assume one."
         )
     lines.append(
         "Treat these events as real calendar commitments. Build race-specific preparation, "
