@@ -190,6 +190,7 @@ from .predictions import (
     update_athlete_prediction,
 )
 from .races_goals_states import (
+    add_phase_change,
     create_race_event,
     current_state_start,
     delete_race_event,
@@ -199,6 +200,7 @@ from .races_goals_states import (
     end_mono,
     first_tired_on,
     last_illness_end,
+    get_phase_changes,
     get_race_event,
     get_race_events,
     get_week_goals,
@@ -460,6 +462,8 @@ __all__ = [
     "get_users_with_activity_sources",
     "get_users_with_training_plans",
     "get_week_goals",
+    "get_phase_changes",
+    "add_phase_change",
     "get_workout_log_by_date",
     "get_workout_logs",
     "hand_off_athlete_inquiry",

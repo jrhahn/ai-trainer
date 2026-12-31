@@ -291,7 +291,7 @@ def season_weeks(
             SeasonWeek(
                 start=monday,
                 phase=phase.phase,
-                focus=_focus(phase, day),
+                focus=_focus(phase, monday),
                 recovery=recovery,
                 load_week=load_week,
                 hours=hours,

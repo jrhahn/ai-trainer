@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Sequence
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import models
@@ -451,3 +452,39 @@ async def save_week_goal(
     row.updated_at = now
     await db.flush()
     return row
+
+
+async def get_phase_changes(db: AsyncSession, user_id: str) -> list[models.PhaseChange]:
+    """The training phases noticed for the athlete, oldest first (ai-trainer-ops#434)."""
+    rows = await db.scalars(
+        select(models.PhaseChange)
+        .where(models.PhaseChange.user_id == user_id)
+        .order_by(models.PhaseChange.week_start)
+    )
+    return list(rows)
+
+
+async def add_phase_change(
+    db: AsyncSession,
+    user_id: str,
+    *,
+    week_start: str,
+    phase: str,
+    race_date: str | None,
+    announced: bool,
+) -> bool:
+    """Note a phase change; ``False`` when another run has noted one that week."""
+    try:
+        async with db.begin_nested():
+            db.add(
+                models.PhaseChange(
+                    user_id=user_id,
+                    week_start=week_start,
+                    phase=phase,
+                    race_date=race_date,
+                    announced=announced,
+                )
+            )
+    except IntegrityError:
+        return False
+    return True
