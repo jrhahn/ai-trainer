@@ -21,7 +21,6 @@ from routers import intervals as intervals_router
 from services import (
     activity_sync,
     ai_service,
-    coach_summary,
     history_review,
     import_jobs,
     intervals_service,
@@ -441,18 +440,14 @@ async def test_the_sync_and_the_longer_import_add_no_ride_twice(provider, monkey
 
 @pytest.fixture
 def first_plan(monkeypatch):
-    """The plan generation and the narration without a model."""
+    """The plan generation without a model."""
     plans: list[int] = []
 
     async def generate(_profile, **_kwargs):
         plans.append(1)
         return _fortnight(60 if len(plans) > 1 else 45)
 
-    async def narrate(*_args, **_kwargs):
-        return {"summary": "Your rides are in, and I rebuilt the plan.", "days": []}
-
     monkeypatch.setattr(ai_service, "generate_training_plan", generate)
-    monkeypatch.setattr(coach_summary.ai_service, "summarize_plan_changes", narrate)
     monkeypatch.setattr(history_review, "ONBOARDING_LOOK_S", 0.02)
     return plans
 
@@ -558,7 +553,7 @@ async def test_a_plan_written_during_the_import_is_provisional_and_rebuilt_once(
     assert await _plan_read_all(user_id)
     opening, told = await _chat(user_id)
     assert COMING["English"] in opening
-    assert told == "Your rides are in, and I rebuilt the plan."
+    assert told == history_review.REBUILT_LITTLE["English"]
 
 
 @pytest.mark.asyncio

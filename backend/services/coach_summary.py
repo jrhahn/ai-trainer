@@ -32,7 +32,8 @@ logger = logging.getLogger(__name__)
 # Automated triggers whose plan changes earn a one-message narrative. User-driven
 # triggers (``user_edit``, ``coach_chat``, ``next_ride``) already surface in the
 # UI, and a full ``generate`` is an initial build rather than an adjustment to
-# explain — see services/plan_pipeline.PLAN_SOURCES.
+# explain. A rebuild after an import has a message of its own, taken from the two
+# plans (``history_review``, ai-trainer-ops#448) — see services/plan_pipeline.PLAN_SOURCES.
 NARRATED_SOURCES = frozenset(
     {
         "nightly_maintenance",
@@ -40,9 +41,6 @@ NARRATED_SOURCES = frozenset(
         "auto_adapt",
         "ride_review",
         "history_review",
-        # Unlike a first "generate", a rebuild after a connect changes a plan the
-        # athlete already has, and was asked by nobody (ai-trainer-ops#306).
-        "history_rebuild",
     }
 )
 
@@ -54,10 +52,6 @@ _RUN_CONTEXT = {
     "ride_review": "a review of your plan after your most recent ride",
     "history_review": (
         "a look at the rides of the last weeks you just brought in from intervals.icu"
-    ),
-    "history_rebuild": (
-        "a rebuild of your whole plan from the rides of the last months you just "
-        "brought in from intervals.icu, so it is built from what you actually rode"
     ),
 }
 
@@ -324,6 +318,7 @@ async def narrate_plan_changes(
                 if language_samples
                 else None
             ),
+            plan=plan,
         )
 
         # A reason only for a day this run changed: it is written onto the

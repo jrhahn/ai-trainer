@@ -1361,6 +1361,15 @@ def profile_plan_rules(profile: dict) -> str:
     return "\nRules for this athlete's profile:\n" + "\n".join(f"- {r}" for r in rules)
 
 
+# The plan writers were never told of this field, so 95 of 95 gym sessions in the
+# season simulation had no exercises (ai-trainer-ops#451). The chat has its own rule.
+STRENGTH_EXERCISES_FIELD = (
+    'A strength session needs "strengthExercises": 4-6 lifts that suit the athlete\'s '
+    'injuries and equipment, e.g. [{"exercise": "back squat", "sets": 3, "reps": 5, '
+    '"rir": 2}] (rir: reps in reserve; no kilos).\n'
+)
+
+
 def generate_plan_system() -> str:
     return (
         f"{COACH_PERSONA} Generate a {PLAN_HORIZON_DAYS}-day training plan as JSON.\n"
@@ -1402,6 +1411,7 @@ def generate_plan_system() -> str:
         '"intervals" (array of objects with "duration" (integer seconds), '
         '"power" (integer watts, a ride with an FTP only) or "heartRate" (integer bpm) '
         'or "pace" (string such as "4:30/km"), and "rest" (integer seconds)).\n'
+        f"{STRENGTH_EXERCISES_FIELD}"
         f"{TRAINING_PLAN_PRINCIPLES}"
         f"{plan_allocation_rule()}\n"
         "Workout type guidance:\n"
@@ -1650,6 +1660,7 @@ def _plan_writer_rules() -> str:
         "forwards — the capability they will have afterwards, not a justification of where "
         "it sits in the adapted plan), "
         '"keyFocusPoints" (array of 3-5 coaching-cue strings, each starting with an action verb).\n'
+        f"{STRENGTH_EXERCISES_FIELD}"
         f"{TRAINING_PLAN_PRINCIPLES}"
         f"{plan_allocation_rule()}\n"
         "Use TSB to guide adaptation: TSB < −20 suggests accumulated fatigue, prioritise recovery; "
@@ -3639,6 +3650,18 @@ def health_goal_voice(profile: dict) -> str:
     return HEALTH_GOAL_VOICE if goal == "health" else ""
 
 
+def _later_days_note(later_days: list[dict] | None) -> str:
+    """The days after the upcoming ones, so an answer about them matches the
+    stored plan (ai-trainer-ops#446)."""
+    if not later_days:
+        return ""
+    return (
+        f"\nAfter those, in outline: {untrusted_text.marked_json(later_days)}\n"
+        "Asked about a span, read every day in it from both lists, and never call "
+        "it rest days only when one of its days holds a session."
+    )
+
+
 def ask_trainer_system_sections(
     profile: dict,
     today: str,
@@ -3672,6 +3695,7 @@ def ask_trainer_system_sections(
     reply_language: str | None = None,
     app_offers: list[str] | None = None,
     climb_section: str = "",
+    later_days: list[dict] | None = None,
 ) -> dict[str, str]:
     """The coach system prompt as named parts, in the order they are sent.
 
@@ -3767,6 +3791,7 @@ def ask_trainer_system_sections(
             f"{untrusted_text.marked_json(next_n_days)}\n"
             "On a completed day, durationMinutes is what was planned and "
             "actualDurationMinutes what the athlete did: talk about what they did."
+            f"{_later_days_note(later_days)}"
         ),
         # Immediately after the plan it explains: the plan is the state, this is
         # how it got there, and "why did today change?" needs both (#652).

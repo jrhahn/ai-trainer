@@ -2016,6 +2016,7 @@ async def _enforce_and_persist(
     # without one takes the intensity out, the same way (ai-trainer-ops#384, the
     # owner's decision of 2026-12-15). Last, so no guard above hands a session
     # back.
+    hold_reasons: dict[tuple[str, int], str] = {}
     if source.trigger != "user_edit":
         merged, hold_reasons = await _held_for_health(db, user, merged, today)
         guard_reasons.update(hold_reasons)
@@ -2034,7 +2035,15 @@ async def _enforce_and_persist(
             commitments=commitments,
             today=today,
         )
-        guard_reasons.update(limit_reasons)
+        # A session the fever eased keeps the fever's reason, as it keeps its words
+        # (ai-trainer-ops#446); a rest day says why it is one.
+        guard_reasons.update(
+            {
+                key: reason
+                for key, reason in limit_reasons.items()
+                if key not in hold_reasons or reason == recovery_week_limit.REST_REASON
+            }
+        )
     # A sentence that points at a session the plan no longer has is struck
     # (ai-trainer-ops#235, the owner's decision of 2026-10-31). The days the
     # athlete set keep their words, and so do the days the athlete or the

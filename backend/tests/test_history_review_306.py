@@ -11,7 +11,8 @@ rebuild it again: one change, told once.
 
 from __future__ import annotations
 
-from datetime import timedelta
+from dataclasses import replace
+from datetime import date, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -25,6 +26,8 @@ from services import (
     ai_service,
     coach_summary,
     history_review,
+    illness_guard,
+    plan_context,
     plan_inputs,
     plan_maintenance,
     plan_pipeline,
@@ -293,14 +296,20 @@ async def test_the_connect_rebuilds_the_plan_once_and_tells_what_changed(
     assert sources == {"history_rebuild"}
     # The dashboard's one sentence names the history, as for a night's rebuild.
     assert plan_inputs.last_rebuild(row)["reasons"] == ["history"]
-    # Told in the chat, framed as this rebuild, in the interface language.
-    [narration] = calls["narrate"]
-    assert narration["run_context"] == coach_summary._RUN_CONTEXT["history_rebuild"]
-    assert narration["reply_language"] == "English"
-    assert narration["dates"] == [plan[1]["date"]]
-    assert [m.content for m in await _chat(user_id)] == [
-        "I rebuilt your plan from your last weeks and eased Thursday."
-    ]
+    # Told in the chat from the two plans, in the interface language, without a
+    # model call (ai-trainer-ops#448).
+    assert calls["narrate"] == []
+    [message] = await _chat(user_id)
+    assert message.content.startswith(
+        "I've rebuilt your plan from your rides of the last few months. "
+        "The main changes:\n\n- "
+    )
+    assert ": recovery, 1 h 30 min, instead of endurance" in message.content
+    assert message.plan_update_count == 1
+    # Recorded as told: no second line about the changed day in the chat.
+    async with async_session_maker() as db:
+        [told] = (await db.scalars(select(models.PlanChangeSummary))).all()
+        assert (told.source, told.summary) == ("history_rebuild", message.content)
 
 
 @pytest.mark.asyncio
@@ -370,14 +379,18 @@ async def test_a_rebuilt_plan_that_came_out_the_same_says_so(
 @pytest.mark.asyncio
 @pytest.mark.parametrize("language", ["German", "English"])
 async def test_a_rebuild_whose_telling_failed_is_still_told(
-    auth_headers, intervals_rides, model, language
+    auth_headers, intervals_rides, model, language, monkeypatch
 ):
     """Never a silent rebuild (jrhahn/ai-trainer#664)."""
     user_id = _user_id(auth_headers)
     plan = await _plan(user_id)
     _, answer = model
     answer["plan"] = [plan[0], {**plan[1], "workoutType": "recovery"}]
-    answer["narration"] = RuntimeError("provider down")
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("no words")
+
+    monkeypatch.setattr(history_review, "message", broken)
     intervals_rides.append(_activity("i100", app_today().isoformat()))
 
     progress = await _import(user_id, analyse=True, language=language)
@@ -385,6 +398,175 @@ async def test_a_rebuild_whose_telling_failed_is_still_told(
     assert progress["plan_changes"] == 1
     [message] = await _chat(user_id)
     assert message.content == history_review.REBUILT[language]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("language", ["German", "English"])
+async def test_a_rebuild_with_only_small_changes_says_so(
+    auth_headers, intervals_rides, model, language
+):
+    user_id = _user_id(auth_headers)
+    plan = await _plan(user_id)
+    _, answer = model
+    answer["plan"] = [plan[0], {**plan[1], "durationMinutes": 80}]
+    intervals_rides.append(_activity("i100", app_today().isoformat()))
+
+    progress = await _import(user_id, analyse=True, language=language)
+
+    assert progress["plan_changes"] == 1
+    [message] = await _chat(user_id)
+    assert message.content == history_review.REBUILT_LITTLE[language]
+
+
+# --- The text (ai-trainer-ops#448) --------------------------------------------
+
+THURSDAY = date(2026, 12, 31)
+
+
+def _day(iso: str, kind: str, low: int, high: int | None = None) -> dict:
+    day = {"date": iso, "sport": "cycling", "workoutType": kind, "title": kind}
+    if high is None:
+        return {**day, "durationMinutes": low}
+    window = {"durationMinMinutes": low, "durationMaxMinutes": high}
+    return {**day, **window, "durationMinutes": (low + high) // 2}
+
+
+def _commit(*changes: tuple) -> plan_pipeline.PlanCommitResult:
+    """From ``(date, (kind, minutes), (kind, minutes))`` per day."""
+    applied = [
+        {"date": iso, "old_day": _day(iso, *old), "new_day": _day(iso, *new)}
+        for iso, old, new in changes
+    ]
+    return plan_pipeline.PlanCommitResult(
+        [change["new_day"] for change in applied], "batch", applied
+    )
+
+
+REST = ("rest", 0)
+FORTNIGHT = _commit(
+    ("2027-01-01", REST, REST),
+    ("2027-01-02", ("endurance", 90, 120), ("endurance", 100)),
+    ("2027-01-03", ("endurance", 90, 120), ("endurance", 150, 180)),
+    ("2027-01-05", ("tempo", 60), ("recovery", 60)),
+    ("2027-01-07", ("endurance", 60, 75), ("endurance", 60)),
+    ("2027-01-10", ("endurance", 90, 120), ("endurance", 150, 180)),
+    ("2027-01-12", ("tempo", 65), ("sweet_spot", 60)),
+)
+RECOVERY = frozenset({date(2027, 1, 4)})
+
+
+def test_the_message_holds_what_changed_most_and_no_other_reason():
+    """The rides that grew by an hour and the harder session were left out, and the
+    easy hour's day was told as one without a replacement."""
+    assert history_review.message(
+        FORTNIGHT, THURSDAY, "German", recovery_weeks=RECOVERY
+    ) == (
+        "Ich habe deinen Plan aus deinen Fahrten der letzten Monate neu aufgebaut. "
+        "Das ändert sich vor allem:\n\n"
+        "- Sonntag, 3.1.: Ausdauer, 2 h 30 min bis 3 h statt 1 h 30 min bis 2 h\n"
+        "- Dienstag, 5.1.: Erholung, 1 h, statt Tempo (Erholungswoche)\n"
+        "- Sonntag, 10.1.: Ausdauer, 2 h 30 min bis 3 h statt 1 h 30 min bis 2 h\n"
+        "- Dienstag, 12.1.: Sweet Spot, 1 h, statt Tempo"
+    )
+    assert history_review.message(
+        FORTNIGHT, THURSDAY, "English", recovery_weeks=RECOVERY
+    ) == (
+        "I've rebuilt your plan from your rides of the last few months. "
+        "The main changes:\n\n"
+        "- Sunday, 3 January: endurance, 2 h 30 min to 3 h instead of "
+        "1 h 30 min to 2 h\n"
+        "- Tuesday, 5 January: recovery, 1 h, instead of tempo (recovery week)\n"
+        "- Sunday, 10 January: endurance, 2 h 30 min to 3 h instead of "
+        "1 h 30 min to 2 h\n"
+        "- Tuesday, 12 January: sweet spot, 1 h, instead of tempo"
+    )
+
+
+def test_a_reason_is_given_only_in_a_recovery_week():
+    text = history_review.message(FORTNIGHT, THURSDAY, "German")
+    assert "Erholungswoche" not in text
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "reason"),
+    [
+        (("endurance", 120), ("endurance", 60), True),
+        (("threshold", 60), ("endurance", 90), True),
+        (("endurance", 60), ("recovery", 60), True),
+        # Longer, harder or new: no recovery week does that.
+        (("endurance", 60), ("endurance", 120), False),
+        (("endurance", 60), ("tempo", 60), False),
+        (("tempo", 60), ("threshold", 60), False),
+        (REST, ("recovery", 45), False),
+    ],
+)
+def test_only_an_easier_day_is_explained_by_the_recovery_week(old, new, reason):
+    commit = _commit(
+        ("2027-01-05", old, new), ("2027-01-13", ("tempo", 60), ("tempo", 90))
+    )
+    text = history_review.message(commit, THURSDAY, "English", recovery_weeks=RECOVERY)
+    assert ("(recovery week)" in text) is reason
+
+
+@pytest.mark.parametrize("old", [("endurance", 120), ("tempo", 60)])
+@pytest.mark.parametrize(
+    "words",
+    [illness_guard.PROVISIONAL_DESCRIPTION, illness_guard.RETURN_DESCRIPTION],
+)
+def test_a_day_a_fever_made_easier_is_not_put_down_to_the_recovery_week(old, words):
+    """The way back from a fever shortens the same days (ai-trainer-ops#446)."""
+    commit = _commit(("2027-01-05", old, ("recovery", 45)))
+    change = commit.applied_changes[0]["new_day"]
+    change["description"] = words
+
+    text = history_review.message(commit, THURSDAY, "English", recovery_weeks=RECOVERY)
+
+    assert "- Tuesday, 5 January: recovery, 45 min" in text
+    assert "recovery week" not in text
+
+
+def test_a_day_that_lost_its_session_is_the_only_one_without_a_replacement():
+    commit = _commit(
+        ("2027-01-05", ("strength", 40), REST),
+        ("2027-01-07", ("tempo", 60), ("endurance", 60)),
+    )
+    text = history_review.message(commit, THURSDAY, "German")
+    assert text.endswith(
+        "- Donnerstag, 7.1.: Ausdauer, 1 h, statt Tempo\n\n"
+        "Nicht mehr im Plan, ohne Ersatz: Krafttraining am Dienstag, 5.1."
+    )
+    only_gone = _commit(("2027-01-05", ("strength", 40), REST))
+    assert history_review.message(only_gone, THURSDAY, "English") == (
+        "I've rebuilt your plan from your rides of the last few months.\n\n"
+        "No longer in the plan, without a replacement: strength on Tuesday, 5 January."
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_recovery_week_comes_from_the_season_plan(
+    auth_headers, intervals_rides, model, monkeypatch
+):
+    user_id = _user_id(auth_headers)
+    plan = await _plan(user_id)
+    _, answer = model
+    answer["plan"] = [plan[0], {**plan[1], "durationMinutes": 45}]
+    changed = date.fromisoformat(plan[1]["date"])
+    monday = changed - timedelta(days=changed.weekday())
+    season = plan_context.season_weeks_for_user
+
+    async def easing(*args, **kwargs):
+        return [
+            replace(week, recovery=week.start == monday)
+            for week in await season(*args, **kwargs)
+        ]
+
+    monkeypatch.setattr(plan_context, "season_weeks_for_user", easing)
+    intervals_rides.append(_activity("i100", app_today().isoformat()))
+
+    await _import(user_id, analyse=True, language="German")
+
+    [message] = await _chat(user_id)
+    assert "45 min statt 1 h 30 min (Erholungswoche)" in message.content
 
 
 @pytest.mark.asyncio
@@ -465,7 +647,8 @@ async def test_an_import_that_asked_for_no_rebuild_says_nothing_about_one(
 
 
 def test_the_rebuild_is_an_automatic_generation_told_in_the_chat():
-    assert "history_rebuild" in coach_summary.NARRATED_SOURCES
+    # In words of its own, not the model's (ai-trainer-ops#448).
+    assert "history_rebuild" not in coach_summary.NARRATED_SOURCES
     # The training-day guard and the pins hold as for any generation.
     assert "history_rebuild" in rest_days.GUARDED_TRIGGERS
     assert plan_pipeline.PLAN_SOURCES["history_rebuild"].respect_pins is True
