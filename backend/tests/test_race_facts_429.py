@@ -333,6 +333,44 @@ async def test_a_race_rebuilds_the_plan_exactly_once(
     assert race["name"] == "Hill Six"
 
 
+@pytest.mark.asyncio
+async def test_a_rebuild_for_a_race_keeps_to_the_training_days_and_happens_once(
+    client, auth_headers, mock_ai_service
+):
+    """Sessions the writer put on other weekdays go to the training days
+    (ai-trainer-ops#438), and the race that asked for the rebuild is recorded."""
+    await _first_plan(client, auth_headers, mock_ai_service)
+    training_days = ["tuesday", "thursday", "saturday"]
+    await client.put(
+        "/api/v1/users/me", headers=auth_headers, json={"trainingDays": training_days}
+    )
+    await _rebuild(client, auth_headers)
+    monday = date.today() + timedelta(days=7 - date.today().weekday())
+    minutes = {0: 60, 2: 70, 4: 90}
+    mock_ai_service["generate_training_plan"].return_value = [
+        {
+            "date": (monday + timedelta(days=n)).isoformat(),
+            "workoutType": "endurance" if n in minutes else "rest",
+            "title": f"Ride {n}" if n in minutes else "Rest",
+            "durationMinutes": minutes.get(n, 0),
+        }
+        for n in range(7)
+    ]
+    await _add(client, auth_headers, **SIX_HOURS)
+
+    first = await _rebuild(client, auth_headers)
+    second = await _rebuild(client, auth_headers)
+
+    assert (first["rebuilt"], first["reasons"]) == (True, ["race"])
+    assert (second["rebuilt"], second["reasons"]) == (False, [])
+    ridden = {
+        date.fromisoformat(day["date"]).weekday()
+        for day in first["plan"]
+        if day["workoutType"] != "rest" and day["date"] >= monday.isoformat()
+    }
+    assert ridden == {1, 3, 5}
+
+
 # --- the prompts --------------------------------------------------------------
 
 
