@@ -114,6 +114,8 @@ STATED = [
     "Sorry coach, 38.6 fever, no ride today.",
     "I feel awful, I have a 102 degree fever.",
     "My temp is 38.5.",
+    "Letzte Nacht schlecht geschlafen, seit heute 38,5 Fieber.",
+    "Ich habe 37,8 Fieber, sagt das Thermometer.",
 ]
 NOT_STATED = [
     "Ich habe kein Fieber.",
@@ -211,6 +213,9 @@ NOT_STATED = [
     "Kein Fieber seit gestern.",
     "Ich habe seit gestern Fieber beim Kind.",
     "Er hat Fieber.",
+    "Letzte Woche seit Montag 38,5 Fieber.",
+    # "Sie" may be anybody: without a verb it is left to the model.
+    "Sie liegt flach, seit heute 38,5 Fieber.",
 ]
 
 

@@ -177,7 +177,7 @@ _NOTE = re.compile(
 )
 _ADVERSE = re.compile(
     r"\b(?:if|in\s+case|hope|hoping|might|may|could|should|falls|wenn|sollte|hoffe|hoffentlich"
-    r"|vielleicht|angenommen|letzte\w*|vorige\w*|früher|damals|last\s+(?:week|month|year)|als\s+ob"
+    r"|vielleicht|angenommen|(?:letzte|vorige)\w* (?:woche\w*|monat\w*|jahr\w*|winter|sommer|mal)|früher|damals|last\s+(?:week|month|year)|als\s+ob"
     r"|dachte|thought|glaube|think|träum\w*|dream\w*|said|sagt\w*|meint\w*)\b",
     re.IGNORECASE,
 )
