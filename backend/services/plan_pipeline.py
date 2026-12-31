@@ -44,6 +44,7 @@ from services import plan_context
 from services import plan_priors
 from services import run_durability
 from services import stale_mentions
+from services import training_day_moves
 from services import training_phase
 from domain import untrusted_text
 from services import zone_label
@@ -1825,19 +1826,33 @@ async def _enforce_and_persist(
             after: dict[str, list[dict]] = {}
             for d in merged:
                 after.setdefault(str(d.get("date")), []).append(_without_notes([d])[0])
-            protected = (
-                set(activity_dates)
-                | {
-                    str(d.get("date"))
-                    for d in current_plan
-                    if d.get("completed") or d.get("source") == USER_SOURCE
-                }
-                | {iso for iso, days in after.items() if before.get(iso) == days}
+            settled = set(activity_dates) | {
+                str(d.get("date"))
+                for d in current_plan
+                if d.get("completed") or d.get("source") == USER_SOURCE
+            }
+            protected = settled | {
+                iso for iso, days in after.items() if before.get(iso) == days
+            }
+            no_data_yet = int(activities or 0) < plan_inputs.COLD_START_ACTIVITIES
+            # First a session on another day than the athlete's goes to a free
+            # training day of its week. The guard alone took the session and
+            # left the rest day the writer had put there: an empty week
+            # (ai-trainer-ops#438).
+            merged, move_reasons = training_day_moves.onto_training_days(
+                merged,
+                training_days=user.training_days,
+                no_data_yet=no_data_yet,
+                today=today,
+                protected=protected,
+                closed=settled | plan_commitments.committed_dates(commitments),
+                allows=lambda day: not day_violates_constraint(day, constraints),
             )
+            guard_reasons.update(move_reasons)
             merged, rest_reasons = rest_days.guard(
                 merged,
                 training_days=user.training_days,
-                no_data_yet=int(activities or 0) < plan_inputs.COLD_START_ACTIVITIES,
+                no_data_yet=no_data_yet,
                 today=today,
                 protected=protected,
                 # Nothing stored before this write: the sign-up plan, whose
