@@ -105,7 +105,7 @@ def test_torque_work_while_it_hurts_is_a_departure():
 def test_pain_keeps_intensity_and_no_day_easy():
     pain = StatedState(KIND_INJURY, MONDAY, None, said_on=MONDAY)
 
-    assert plan_priors._covered_by_states([pain], MONDAY) == set()
+    assert plan_priors.covered_by_states([pain], MONDAY) == set()
     assert not [
         d
         for d in plan_priors.find_prior_departures(

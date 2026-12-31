@@ -191,7 +191,7 @@ def test_an_open_fever_holds_sessions_while_open_and_the_usual_return_after():
 def test_the_taper_does_not_ask_for_intensity_inside_the_longer_return():
     week = StatedState(KIND_FEVER, MONDAY, MONDAY + timedelta(days=6), MONDAY)
 
-    covered = plan_priors._covered_by_states([week], MONDAY)
+    covered = plan_priors.covered_by_states([week], MONDAY)
 
     assert max(covered) == MONDAY + timedelta(days=6 + LONG_RETURN_DAYS)
 

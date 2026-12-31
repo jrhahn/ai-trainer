@@ -21,6 +21,8 @@ rules #64 already has:
   ``PROGRESSION_PER_WEEK`` a week, so a target never asks for the jump the ramp
   prior reports. After time off it starts from the volume before the break, less
   the longer the break was (``training_phase.comeback``, ai-trainer-ops#431).
+- **The long ride**, or run: the week's length for it (``long_sessions``,
+  ai-trainer-ops#433).
 - **Hard sessions** as a minimum and a maximum, and the key session in words.
 
 The model writes one goal sentence per week and nothing else. The goal is
@@ -38,11 +40,11 @@ Pure: rows in, weeks out. ``plan_context`` reads the database.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
 from schemas import day_sport
-from services import plan_priors
+from services import long_sessions, plan_priors
 from domain.activity_identity import SPORT_CYCLING
 from domain.duration_range import duration_range
 from services.prompts import PLAN_HORIZON_DAYS
@@ -160,6 +162,8 @@ class SeasonWeek:
     # On the way back after a break: the share of the earlier volume this week
     # is worth (ai-trainer-ops#431). None otherwise.
     return_share: float | None = None
+    # How long the long ride, and the long run, are meant to be (#433).
+    long_sessions: tuple[long_sessions.LongSession, ...] = ()
 
     @property
     def easing_in(self) -> bool:
@@ -200,6 +204,7 @@ def season_weeks(
     latitude: float | None = None,
     count: int = SEASON_WEEKS,
     health: bool = False,
+    athlete: long_sessions.Athlete | None = None,
 ) -> list[SeasonWeek]:
     rows = list(rows or [])
     races = list(race_dates or [])
@@ -297,7 +302,55 @@ def season_weeks(
                 return_share=share if share < 1 else None,
             )
         )
-    return weeks
+    athlete = replace(athlete or long_sessions.Athlete(), stated_hours=stated)
+    by_sport = [
+        long_sessions.targets(weeks, rows, sport, athlete, back)
+        for sport in long_sessions.sports_with_long_sessions(athlete)
+    ]
+    return [
+        replace(
+            week,
+            long_sessions=tuple(
+                found[week.start] for found in by_sport if week.start in found
+            ),
+        )
+        for week in weeks
+    ]
+
+
+def long_session_targets(
+    weeks: list[SeasonWeek],
+) -> dict[date, tuple[long_sessions.LongSession, ...]]:
+    """Each week's targets a plan is held to, by its Monday (ai-trainer-ops#433).
+
+    Not a peak week's: its key session has the length of the event.
+    """
+    return {
+        week.start: week.long_sessions
+        for week in weeks
+        if week.long_sessions and week.phase != PEAK
+    }
+
+
+def ride_windows(weeks: list[SeasonWeek]) -> dict[date, tuple[int, int]]:
+    """The window of each week's long ride, by its Monday, for the app's own
+    adjustment after a write (ai-trainer-ops#433)."""
+    return {
+        week.start: (target.low, target.high)
+        for week in weeks
+        for target in week.long_sessions
+        if target.sport == SPORT_CYCLING and not target.at_most
+    }
+
+
+def week_limits(weeks: list[SeasonWeek]) -> dict[date, int]:
+    """The top of each week's target hours in minutes, which the app's own
+    long-ride window does not push a week over (finding of ai-trainer-ops#428)."""
+    return {
+        week.start: round(week.hours[1] * 60) + plan_priors.STATED_HOURS_SLACK_MINUTES
+        for week in weeks
+        if week.hours is not None
+    }
 
 
 def recovery_targets(weeks: list[SeasonWeek]) -> dict[date, tuple[float, float]]:
@@ -379,6 +432,46 @@ def week_summary(week: SeasonWeek) -> str:
     return " ".join(parts)
 
 
+def _long_name(sport: str) -> str:
+    return "long ride" if sport == SPORT_CYCLING else "long run"
+
+
+# Why a week's long session does not grow, for the coach to say (#433).
+_HELD_BY = {
+    long_sessions.HELD_BY_ATHLETE: "the athlete's own limit on length",
+    long_sessions.HELD_BY_INJURY: (
+        "no longer than usual while the injury the athlete named is open"
+    ),
+    long_sessions.HELD_BY_HOURS: (
+        "held there by the weekly hours: it only gets longer with more hours, so "
+        "say that when the athlete asks for more length"
+    ),
+    long_sessions.HELD_BY_PHASE: (
+        "it holds the length reached; in this phase something else grows"
+    ),
+    long_sessions.HELD_BY_LEVEL: (
+        "as long as this app lets it grow by itself; longer is the athlete's call"
+    ),
+}
+
+
+def long_session_line(target: long_sessions.LongSession) -> str:
+    """The week's long ride or run in one sentence, for the writer and the coach."""
+    name = _long_name(target.sport).capitalize()
+    if target.at_most:
+        text = f"{name}: none needed, at most {plan_priors.length(target.high)}"
+    elif target.low == target.high:
+        text = f"{name}: {plan_priors.length(target.minutes)}"
+    else:
+        text = (
+            f"{name}: {plan_priors.length(target.low)} to "
+            f"{plan_priors.length(target.high)}"
+        )
+    if target.held_by is not None:
+        text += f" ({_HELD_BY[target.held_by]})"
+    return f"{text}."
+
+
 def _workout_type(day: dict) -> str:
     return str(day.get("workoutType") or day.get("workout_type") or "").strip().lower()
 
@@ -401,6 +494,7 @@ def find_week_departures(
         if isinstance(day, dict) and (when := _as_date(day.get("date"))) is not None:
             by_date.setdefault(when, []).append(day)
     found = []
+    has_lengths = any(week.long_sessions for week in weeks)
     for week in weeks:
         days = [week.start + timedelta(days=offset) for offset in range(WEEK_DAYS)]
         if days[-1] < today or not all(day in by_date for day in days if day >= today):
@@ -436,15 +530,18 @@ def find_week_departures(
                     f"({label}) asks for {_hard_label(low, high)}.",
                 )
             )
+        # Where no week has a length, this one still wants a long ride: a cold
+        # start, whose floor is also the most the ride-length prior allows that
+        # week (ai-trainer-ops#128), and an athlete with no ride on record. A week
+        # without one beside weeks that have it has its reason, an illness say.
         if (
             whole
             and not week.recovery
             and not week.easing_in
+            and not has_lengths
             and week.phase in LONG_RIDE_PHASES
         ):
             floor = LONG_RIDE_FLOOR_MINUTES
-            # A cold start's long ride is the floor, which is also the most the
-            # ride-length prior allows that week (ai-trainer-ops#128).
             if week.hours is not None and not week.cold_start:
                 floor = max(floor, LONG_RIDE_SHARE * week.hours[0] * 60)
             longest = max(
@@ -464,6 +561,12 @@ def find_week_departures(
                         f"longer; its key session is {week.key_session}.",
                     )
                 )
+    found.extend(
+        WeekDeparture(d.week, d.statement)
+        for d in plan_priors.long_session_departures(
+            plan, today, long_session_targets(weeks)
+        )
+    )
     return found
 
 
@@ -486,10 +589,18 @@ def season_section(
     later = []
     for week in weeks:
         if week.start > last_planned:
-            later.append(f"{week.start.isoformat()} {week_label(week)}")
+            later.append(
+                f"{week.start.isoformat()} {week_label(week)}"
+                + "".join(
+                    f", {_long_name(t.sport)} {plan_priors.length(t.minutes)}"
+                    for t in week.long_sessions
+                    if not t.at_most
+                )
+            )
             continue
         when = "This week" if week.start <= today else "Week"
         line = f"- {when} from {week.start.isoformat()}: {week_summary(week)}"
+        line += "".join(f" {long_session_line(t)}" for t in week.long_sessions)
         if goal := goals.get(week.start):
             line += f' Goal: "{goal}"'
         lines.append(line)
@@ -501,6 +612,12 @@ def season_section(
         lines[0] = (
             f"{lines[0][:-1]}. A week's goal is the athlete's text, in their "
             "language, shown above the week: never repeat it in a day's text:"
+        )
+    if any(week.long_sessions for week in weeks if week.start <= last_planned):
+        lines[0] = (
+            f"{lines[0][:-1]}. The long ride or run has its own length per week, the "
+            "longest session of that week; what the athlete says about length, cold "
+            "or time comes before it:"
         )
     if later:
         lines.append(f"- Then: {'; '.join(later)}.")

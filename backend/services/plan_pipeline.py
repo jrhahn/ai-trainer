@@ -43,6 +43,7 @@ from services import plan_commitments
 from services import plan_context
 from services import plan_priors
 from services import run_durability
+from services import season_plan
 from services import stale_mentions
 from services import training_day_moves
 from services import training_phase
@@ -1607,22 +1608,58 @@ async def _with_long_ride_windows(
         return plan
     now = date.fromisoformat(today)
     weeks = await plan_context.season_weeks_for_user(db, user.id, now)
+    windows = season_plan.ride_windows(weeks)
     return ride_terrain.with_long_ride_windows(
         plan,
         widen=widen,
         days=day_names,
         window=ride_terrain.long_ride_window(rides, today=now),
+        targets=windows,
+        week_limits=season_plan.week_limits(weeks),
         light_weeks=frozenset(
             week.start
             for week in weeks
             if week.recovery
             or week.phase in LIGHT_WEEK_PHASES
             or week.return_share is not None
+            # Where the season gives the long ride a length, a week without one
+            # has a reason, an illness say (ai-trainer-ops#433).
+            or (
+                windows
+                and week.start not in windows
+                and week.phase != training_phase.HEALTH
+            )
         ),
         weekly_minutes=round(user.weekly_hours * 60) if user.weekly_hours else None,
         done_minutes=plan_priors.recorded_minutes_by_date(rides, now),
         today=now,
     )
+
+
+def _open_where_a_session_left(
+    written: list[dict], moved: list[dict]
+) -> set[tuple[str, int]]:
+    """The sessions of the weeks in which one left its day, for the second look at
+    the long ride.
+
+    The long-ride window is set on the plan as written. A ride that then moves
+    from a day off to a training day (ai-trainer-ops#438) came after that: a
+    Friday ride kept its length on Saturday, below the week's target, and one
+    that was long enough on Friday kept Saturday's short, before a weekday cut
+    it to two hours (ai-trainer-ops#433).
+    """
+
+    def week(day: dict) -> date:
+        when = date.fromisoformat(str(day["date"])[:10])
+        return when - timedelta(days=when.weekday())
+
+    sessions = {_key(d) for d in moved if not rest_days.is_rest(d)}
+    left = {
+        week(d)
+        for d in written
+        if d.get("date") and not rest_days.is_rest(d) and _key(d) not in sessions
+    }
+    return {_key(d) for d in moved if d.get("date") and week(d) in left}
 
 
 def _to_canonical_day(day: dict) -> dict:
@@ -1839,6 +1876,7 @@ async def _enforce_and_persist(
             # training day of its week. The guard alone took the session and
             # left the rest day the writer had put there: an empty week
             # (ai-trainer-ops#438).
+            written = merged
             merged, move_reasons = training_day_moves.onto_training_days(
                 merged,
                 training_days=user.training_days,
@@ -1860,6 +1898,21 @@ async def _enforce_and_persist(
                 first_plan=not current_plan,
             )
             guard_reasons.update(rest_reasons)
+            if source.trigger in LONG_RIDE_WRITERS:
+                merged = await _with_long_ride_windows(
+                    db,
+                    user,
+                    merged,
+                    asked=_open_where_a_session_left(written, merged)
+                    & {_key(d) for d in merged if str(d.get("date")) not in protected}
+                    & (asked | set(move_reasons)),
+                    # What stood on the day a session came to says nothing about
+                    # whether that session was cut.
+                    base_by_key={
+                        k: d for k, d in base_by_key.items() if k not in move_reasons
+                    },
+                    today=today,
+                )
             # A day the athlete prefers over another gets the week's key or long
             # session first (ai-trainer-ops#204), on the same days the rest-day
             # rule may change.

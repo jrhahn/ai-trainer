@@ -22,14 +22,17 @@ import inspect
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import crud
 import schemas
 from domain import efficiency_factor
+from domain.athlete_states import KIND_INJURY, effective_end
 from services import (
     goal_progress,
+    long_sessions,
+    plan_constraints,
     plan_priors,
     run_durability,
     season_plan,
@@ -241,6 +244,44 @@ async def season_weeks_for_user(
         weekly_hours=user.weekly_hours,
         latitude=await _home_latitude(db, user_id),
         health=_health_goal(user),
+        athlete=await _long_session_athlete(db, user, today),
+    )
+
+
+async def _long_session_athlete(db, user, today: date) -> long_sessions.Athlete:
+    """What holds the long ride back beside the rides themselves (ai-trainer-ops#433):
+    the athlete's words about length and days, an open illness or injury, their
+    level and sports. Read only: an expired limit is left out, not retired."""
+    constraints = [
+        schemas.AthleteAvailabilityConstraintSchema.model_validate(
+            row, from_attributes=True
+        ).model_dump(by_alias=True, mode="json")
+        for row in await crud.list_active_availability_constraints(
+            db, user.id, today=today.isoformat()
+        )
+    ]
+    states = await crud.list_relevant_states(db, user.id, today)
+    injured: set[date] = set()
+    for state in states:
+        if state.kind == KIND_INJURY:
+            day = max(state.starts_on, today)
+            while day <= effective_end(state):
+                injured.add(day)
+                day += timedelta(days=1)
+    limits, asked = long_sessions.stated_lengths(
+        today,
+        user.training_days,
+        partial(plan_constraints.day_limit_minutes, constraints=constraints),
+        partial(plan_constraints.asked_minutes, constraints=constraints),
+        season_plan.SEASON_WEEKS,
+    )
+    return long_sessions.Athlete(
+        level=user.fitness_level,
+        sports=tuple(user.sports or ()),
+        limits=limits,
+        asked=asked,
+        easy_days=plan_priors.covered_by_states(states, today),
+        injured_days=injured,
     )
 
 
@@ -325,6 +366,7 @@ async def prior_inputs(db, user_id: str, today, activity_rows: list) -> dict | N
     if user is None:
         return None
     back = training_phase.comeback(activity_rows, today)
+    weeks = await season_weeks_for_user(db, user_id, today, activity_rows)
     return {
         "weekly_hours": user.weekly_hours,
         "training_days": user.training_days,
@@ -342,10 +384,10 @@ async def prior_inputs(db, user_id: str, today, activity_rows: list) -> dict | N
         "done_minutes_by_date": plan_priors.recorded_minutes_by_date(
             activity_rows, today
         ),
-        # The recovery weeks and their hours, which a plan is held to (#419).
-        "recovery_weeks": season_plan.recovery_targets(
-            await season_weeks_for_user(db, user_id, today, activity_rows)
-        ),
+        # The recovery weeks and their hours, which a plan is held to (#419), and
+        # the length of each week's long ride or run (#433).
+        "recovery_weeks": season_plan.recovery_targets(weeks),
+        "long_sessions": season_plan.long_session_targets(weeks),
         # The calendar week before this one: a recovery week holds less (#419).
         "last_week_minutes": round(
             training_phase.load_rhythm(

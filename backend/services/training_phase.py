@@ -33,7 +33,7 @@ transition break is proposed, never imposed, and the section says so.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
 from services.plan_priors import RAMP_MIN_BASELINE_HOURS
@@ -133,9 +133,9 @@ _PHASE_GUIDANCE = {
     BASE: (
         # Not "longer weekend rides": a Mon/Wed/Fri athlete has no weekend to
         # ride on (ai-trainer-ops#235).
-        "Aerobic volume. Mostly zone 2, a longer ride each week that grows step "
-        "by step, strength work, at most one moderate tempo or sweet-spot session "
-        "a week. No VO2max blocks."
+        "Aerobic volume. Mostly zone 2, a long session at the week's target "
+        "length, which grows step by step, strength work, at most one moderate "
+        "tempo or sweet-spot session a week. No VO2max blocks."
     ),
     BUILD: (
         "Volume holds, intensity rises: two quality sessions a week (threshold, "
@@ -178,6 +178,8 @@ class Comeback:
     # The share of them this week is worth; 1 once back, for the few weeks the
     # break still pulls the average down.
     share: float
+    # The last week before the break that was trained as usual.
+    last_week: date | None = field(default=None, compare=False)
 
     def share_in(self, weeks: int) -> float:
         """The share ``weeks`` from now, with each week until then trained."""
@@ -283,6 +285,7 @@ def comeback(rows: Iterable[object], today: date) -> Comeback | None:
         weekly[monday] = weekly.get(monday, 0.0) + hours[day]
 
     trained: list[float] = []
+    last_week = None
     # ``settling``: weeks since the way back was done; None when on none.
     share, weeks_off, settling = 1.0, 0, None
     # The weeks in a row that did not carry the way back on.
@@ -311,14 +314,16 @@ def comeback(rows: Iterable[object], today: date) -> Comeback | None:
             settling = None
             if ridden:
                 trained = [*trained, ridden][-BEFORE_WEEKS:]
+                last_week = monday - timedelta(weeks=1)
         lately = held[-HISTORY_WEEKS:]
         if len(lately) == HISTORY_WEEKS and all(lately):
             if sum(lately) / HISTORY_WEEKS >= RAMP_MIN_BASELINE_HOURS:
                 trained, held = lately[-BEFORE_WEEKS:], []
+                last_week = monday - timedelta(weeks=1)
                 share, weeks_off = 1.0, 0
     if share == 1 and settling is None:
         return None
-    return Comeback(weeks_off, round(sum(trained) / len(trained), 1), share)
+    return Comeback(weeks_off, round(sum(trained) / len(trained), 1), share, last_week)
 
 
 def _autumn_break_taken(rows: Iterable[object], today: date) -> bool:

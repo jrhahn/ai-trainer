@@ -648,4 +648,35 @@ GUARDS: tuple[PolicyGuard, ...] = (
         moved_to="1",
         tests=("tests/test_training_monotony.py",),
     ),
+    # --- The long ride and the long run (ai-trainer-ops#433) ----------------
+    PolicyGuard(
+        target="services.long_sessions:RIDE_STEP_MINUTES",
+        decides="how much longer the long ride gets from one load week to the next",
+        moved_to="30",
+        tests=("tests/test_long_sessions_433.py",),
+    ),
+    PolicyGuard(
+        target="services.long_sessions:RUN_STEP_MINUTES",
+        decides="how much longer the long run gets from one load week to the next",
+        moved_to="20",
+        tests=("tests/test_long_sessions_433.py",),
+    ),
+    PolicyGuard(
+        target="services.long_sessions:RECOVERY_SHARE",
+        decides="how long a ride may be in a recovery week",
+        moved_to="0.9",
+        tests=("tests/test_long_sessions_433.py",),
+    ),
+    PolicyGuard(
+        target="services.long_sessions:HOURS_SHARE[cycling]",
+        decides="the share of the stated hours the long ride may grow to",
+        moved_to="0.8",
+        tests=("tests/test_long_sessions_433.py",),
+    ),
+    PolicyGuard(
+        target="services.long_sessions:OUTLIER_STEPS",
+        decides="how far one single long day moves the usual length",
+        moved_to="8",
+        tests=("tests/test_long_sessions_433.py",),
+    ),
 )

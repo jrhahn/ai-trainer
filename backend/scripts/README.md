@@ -22,6 +22,7 @@ script's docstring says otherwise.
 | `export_openapi.py` | Prints the API's OpenAPI schema | `npm run types:api` and `types:api:check` (`frontend/scripts/api-types.mjs`) |
 | `generate_admin_totp.py` | Generates an `ADMIN_TOTP_SECRET` and the QR code to enrol it | by hand, once per deployment (`docs/security.md`) |
 | `ingest_cycling_science.py` | Builds the cycling-science knowledge base | by hand (`docs/update_rag.md`) |
+| `periodisation_sim.py` | Plays sixteen weeks of the season frame forward for synthetic athletes: phase, target hours, long ride, load (ai-trainer-ops#428). No model, no database | by hand; `tests/test_periodisation_sim_428.py` |
 | `plan_claim_prose.py` | Reads a reply's prose for a claimed plan change; the scenario judge since the coach checks its own `claims.planChanged` (ai-trainer-ops#266) | `coach_scenarios.py` |
 | `plan_behaviour_report.py` | How the coach's plans behave over weeks | the operator's weekly model reports; `coach_week_digest.py` |
 | `probe_implicit_cache.py` | Asks the live Gemini API whether the coach prompt's fixed prefix is served from Google's implicit cache (ai-trainer-ops#538, restored for #257) | by hand, with `GEMINI_API_KEY`, at a model change or a pricing change |
