@@ -85,8 +85,13 @@ def test_a_fever_turns_every_session_into_rest_with_the_reason():
         plan, [_state(KIND_FEVER, MONDAY)], today=MONDAY, done=set()
     )
 
-    # An open fever holds ten days from its last mention (OPEN_ILLNESS_DAYS).
-    assert [planned_minutes(d) for d in guarded] == [0, 0, 75]
+    # An open fever holds ten days from its last mention (OPEN_ILLNESS_DAYS);
+    # the first session after it is short (ai-trainer-ops#446).
+    assert [planned_minutes(d) for d in guarded] == [
+        0,
+        0,
+        illness_guard.SHORT_MINUTES,
+    ]
     assert guarded[0]["description"] == illness_guard.FEVER_REASON
     assert guarded[0]["workoutPurpose"] == illness_guard.FEVER_PURPOSE
     assert guarded[0]["keyFocusPoints"] == list(illness_guard.FEVER_FOCUS)
@@ -94,6 +99,7 @@ def test_a_fever_turns_every_session_into_rest_with_the_reason():
     assert reasons == {
         (plan[0]["date"], 0): illness_guard.FEVER_REASON,
         (plan[1]["date"], 0): illness_guard.FEVER_REASON,
+        (plan[2]["date"], 0): illness_guard.PROVISIONAL_DESCRIPTION,
     }
 
 
@@ -200,23 +206,29 @@ def test_fever_wins_over_an_illness_on_the_same_day():
 # --- The guard ends with the illness -----------------------------------------
 
 
-@pytest.mark.parametrize("kind", [KIND_FEVER, KIND_ILL])
-def test_the_guard_ends_when_the_illness_ends(kind):
+def test_the_guard_ends_when_an_illness_without_fever_ends():
     """Well again yesterday: today's sessions are the athlete's, and the easy
-    days after stay a prior, not a guard."""
+    days after stay a prior, not a guard. After a fever they are one
+    (``test_fever_way_back_446``)."""
     plan = [_hard(MONDAY, 0), _hard(MONDAY, 1)]
-    over = _state(kind, MONDAY - timedelta(days=4), MONDAY - timedelta(days=1))
+    over = _state(KIND_ILL, MONDAY - timedelta(days=4), MONDAY - timedelta(days=1))
 
     assert illness_guard.guard(plan, [over], today=MONDAY, done=set()) == (plan, {})
 
 
 def test_the_guard_holds_up_to_a_stated_end_and_not_after():
-    plan = [_hard(MONDAY, 0), _hard(MONDAY, 2), _hard(MONDAY, 3)]
+    # Three days of fever, three easy days after, then the plan as it was.
+    plan = [_hard(MONDAY, 0), _hard(MONDAY, 2), _hard(MONDAY, 3), _hard(MONDAY, 6)]
     until = _state(KIND_FEVER, MONDAY, MONDAY + timedelta(days=2))
 
     guarded, _ = illness_guard.guard(plan, [until], today=MONDAY, done=set())
 
-    assert [planned_minutes(d) for d in guarded] == [0, 0, 75]
+    assert [planned_minutes(d) for d in guarded] == [
+        0,
+        0,
+        illness_guard.SHORT_MINUTES,
+        75,
+    ]
 
 
 @pytest.mark.parametrize("kind", [KIND_TIRED, KIND_CLEARANCE])
@@ -408,8 +420,9 @@ async def test_a_failed_guard_write_costs_the_write_not_the_reply(
 @pytest.mark.parametrize(
     ("said", "soon_text"),
     [
-        # The fever's rest day comes back easy inside the easy days.
-        ("Ich habe Fieber.", illness_return.EASY_DESCRIPTION),
+        # The fever's rest day comes back easy, and short as one of the first
+        # sessions after it (ai-trainer-ops#446).
+        ("Ich habe Fieber.", illness_guard.RETURN_DESCRIPTION),
         # The cold's easy session is easy already: it stays.
         ("Ich bin erkältet.", illness_guard.EASY_DESCRIPTION),
     ],
@@ -451,7 +464,8 @@ async def test_well_again_gives_back_what_the_guard_took(
         soon, later = (await crud.get_training_plan(db, user_id)).plan
     assert soon["workoutType"] == "recovery"
     assert soon["description"] == soon_text
-    assert planned_minutes(soon) == 75
+    fever = soon_text == illness_guard.RETURN_DESCRIPTION
+    assert planned_minutes(soon) == (illness_guard.SHORT_MINUTES if fever else 75)
     assert (later["workoutType"], later["title"]) == ("vo2max", "VO2 max 5x4")
 
 
@@ -524,7 +538,9 @@ def test_an_open_fever_rests_ten_days_from_its_last_mention_and_no_more():
         plan, [_state(KIND_FEVER, MONDAY)], today=MONDAY, done=set()
     )
 
-    assert [planned_minutes(d) for d in guarded] == [0] * OPEN_ILLNESS_DAYS + [75]
+    assert [planned_minutes(d) for d in guarded] == [0] * OPEN_ILLNESS_DAYS + [
+        illness_guard.SHORT_MINUTES
+    ]
     assert "well again" in illness_guard.FEVER_REASON
 
 

@@ -111,6 +111,26 @@ def local_date(moment: datetime, timezone_name: str | None = None) -> date:
     return moment.astimezone(app_timezone(timezone_name)).date()
 
 
+def week_span(monday: date) -> str:
+    """The calendar week from ``monday``, both ends named.
+
+    Told only the Monday, a reader can count the weekend before it in, or leave the
+    week's own weekend out (ai-trainer-ops#445).
+    """
+    return f"from Monday {monday} to Sunday {monday + timedelta(days=6)}"
+
+
+def training_week_label(raw_date: object, week_labels: dict[date, str] | None) -> dict:
+    """``{"trainingWeek": ...}`` for a plan day whose week the season plan names,
+    else nothing. ``week_labels`` is by the week's Monday (``season_plan``)."""
+    try:
+        when = date.fromisoformat(str(raw_date))
+    except ValueError:
+        return {}
+    label = (week_labels or {}).get(when - timedelta(days=when.weekday()))
+    return {"trainingWeek": label} if label else {}
+
+
 def written_on_stamp(day: date) -> str:
     """The day an earlier chat message was written, for the history the coach
     reads. Without it an athlete's "heute Krafttraining, morgen frei" from the
@@ -192,7 +212,10 @@ def activity_date_anchor(raw_date: object, today: date | None = None) -> str:
 
 
 def plan_window_calendar(
-    start: date, days: int, training_days: list[str] | None = None
+    start: date,
+    days: int,
+    training_days: list[str] | None = None,
+    week_labels: dict[date, str] | None = None,
 ) -> str:
     """List the dates a planner may fill, each already carrying its weekday.
 
@@ -210,6 +233,10 @@ def plan_window_calendar(
     profile the writer kept them in most weeks and missed them in about every
     third plan: a rest day on Thursday, a session on Friday
     (ai-trainer-ops#438).
+
+    With ``week_labels`` each date says which week of the season plan it is in: a
+    writer who has only the Mondays can end a recovery week before its weekend
+    (ai-trainer-ops#445).
     """
     allowed = {day.lower() for day in training_days or [] if isinstance(day, str)}
     lines = []
@@ -224,6 +251,9 @@ def plan_window_calendar(
                 if weekday.lower() in allowed
                 else ": no training day, rest"
             )
+        week = training_week_label(current.isoformat(), week_labels).get("trainingWeek")
+        if week:
+            kind += f"; {week}" if kind else f": {week}"
         lines.append(f"- {current.isoformat()} ({weekday}{suffix}){kind}")
     return (
         "The dates you are planning, with the weekday of each — use these and "
@@ -259,7 +289,9 @@ def plan_session_labels(session_index: int, session_count: int, time_of_day) -> 
 
 
 def annotate_plan_days(
-    plan: list[dict] | None, today: date | None = None
+    plan: list[dict] | None,
+    today: date | None = None,
+    week_labels: dict[date, str] | None = None,
 ) -> list[dict] | None:
     """Return each plan session merged with its date and within-day anchors.
 
@@ -290,6 +322,7 @@ def annotate_plan_days(
             {
                 **day,
                 **plan_day_date_labels(day.get("date"), today),
+                **training_week_label(day.get("date"), week_labels),
                 **plan_session_labels(
                     index,
                     counts[date_key],

@@ -3773,7 +3773,7 @@ def as_read(raw: dict, today: date) -> Result:
     updates = list(raw.get("plan_updates") or [])
     claims = raw.get("claims") or {}
     offered = bool(updates) and change_mode.proposes(
-        raw.get("change_mode"), claims.get("plan_changed")
+        raw.get("change_mode"), claims.get("plan_changed"), reply
     )
     seen = reply
     if updates and not offered:

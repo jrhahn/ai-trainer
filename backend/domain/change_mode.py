@@ -31,19 +31,6 @@ def change_mode_of(value: object) -> str | None:
     return None
 
 
-def proposes(mode: str | None, plan_changed_claim: bool | None) -> bool:
-    """Whether the reply's plan updates are offered rather than entered.
-
-    Only a reply that says ``proposed`` offers them. One that left the field
-    out is entered, as every reply was before the field existed. A reply
-    that says ``proposed`` and also claims the plan changed (``claims.
-    planChanged``) has told the athlete it is entered: it is entered, so the
-    reply's words hold, and no button under "Hab ich eingetragen" offers to
-    enter it a second time.
-    """
-    return mode == PROPOSED and plan_changed_claim is not True
-
-
 # Who asks leave: "Soll ich ...", "Möchtest du, dass ich ...", "Shall I ...".
 _ASKS_LEAVE = re.compile(
     r"\b(?:soll(?:en)?\s+(?:ich|wir)|möchtest\s+du,?\s+dass\s+ich"
@@ -179,6 +166,56 @@ _SAYS_ENTERED = re.compile(
     r"|switched|cleared)\b",
     re.IGNORECASE,
 )
+
+
+# A change put to the athlete, not reported: "Lass uns Samstag auf 60 Minuten
+# kürzen", "Passt das für dich?", "How does that sound?".
+_OFFERS = re.compile(
+    r"\blass(?:t)?\s+uns\b|\b(?:wollen|sollen|könnten|können)\s+wir\b"
+    r"|\bich\s+(?:würde|schlage)\b|\bwürde\s+ich\b|\bschlage\s+ich\b|\bmein\s+vorschlag\b"
+    r"|\bwie\s+(?:fühlt\s+sich|klingt|wäre)\b|\b(?:passt|klingt|wäre)\s+das\b[^.!\n]*\?"
+    r"|\blet['’]?s\b|\blet\s+us\b|\bi(?:['’]d|\s+would)\s+(?:suggest|propose|recommend)\b"
+    r"|\bi\s+(?:suggest|propose)\b|\bhow\s+(?:does\s+that|about|would)\b"
+    r"|\b(?:does|would)\s+that\s+(?:work|suit|sound)\b",
+    re.IGNORECASE,
+)
+# Says the change is made, in words ``_SAYS_ENTERED`` does not look for.
+_SAYS_MADE = re.compile(
+    r"\b(?:ist|sind|steht|stehen|hast|is|are)\s+(?:\w+\s+)?(?:jetzt|nun|now)\b"
+    r"|\b(?:jetzt|nun|now)\s+(?:ist|sind|steht|stehen|is|are)\b"
+    r"|\b(?:gekürzt|verkürzt|verlängert|reduziert|angepasst|geändert|umgestellt"
+    r"|verschoben|verlegt|getauscht|gestrichen|ersetzt|umgewandelt|umgeplant)\b"
+    r"|\b(?:i|we)(?:['’]ve|\s+have)\s+(?:\w+\s+)?cut\b"
+    r"|\b(?:shortened|reduced|adjusted|changed|moved|swapped|replaced|cancell?ed)\b"
+    r"|\berledigt\b|\bdone\b",
+    re.IGNORECASE,
+)
+
+
+def only_offers(reply: str) -> bool:
+    """Whether ``reply`` puts its change to the athlete and nowhere says that it
+    is made (ai-trainer-ops#447)."""
+    return bool(
+        (_OFFERS.search(reply) or _ASKS_LEAVE.search(reply))
+        and not _SAYS_ENTERED.search(reply)
+        and not _SAYS_MADE.search(reply)
+    )
+
+
+def proposes(mode: str | None, plan_changed_claim: bool | None, reply: str) -> bool:
+    """Whether the reply's plan updates are offered rather than entered.
+
+    Only a reply that says ``proposed`` offers them. One that left the field
+    out is entered, as every reply was before the field existed. A reply
+    that says ``proposed`` and also claims the plan changed (``claims.
+    planChanged``) contradicts itself, and its words decide, for they are what
+    the athlete reads: "Lass uns Samstag auf 60 Minuten anpassen, wie fühlt sich
+    das an?" offers (ai-trainer-ops#447). Anything else is entered, so no button
+    under "Hab ich eingetragen" offers to enter it a second time.
+    """
+    if mode != PROPOSED:
+        return False
+    return plan_changed_claim is not True or only_offers(reply)
 
 
 def without_leave_question(

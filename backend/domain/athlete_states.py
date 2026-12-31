@@ -1187,6 +1187,13 @@ def return_days(kind: str, starts_on: date, ends_on: date | None) -> int:
     return RETURN_EASY_DAYS if is_ill(kind) else 0
 
 
+def return_window(state: StatedState) -> tuple[date, date]:
+    """The first and the last easy day after an illness (ai-trainer-ops#446)."""
+    end = effective_end(state)
+    back = return_days(state.kind, state.starts_on, state.ends_on)
+    return end + timedelta(days=1), end + timedelta(days=back)
+
+
 def still_relevant(state: StatedState, today: date) -> bool:
     """Whether a state still says anything about the plan from ``today``."""
     end = effective_end(state)

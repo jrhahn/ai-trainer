@@ -167,6 +167,11 @@ def _as_rest(day: dict, reason: str) -> dict:
     }
 
 
+def rested(day: dict, reason: str) -> dict:
+    """``day`` as a rest day, its words saying ``reason``."""
+    return _as_rest(day, reason)
+
+
 def off_day(day: dict) -> dict:
     """``day`` as the rest day a day that is no training day is."""
     return _as_rest(day, OFF_DAY_REASON)

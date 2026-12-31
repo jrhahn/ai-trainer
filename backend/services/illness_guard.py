@@ -24,11 +24,20 @@ the warning sign's hold (``clearance_hold``):
   within a month of symptom onset, and the return is a doctor's decision. A
   hard session becomes an easy one, as for an illness without fever.
 
+* **The way back from a fever** (ai-trainer-ops#446): the days after it, as many
+  as ``athlete_states.return_days`` counts, hold no intensity, and the first
+  ``FIRST_SESSIONS`` sessions in them are at most ``SHORT_MINUTES`` long. A
+  return starts short and easy and grows from there; the two numbers are the
+  app's cautious heuristic, not a finding. While the fever lasts, its end is an
+  assumption, and the sessions after it say so (``PROVISIONAL_DESCRIPTION``).
+  Gym work waits as rest until the first sessions are over.
+
 Every day the guard changes carries the not-a-doctor line as a focus point
 (``medical_line``, the owner's rule of 2026-12-20): the rule is caution, not a
 diagnosis or a treatment.
 
-The easy days after the illness stay a prior, and so does every other state.
+The easy days after an illness without fever stay a prior, and so does every
+other state.
 Like the hold, the guard runs in every write but the athlete's own edit, last,
 and a day done or ridden stays as it is. Pure: the caller loads the states and
 says which days are done.
@@ -43,7 +52,7 @@ from datetime import date, timedelta
 
 import schemas
 from domain import athlete_states, medical_line
-from domain.plan_day import INTENSITY_TYPES
+from domain.plan_day import INTENSITY_TYPES, planned_minutes
 from domain.plan_day import workout_type as _workout_type
 from services import rest_days
 
@@ -76,8 +85,46 @@ MONO_FOCUS = (
     "Before hard training comes back: a doctor's OK",
     medical_line.FOCUS,
 )
+# The first sessions after a fever (ai-trainer-ops#446): how many are kept short,
+# and how short.
+FIRST_SESSIONS = 3
+SHORT_MINUTES = 45
+RETURN_DESCRIPTION = (
+    "Easy, one of the first days after the fever: an effort you could talk "
+    "through. Stop and rest if you feel worse."
+)
+# The fever has no stated end yet: the day is a plan, not a promise.
+PROVISIONAL_DESCRIPTION = (
+    "Only if the fever is gone and you feel well: short and easy, an effort you "
+    "could talk through. If you are still ill, tell your coach and this day "
+    "becomes rest."
+)
+RETURN_FOCUS = (
+    "Chest pain, breathlessness or a racing heart: stop and see a doctor",
+    medical_line.FOCUS,
+)
+GYM_WAITS = (
+    "Gym work waits: the first sessions after a fever are short and easy. Tell "
+    "your coach when you are well again."
+)
+# Every text the way back writes.
+RETURN_TEXTS = frozenset({RETURN_DESCRIPTION, PROVISIONAL_DESCRIPTION, GYM_WAITS})
 # Fixed words, so the German is fixed too (``plan_translations.FIXED``).
 GERMAN = {
+    RETURN_DESCRIPTION: (
+        "Locker, einer der ersten Tage nach dem Fieber: so, dass du dich dabei "
+        "unterhalten könntest. Hör auf und mach Pause, wenn es dir schlechter geht."
+    ),
+    PROVISIONAL_DESCRIPTION: (
+        "Nur, wenn das Fieber weg ist und du dich gesund fühlst: kurz und locker, "
+        "so, dass du dich dabei unterhalten könntest. Bist du noch krank, sag es "
+        "deinem Coach, dann wird aus dem Tag eine Pause."
+    ),
+    RETURN_FOCUS[0]: "Brustschmerz, Atemnot oder Herzrasen: aufhören und zum Arzt",
+    GYM_WAITS: (
+        "Krafttraining wartet: Die ersten Einheiten nach dem Fieber sind kurz und "
+        "locker. Sag deinem Coach, wenn du wieder gesund bist."
+    ),
     **medical_line.GERMAN,
     MONO_DESCRIPTION: (
         "Nach Pfeifferschem Drüsenfieber nur locker: Hartes Training wartet etwa "
@@ -170,6 +217,115 @@ def mono_dates(states: list[athlete_states.StatedState], today: date) -> set[str
     )
 
 
+def _is_gym(day: dict) -> bool:
+    return schemas.day_sport(day) == "strength" or _workout_type(day) == "strength"
+
+
+def _short(day: dict) -> dict:
+    """``day`` at no more than ``SHORT_MINUTES``."""
+    minutes = min(planned_minutes(day), SHORT_MINUTES)
+    return {
+        **day,
+        "durationMinutes": minutes,
+        "durationMinMinutes": None,
+        "durationMaxMinutes": None,
+    }
+
+
+def _same(one: dict, other: dict) -> bool:
+    """The same day, an empty field and a missing one read alike."""
+    keys = one.keys() | other.keys()
+    return all(one.get(key) == other.get(key) for key in keys)
+
+
+def _longest(day: dict) -> int:
+    """The most minutes the day asks for: its window's end, if it has one."""
+    try:
+        upper = int(day.get("durationMaxMinutes") or 0)
+    except (TypeError, ValueError):
+        upper = 0
+    return max(planned_minutes(day), upper)
+
+
+def _with_easy_return(
+    plan: list[dict],
+    state: athlete_states.StatedState,
+    *,
+    today: date,
+    done: set[str],
+    held: set[str],
+) -> tuple[list[dict], dict[tuple[str, int], str]]:
+    """``plan`` with the way back from one fever: no intensity in its easy days,
+    and the first ``FIRST_SESSIONS`` sessions in them short. The sessions already
+    done count; ``held`` are the days another fever still rests."""
+    first, last = athlete_states.return_window(state)
+    if last < today:
+        return plan, {}
+    # "Well again" on the fever's first day ends it today, not yesterday.
+    provisional = state.ends_on is None or state.ends_on > today
+    result = list(plan)
+    reasons: dict[tuple[str, int], str] = {}
+    sessions = 0
+    in_window = sorted(
+        (
+            i
+            for i, day in enumerate(plan)
+            if first.isoformat() <= str(day.get("date")) <= last.isoformat()
+        ),
+        key=lambda i: schemas.session_key(plan[i]),
+    )
+    for i in in_window:
+        day = plan[i]
+        when = str(day.get("date"))
+        if rest_days.is_rest(day) or when in held:
+            continue
+        was_done = bool(day.get("completed")) or when in done
+        if was_done or when < today.isoformat():
+            # A session missed is none of the first ones.
+            sessions += was_done and not _is_gym(day)
+            continue
+        if _is_gym(day):
+            if sessions >= FIRST_SESSIONS:
+                continue
+            changed = {
+                **rest_days._as_rest(day, GYM_WAITS),
+                "keyFocusPoints": [medical_line.FOCUS],
+            }
+        else:
+            short = sessions < FIRST_SESSIONS
+            sessions += 1
+            text = (
+                PROVISIONAL_DESCRIPTION if provisional and short else RETURN_DESCRIPTION
+            )
+            changed = day
+            if is_intense(day) or day.get("intervals"):
+                changed = easy(day, text)
+            elif short and (provisional or _longest(day) > SHORT_MINUTES):
+                changed = {
+                    **{k: v for k, v in day.items() if k not in _INTENSE_KEYS},
+                    "workoutType": "recovery",
+                    "title": EASY_TITLES.get(schemas.day_sport(day), EASY_TITLE),
+                    # A longer hold's own words (glandular fever) stay.
+                    "description": day["description"]
+                    if day.get("description") == MONO_DESCRIPTION
+                    else text,
+                }
+            if changed is day:
+                continue
+            if short:
+                changed = _short(changed)
+            changed["keyFocusPoints"] = (
+                list(MONO_FOCUS)
+                if changed.get("description") == MONO_DESCRIPTION
+                else list(RETURN_FOCUS)
+            )
+        if _same(changed, day):
+            continue
+        result[i] = changed
+        reasons[schemas.session_key(day)] = str(changed["description"])
+    return result, reasons
+
+
 def guard(
     plan: list[dict],
     states: list[athlete_states.StatedState],
@@ -179,12 +335,11 @@ def guard(
 ) -> tuple[list[dict], dict[tuple[str, int], str]]:
     """``plan`` with every session in a fever turned into rest and every hard
     session in an illness without one, or in glandular fever's month, turned
-    easy, and the reason per (date, slot) for the change history."""
+    easy, then the way back from each fever, and the reason per (date, slot) for
+    the change history."""
     fever = fever_dates(states, today) - done
     mono = mono_dates(states, today) - done - fever
     ill = ill_dates(states, today) - done - fever - mono
-    if not fever and not ill and not mono:
-        return plan, {}
     result: list[dict] = []
     reasons: dict[tuple[str, int], str] = {}
     for day in plan:
@@ -205,4 +360,11 @@ def guard(
             day = {**easy(day), "keyFocusPoints": list(EASY_FOCUS)}
             reasons[schemas.session_key(day)] = EASY_DESCRIPTION
         result.append(day)
-    return result, reasons
+    held = fever_dates(states, today)
+    for state in states:
+        if state.kind == athlete_states.KIND_FEVER:
+            result, back = _with_easy_return(
+                result, state, today=today, done=done, held=held
+            )
+            reasons.update(back)
+    return (result, reasons) if reasons else (plan, {})

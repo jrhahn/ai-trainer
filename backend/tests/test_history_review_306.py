@@ -26,6 +26,7 @@ from services import (
     ai_service,
     coach_summary,
     history_review,
+    illness_guard,
     plan_context,
     plan_inputs,
     plan_maintenance,
@@ -505,6 +506,23 @@ def test_only_an_easier_day_is_explained_by_the_recovery_week(old, new, reason):
     )
     text = history_review.message(commit, THURSDAY, "English", recovery_weeks=RECOVERY)
     assert ("(recovery week)" in text) is reason
+
+
+@pytest.mark.parametrize("old", [("endurance", 120), ("tempo", 60)])
+@pytest.mark.parametrize(
+    "words",
+    [illness_guard.PROVISIONAL_DESCRIPTION, illness_guard.RETURN_DESCRIPTION],
+)
+def test_a_day_a_fever_made_easier_is_not_put_down_to_the_recovery_week(old, words):
+    """The way back from a fever shortens the same days (ai-trainer-ops#446)."""
+    commit = _commit(("2027-01-05", old, ("recovery", 45)))
+    change = commit.applied_changes[0]["new_day"]
+    change["description"] = words
+
+    text = history_review.message(commit, THURSDAY, "English", recovery_weeks=RECOVERY)
+
+    assert "- Tuesday, 5 January: recovery, 45 min" in text
+    assert "recovery week" not in text
 
 
 def test_a_day_that_lost_its_session_is_the_only_one_without_a_replacement():

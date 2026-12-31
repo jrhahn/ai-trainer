@@ -32,7 +32,13 @@ import schemas
 from domain.activity_identity import SPORT_RUNNING, SPORT_WALKING
 from domain.duration_range import duration_range
 from domain.plan_day import INTENSITY_TYPES, planned_minutes, workout_type
-from services import dropped_sessions, plan_inputs, plan_priors, summary_pipeline
+from services import (
+    dropped_sessions,
+    illness_guard,
+    plan_inputs,
+    plan_priors,
+    summary_pipeline,
+)
 from services.phase_announcement import day_and_month
 from services.plan_pipeline import PlanCommitResult
 from services.rest_days import WEEKDAYS_DE, WEEKDAYS_EN
@@ -226,6 +232,12 @@ def _same_kind(old: dict, new: dict) -> bool:
     )
 
 
+def _eased_by_illness(day: dict) -> bool:
+    """The day has the illness guard's words (ai-trainer-ops#446): the illness made
+    it easier, whatever week it stands in."""
+    return day.get("description") in illness_guard.GERMAN
+
+
 def _sessions(changes: list[dict], side: str) -> list[dict]:
     # By the kind, not the length: a race day may stand without one.
     return [
@@ -249,7 +261,7 @@ class _Line:
     on: date
     text: str
     replaced: dict | None = None
-    # Shorter or less hard: what a recovery week explains.
+    # Shorter or less hard: what a recovery week explains, unless an illness did it.
     easier: bool = False
 
 
@@ -284,7 +296,8 @@ def _day_lines(
                 f"{_described(session, language)} {instead} {_length(before, german)}"
             )
             shorter = planned_minutes(session) < planned_minutes(before)
-            lines.append(_Line(minutes, on, text, easier=shorter))
+            easier = shorter and not _eased_by_illness(session)
+            lines.append(_Line(minutes, on, text, easier=easier))
     for session in new:
         text = _described(session, language)
         replaced = old.pop(0) if old else None
@@ -293,10 +306,14 @@ def _day_lines(
         else:
             text = f"{'neu' if german else 'new'}: {text}"
         weight = _OTHER_KIND + planned_minutes(session) // 10
-        easier = replaced is not None and (
-            workout_type(session) not in (*INTENSITY_TYPES, "race")
-            if workout_type(replaced) in INTENSITY_TYPES
-            else workout_type(session) == "recovery"
+        easier = (
+            replaced is not None
+            and not _eased_by_illness(session)
+            and (
+                workout_type(session) not in (*INTENSITY_TYPES, "race")
+                if workout_type(replaced) in INTENSITY_TYPES
+                else workout_type(session) == "recovery"
+            )
         )
         lines.append(_Line(weight, on, text, replaced, easier))
     return lines

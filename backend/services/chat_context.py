@@ -308,6 +308,7 @@ class PromptSections:
             "plan_changes_section": self.writer_context.change_history,
             "plan_coherence_warnings": self.writer_context.coherence,
             "plan_commitment_notes": self.writer_context.commitments,
+            "week_labels": self.writer_context.week_labels,
             "done_minutes": self.done_minutes,
             "prior_check": self.prior_check,
             "climb_section": self.climb_section,
