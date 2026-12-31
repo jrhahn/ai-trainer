@@ -460,7 +460,9 @@
    "profileProposal": null,
    "raceOffer": {
     "date": "2026-11-25",
-    "replaces": null
+    "facts": null,
+    "replaces": null,
+    "unsure": false
    },
    "raceProposal": null,
    "response": "Noted. I moved Friday's session.",

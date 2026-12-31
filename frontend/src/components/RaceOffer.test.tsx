@@ -230,3 +230,51 @@ describe('AddRaceDialog (ai-trainer-ops#175)', () => {
     expect(mockCreate.mock.calls[0][1].startTime).toBe('09:30')
   })
 })
+
+describe('RaceOffer with what the athlete said (ai-trainer-ops#432)', () => {
+  const calendarRace = { date: '2027-04-10', kind: 'calendar' as const, eventId: 'r9' }
+
+  it('starts the form with it', async () => {
+    const user = userEvent.setup()
+    render(
+      <RaceOffer
+        date="2027-06-12"
+        facts={{ name: 'Hill Six', elevationM: 1800, durationMinutes: 360, fixedTime: true, discipline: 'mtb' }}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+    await user.click(screen.getByRole('button', { name: 'Add race' }))
+
+    await waitFor(() =>
+      expect(mockCreate).toHaveBeenCalledWith('tok', {
+        date: '2027-06-12',
+        startTime: null,
+        name: 'Hill Six',
+        distanceKm: null,
+        elevationM: 1800,
+        durationMinutes: 360,
+        fixedTime: true,
+        discipline: 'mtb',
+      }),
+    )
+  })
+
+  it('asks whether it is the race on record, and each answer has its button', async () => {
+    const user = userEvent.setup()
+    render(<RaceOffer date="2027-06-12" replaces={calendarRace} unsure />)
+
+    expect(screen.getByText(/You have a race on .*10.* Is this the same one, now on .*12.*\?/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Move' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Another race' }))
+
+    expect(screen.getByLabelText('Date')).toHaveValue('2027-06-12')
+    expect(mockUpdateEvent).not.toHaveBeenCalled()
+  })
+
+  it('does not ask when the athlete said it moves', () => {
+    render(<RaceOffer date="2027-06-12" replaces={calendarRace} />)
+
+    expect(screen.queryByRole('button', { name: 'Another race' })).not.toBeInTheDocument()
+  })
+})

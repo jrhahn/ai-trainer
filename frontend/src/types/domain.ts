@@ -185,12 +185,22 @@ export interface ChatMessage {
   capturedConstraints?: Array<{ id: string; label: string; removable: boolean }>
   // Live only: a day preference the chat kept (ai-trainer-ops#204).
   capturedDayPreferences?: DayPreference[]
-  raceProposal?: { raceDate?: string | null; raceDescription?: string | null; calendarRaces?: number } | null
+  raceProposal?: {
+    raceDate?: string | null
+    raceDescription?: string | null
+    calendarRaces?: number
+    /** One race of several is called off: only that one goes (ai-trainer-ops#432). */
+    eventId?: string | null
+  } | null
   // A race the athlete said is coming, offered for the calendar (ai-trainer-ops#175),
   // and the race it replaces when they said it moves.
   raceOffer?: {
     date: string
     replaces?: { date: string; kind: 'profile' | 'calendar'; eventId?: string | null } | null
+    /** Whether it is `replaces` on another day or one more: asked (ai-trainer-ops#432). */
+    unsure?: boolean
+    /** What else the athlete said of it. */
+    facts?: Partial<RaceEvent> | null
   } | null
   profileProposal?: {
     weeklyHours?: number | null

@@ -1,6 +1,7 @@
 import type {
   AiProvider,
   ChatMessage,
+  RaceEvent,
   DayPreference,
   PlanProposal,
   PlanRebuild,
@@ -88,6 +89,8 @@ export interface RaceProposal {
   raceDescription?: string | null
   // Upcoming calendar races that clearing removes too.
   calendarRaces?: number
+  // One race of several is called off: only that one goes (ai-trainer-ops#432).
+  eventId?: string | null
 }
 
 /** The race a moved race replaces: the profile's, or one in the calendar. */
@@ -102,6 +105,10 @@ export interface RaceOffer {
   date: string
   /** Set when the athlete said the race moves (#175, comment 5111). */
   replaces?: RaceMovedFrom | null
+  /** Whether it is `replaces` on another day or one more: asked (ai-trainer-ops#432). */
+  unsure?: boolean
+  /** What else the athlete said of it. */
+  facts?: Partial<RaceEvent> | null
 }
 
 export type CoachSawItem = NonNullable<ChatMessage['coachSaw']>[number]

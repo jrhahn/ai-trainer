@@ -379,11 +379,20 @@ def _offers_for_prompt(
         moved = race_offer.get("replaces")
         offers.append(
             f"moving the race on {moved['date']} to {race_offer['date']}"
+            + (
+                ", or adding one more race if it is another one: the athlete picks"
+                if race_offer.get("unsure")
+                else ""
+            )
             if moved
             else f"adding a race on {race_offer['date']} to the calendar"
         )
     if race_proposal:
-        offers.append("removing the race from the profile and the calendar")
+        offers.append(
+            f"removing the race on {race_proposal['race_date']}"
+            if race_proposal.get("event_id")
+            else "removing the race from the profile and the calendar"
+        )
     proposal = profile_proposal or {}
     if "weekly_hours" in proposal:
         offers.append(f"setting the weekly hours to {proposal['weekly_hours']}")

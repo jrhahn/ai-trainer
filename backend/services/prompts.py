@@ -3865,6 +3865,15 @@ def ask_trainer_system_sections(
         '{"kind": "fever" (fever or symptoms below the neck), "ill" (a cold or '
         'its first signs), "pain" (in one body part) or "none", '
         '"since"/"until": YYYY-MM-DD if said}\n'
+        # Beside the regex, which knows no proper names (ai-trainer-ops#432).
+        '- "reportedRace": only when this message names a race or event the athlete '
+        "will ride or run, or gives its day: what they said of it in the conversation "
+        '{"date": YYYY-MM-DD, "name", "distanceKm", "climbM", "hours", "fixedTime", '
+        '"discipline"}. A date without a year is the next one. A public holiday: leave '
+        '"date" out, the app works it out. Not certain which day: leave it out and '
+        "ask. The app "
+        "offers it for the calendar with a button and saves nothing before: never say "
+        "it is entered or noted.\n"
         # Entered or offered, said by the reply, enforced by the code
         # (ai-trainer-ops#391 C8): "Soll ich das so eintragen?" under a change
         # already saved read as nothing done.

@@ -1,15 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, renderHook } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { REBUILD_SETTLE_MS, usePlanAutoRebuild } from './usePlanAutoRebuild'
 import { useRaceActions } from './useRaceActions'
+import RaceOffer from '../components/RaceOffer'
 import { useAppStore } from '../store/useAppStore'
 import type { UserProfile } from '../store/useAppStore'
 import { setProfile } from '../queries/profile'
 
-const { mockChanged, mockRebuild, mockCreate, mockFetchUser } = vi.hoisted(() => ({
+const { mockChanged, mockRebuild, mockCreate, mockUpdate, mockFetchUser } = vi.hoisted(() => ({
   mockChanged: vi.fn(),
   mockRebuild: vi.fn(),
   mockCreate: vi.fn(),
+  mockUpdate: vi.fn(),
   mockFetchUser: vi.fn(),
 }))
 vi.mock('../services/ai', () => ({
@@ -17,7 +19,12 @@ vi.mock('../services/ai', () => ({
   rebuildPlanIfChanged: mockRebuild,
   refreshLoginSummary: vi.fn(),
 }))
-vi.mock('../services/user', () => ({ createRaceEvent: mockCreate, fetchCurrentUser: mockFetchUser }))
+vi.mock('../services/user', () => ({
+  createRaceEvent: mockCreate,
+  updateRaceEventRemote: mockUpdate,
+  fetchCurrentUser: mockFetchUser,
+}))
+vi.mock('../services/chatOffers', () => ({ rememberOfferAnswer: vi.fn() }))
 
 const PROFILE = { name: 'Mara', trainingGoal: 'general_fitness', sports: ['cycling'] } as UserProfile
 const RACE = { date: '2027-06-12', startTime: null, distanceKm: 90, elevationM: null }
@@ -81,5 +88,59 @@ describe('a race and the plan that follows it (ai-trainer-ops#429, #430)', () =>
 
     expect(mockRebuild).toHaveBeenCalledTimes(1)
     expect(useAppStore.getState().planRebuilding).toBe(false)
+  })
+})
+
+describe('a race accepted from the chat (ai-trainer-ops#432)', () => {
+  function Chat({ moved }: { moved: boolean }) {
+    usePlanAutoRebuild()
+    return (
+      <RaceOffer
+        date={RACE.date}
+        facts={{ name: 'Hill Six' }}
+        replaces={moved ? { date: '2027-05-01', kind: 'calendar', eventId: 'r1' } : null}
+      />
+    )
+  }
+
+  it.each([
+    ['race', false],
+    ['race', true],
+    ['unrecorded', false],
+    ['unrecorded', true],
+  ])('rebuilds the plan once for the reason "%s" (moved: %s)', async (reason, moved) => {
+    let news = false
+    mockChanged.mockImplementation(async () => ({ changed: news, reasons: news ? [reason] : [], rebuildsLeft: 6 }))
+    mockRebuild.mockImplementation(async () => {
+      news = false
+      return { rebuilt: true, reasons: [reason], plan: [{ date: '2027-01-02', workoutType: 'rest', title: 'Rest' }] }
+    })
+    const store = async () => {
+      news = true
+      return { id: 'r1', ...RACE }
+    }
+    mockCreate.mockImplementation(store)
+    mockUpdate.mockImplementation(store)
+    mockFetchUser.mockResolvedValue({ profile: { ...PROFILE, trainingGoal: 'race', raceDate: RACE.date } })
+    setProfile(PROFILE)
+    useAppStore.setState({
+      authToken: 'tok',
+      isOnboarded: true,
+      raceEvents: moved ? [{ id: 'r1', ...RACE, date: '2027-05-01' }] : [],
+    })
+    render(<Chat moved={moved} />)
+    await settle()
+    expect(mockRebuild).not.toHaveBeenCalled()
+
+    if (moved) {
+      fireEvent.click(screen.getByRole('button', { name: 'Move' }))
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Add race' }))
+    }
+    await settle(4 * REBUILD_SETTLE_MS)
+
+    expect(moved ? mockUpdate : mockCreate).toHaveBeenCalledTimes(1)
+    expect(mockRebuild).toHaveBeenCalledTimes(1)
   })
 })

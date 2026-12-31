@@ -73,6 +73,8 @@ async def test_the_offer_is_stored_with_the_reply_and_comes_back_with_the_histor
         "raceOffer": {
             "date": moved_to,
             "replaces": {"date": race_day, "kind": "profile", "eventId": None},
+            "unsure": False,
+            "facts": None,
         },
         "resolved": {},
     }
@@ -133,6 +135,7 @@ async def test_a_race_proposal_is_stored_in_the_response_shape(
             "raceDate": "2027-05-13",
             "raceDescription": "80km 4000hm",
             "calendarRaces": 0,
+            "eventId": None,
         }
     )
 
@@ -160,11 +163,17 @@ def test_every_kind_of_offer_is_stored_camel_case():
 
     stored = coach_chat.offers_for_storage(captured)
 
-    assert stored["raceOffer"] == {"date": "2027-01-17", "replaces": None}
+    assert stored["raceOffer"] == {
+        "date": "2027-01-17",
+        "replaces": None,
+        "unsure": False,
+        "facts": None,
+    }
     assert stored["raceProposal"] == {
         "raceDate": "2027-05-13",
         "raceDescription": None,
         "calendarRaces": 2,
+        "eventId": None,
     }
     assert stored["profileProposal"]["weeklyHours"] == 6
     assert stored["profileProposal"]["ftp"] == 250

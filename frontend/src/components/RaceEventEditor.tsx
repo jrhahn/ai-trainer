@@ -43,7 +43,7 @@ export default function RaceEventEditor({
     setRemoving(true)
     setError(null)
     try {
-      await remove(event)
+      await remove(event.id)
       if (races.length <= 1) onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not remove race event')

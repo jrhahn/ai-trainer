@@ -40,10 +40,10 @@ export function useRaceActions() {
     return saved
   }
 
-  const remove = async (event: RaceEvent): Promise<void> => {
+  const remove = async (id: string): Promise<void> => {
     if (!authToken) return
-    await deleteRaceEventRemote(authToken, event.id)
-    removeRaceEvent(event.id)
+    await deleteRaceEventRemote(authToken, id)
+    removeRaceEvent(id)
     followProfile(authToken)
   }
 
