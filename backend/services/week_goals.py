@@ -40,8 +40,8 @@ async def ensure_week_goals(
         return goals
     profile = schemas.UserProfileSchema.from_user(user).model_dump(by_alias=True)
     race_events = [
-        {"date": e.date, "distanceKm": e.distance_km, "elevationM": e.elevation_m}
-        for e in await crud.get_race_events(db, user.id)
+        {key: value for key, value in race.items() if key != "id"}
+        for race in await plan_context.race_events_for_prompt(db, user.id)
     ]
     goals_section = await plan_context.goal_section_for_user(db, user.id, today)
     # Nobody asked for these sentences, so there is no athlete turn whose

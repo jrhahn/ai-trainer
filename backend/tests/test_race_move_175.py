@@ -76,6 +76,8 @@ async def test_moving_the_profiles_race_replaces_it(
     assert offer == {
         "date": _in(21),
         "replaces": {"date": _in(70), "kind": "profile", "eventId": None},
+        "unsure": False,
+        "facts": None,
     }
 
 
@@ -106,7 +108,12 @@ async def test_with_two_races_ahead_nobody_can_tell_which_moved(
         await client.post(ASK, headers=auth_headers, json={"question": MOVED})
     ).json()["raceOffer"]
 
-    assert offer == {"date": _in(21), "replaces": None}
+    assert offer == {
+        "date": _in(21),
+        "replaces": None,
+        "unsure": False,
+        "facts": None,
+    }
 
 
 @pytest.mark.asyncio
@@ -123,7 +130,12 @@ async def test_a_new_race_beside_the_profiles_is_added_not_moved(
         )
     ).json()["raceOffer"]
 
-    assert offer == {"date": _in(21), "replaces": None}
+    assert offer == {
+        "date": _in(21),
+        "replaces": None,
+        "unsure": False,
+        "facts": None,
+    }
 
 
 @pytest.mark.asyncio

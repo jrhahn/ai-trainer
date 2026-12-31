@@ -271,9 +271,7 @@ export async function saveWorkoutLog(
   })
 }
 
-export type RaceEventInput = Pick<RaceEvent, 'date' | 'distanceKm' | 'elevationM'> & {
-  startTime?: string | null
-}
+export type RaceEventInput = Omit<RaceEvent, 'id'>
 
 export async function fetchRaceEvents(token: string): Promise<RaceEvent[]> {
   const response = await apiFetch<{ events: RaceEvent[] }>('/users/me/race-events', { token })

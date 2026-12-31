@@ -83,6 +83,13 @@ ABSENCE_DATES = "absence_dates"
 # Age brought up without one, and none in the profile (ai-trainer-ops#182).
 AGE_UNKNOWN = "age_unknown"
 
+# A race without a day the app can use: which day, or which race?
+# (ai-trainer-ops#432, the owner's rule: ask, never guess.)
+RACE_DATE = "race_date"
+RACE_WHICH = "race_which"
+# The reply calls a race entered that the app has not stored (ai-trainer-ops#432).
+RACE_CLAIM = "race_claim"
+
 
 def note(kind: str, text: str) -> ReplyNote:
     return {"kind": kind, "text": text}

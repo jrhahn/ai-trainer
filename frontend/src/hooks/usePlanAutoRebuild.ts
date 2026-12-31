@@ -26,7 +26,9 @@ function inputsSignature(profile: UserProfile | null, raceEvents: RaceEvent[]): 
     profile.weeklyHours ?? null,
     profile.trainingGoal,
     profile.raceDate ?? null,
-    raceEvents.map((e) => [e.date, e.distanceKm, e.elevationM]).sort(),
+    raceEvents
+      .map((e) => [e.date, e.distanceKm, e.elevationM, e.durationMinutes, e.fixedTime, e.discipline])
+      .sort(),
   ])
 }
 

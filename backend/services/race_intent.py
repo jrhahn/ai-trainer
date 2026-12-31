@@ -12,6 +12,18 @@ import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+# One race that will not take place, whatever the athlete calls it and whatever
+# stands between: "Das Event am 12. Juni wurde abgesagt", "the gran fondo in May has
+# been cancelled" (ai-trainer-ops#432).
+_EVENT_WORDS = (
+    r"(?:races?|rennen|radrennen|wettkampf|event|veranstaltung|gran\s*fondo|sportive"
+    r"|radmarathon|marathon|giro|crit(?:erium)?)"
+)
+_CALLED_OFF = (
+    rf"{_EVENT_WORDS}\b(?:(?!\bnicht\b|\bnot\b|n't)[^!?\n]){{0,60}}?\b(?:abgesagt|f(?:ä|ae)llt\s+(?:\w+\s+){{0,2}}?(?:aus|flach)"
+    r"|findet\s+(?:\w+\s+){0,2}?nicht\s+statt|cancell?ed|called\s+off|(?:won'?t|will\s+not)\s+take\s+place)"
+)
+
 _NO_RACE = re.compile(
     r"\b(?:"
     r"(?:i\s+have\s+|i've\s+got\s+|there\s+is\s+|there's\s+)?no\s+(?:upcoming\s+|more\s+)?races?(?:\s+planned)?"
@@ -19,6 +31,7 @@ _NO_RACE = re.compile(
     r"|(?:don'?t|do\s+not)\s+have\s+(?:any\s+)?(?:further\s+|more\s+)?races?(?:\s+events?)?"
     r"|kein(?:e|en)?\s+(?:rennen|wettkampf|wettkämpfe)"
     r"|(?:das\s+)?(?:rennen|race)\s+(?:ist\s+)?(?:abgesagt|gestrichen|vorbei|cancelled|canceled|off|over)"
+    rf"|{_CALLED_OFF}"
     # "the goal over the winter" and "goal off-road" are not the goal being gone:
     # over/off/vorbei need the verb, only the unambiguous words may stand alone.
     r"|(?:\w+\s+)?(?:ziel|goal)\s+(?:ist\s+|is\s+)?(?:erst\s+mal\s+|erstmal\s+)?(?:weg|gestrichen|gone|dropped)"
@@ -45,13 +58,28 @@ def says_no_race(message: str) -> bool:
 
 
 def _no_race(message: str) -> tuple[str, re.Match[str]] | None:
-    for sentence in re.split(r"(?<=[.!?\n])", message):
-        if sentence.rstrip().endswith("?") or _NOT_THE_SEASON.search(sentence):
+    # Not at the dot of "am 12. Juni".
+    for sentence in re.split(r"(?<=[!?\n])|(?<=\.)(?<!\b\d\.)(?<!\b\d\d\.)", message):
+        if sentence.rstrip().endswith("?"):
+            continue
+        # "The race this weekend is cancelled" is about the race all the same.
+        if _NOT_THE_SEASON.search(sentence) and not _CALLED_OFF_RE.search(sentence):
             continue
         match = _NO_RACE.search(sentence)
         if match:
             return sentence, match
     return None
+
+
+_CALLED_OFF_RE = re.compile(rf"\b{_CALLED_OFF}\b", re.IGNORECASE)
+
+
+def one_race_off(message: str) -> bool:
+    """Whether the "no race" statement is about one race called off, not about
+    having none: "das Rennen wurde abgesagt" with two races ahead must not offer
+    to remove both (ai-trainer-ops#432)."""
+    found = _no_race(message)
+    return found is not None and bool(_CALLED_OFF_RE.search(found[0]))
 
 
 @dataclass(frozen=True)
@@ -111,7 +139,15 @@ def no_race_scope(message: str, today: date) -> NoRaceScope | None:
 
 _RACE_WORD = re.compile(
     r"\b(?:races?|rennen|radrennen|wettkampf|wettkämpfe|gran\s*fondo|granfondo"
-    r"|sportive|radmarathon|crit(?:erium)?)\b(?!\s+(?:pace|bike|wheels?|tyres?|tires?))",
+    r"|sportive|radmarathon|crit(?:erium)?|giro)\b(?!\s+(?:pace|bike|wheels?|tyres?|tires?))",
+    re.IGNORECASE,
+)
+# "Das Event ist am 12. Juni": a race to an athlete who has just named their goal,
+# a company party to another. Read as one beside a course ("1800 hm") or a goal on
+# record; the rest is the model's to tell (``reportedRace``, ai-trainer-ops#432).
+_EVENT_WORD = re.compile(r"\b(?:events?|veranstaltung|marathon)\b", re.IGNORECASE)
+_COURSE = re.compile(
+    r"\d\s*(?:km|hm|h(?:ö|oe)henmeter|kilometers?|kilometres?)\b|\d\s*m\s+(?:of\s+)?climb",
     re.IGNORECASE,
 )
 # "My race on 12 October went well" is history, not a race to add next year.
@@ -260,6 +296,77 @@ def _calendar_date(year: int | None, month: int, day: int, today: date) -> date 
     )
 
 
+# Public holidays a race stands on, as days from Easter Sunday. Not the ones that
+# are two days ("Pfingsten"): which of them is the athlete's to say.
+_HOLIDAYS = (
+    (r"karfreitag|good\s+friday", -2),
+    (r"ostersonntag|easter\s+sunday", 0),
+    (r"ostermontag|easter\s+monday", 1),
+    (
+        r"christi\s*himmelfahrt|(?<!mariä\s)(?<!maria\s)himmelfahrt|vatertag|ascension(?:\s+day)?",
+        39,
+    ),
+    (r"pfingstsonntag|whit\s*sunday", 49),
+    (r"pfingstmontag|whit\s*monday", 50),
+    (r"fronleichnam|corpus\s+christi", 60),
+)
+_NAMED_YEAR = re.compile(r"\b20\d\d\b")
+
+
+def _easter(year: int) -> date:
+    """Easter Sunday in the Gregorian calendar (Butcher's algorithm)."""
+    a, (b, c) = year % 19, divmod(year, 100)
+    d, e = divmod(b, 4)
+    h = (19 * a + b - d - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    i, k = divmod(c, 4)
+    m = (32 + 2 * e + 2 * i - h - k) % 7
+    n = (a + 11 * h + 22 * m) // 451
+    month, day = divmod(h + m - 7 * n + 114, 31)
+    return date(year, month, day + 1)
+
+
+def _holiday(sentence: str, today: date) -> date | None:
+    """The holiday named, in the year named, else the next one from today."""
+    for pattern, offset in _HOLIDAYS:
+        if re.search(rf"\b(?:{pattern})\b", sentence, re.IGNORECASE):
+            named = _NAMED_YEAR.search(sentence)
+            if named:
+                return _easter(int(named.group())) + timedelta(days=offset)
+            day = _easter(today.year) + timedelta(days=offset)
+            if day >= today:
+                return day
+            return _easter(today.year + 1) + timedelta(days=offset)
+    return None
+
+
+_TWO_DAY_HOLIDAY = re.compile(
+    r"\b(?:pfingsten|ostern|easter|pentecost|whitsun|weihnachten|christmas)\b",
+    re.IGNORECASE,
+)
+
+
+def sentence_naming(name: str | None, message: str) -> str:
+    """The sentence of ``message`` that holds the race's name, else all of it:
+    "Am Karfreitag bin ich weg. Ich fahre den Cup." gives the cup no day."""
+    for sentence in _SENTENCE_END.split(message):
+        if name and name.casefold() in sentence.casefold():
+            return sentence
+    return message
+
+
+def holiday_day(message: str, today: date) -> tuple[bool, date | None]:
+    """Whether the message names a holiday, and its day when that is one day.
+
+    The model reports a race on a movable holiday a week off, so the date is
+    the app's to work out, never the model's (ai-trainer-ops#432). A date beside
+    the holiday ("über Ostern weg, der Cup ist am 6. Juni") leaves it to the model.
+    """
+    day = _holiday(message, today)
+    if _relative(message, today) or _absolute(message, today) != day:
+        return False, None
+    return day is not None or bool(_TWO_DAY_HOLIDAY.search(message)), day
+
+
 def _absolute(sentence: str, today: date) -> date | None:
     for pattern in (_ISO, _NUMERIC):
         match = pattern.search(sentence)
@@ -281,29 +388,90 @@ def _absolute(sentence: str, today: date) -> date | None:
                 int(match.group("day")),
                 today,
             )
-    return None
+    return _holiday(sentence, today)
 
 
-def _race_sentence(message: str, today: date) -> tuple[str, date] | None:
-    """The first sentence that names a race and a date ahead, with that date.
+def _race_sentence(
+    message: str, today: date, *, has_goal: bool = False
+) -> tuple[str, date] | None:
+    """The first sentence that names a race and a date ahead, with that date;
+    with none ahead, the first that names a race and any date.
 
-    A "no race" sentence never counts: that is :func:`no_race_scope`'s offer.
+    ``has_goal``: the athlete has a goal on record, so "das Event" is it. A "no
+    race" sentence never counts: that is :func:`no_race_scope`'s offer. The date
+    may be past; the callers tell the two apart.
     """
+    course = has_goal or bool(_COURSE.search(message))
+    first = None
     for sentence in _SENTENCE_END.split(message.replace("’", "'")):
-        if not _RACE_WORD.search(sentence) or _NO_RACE.search(sentence):
+        if _NO_RACE.search(sentence) or not (
+            _RACE_WORD.search(sentence) or (course and _EVENT_WORD.search(sentence))
+        ):
             continue
         if _RACE_PAST.search(sentence):
             continue
         day = _relative(sentence, today) or _absolute(sentence, today)
-        if day is not None and today < day <= today + timedelta(days=RACE_HORIZON_DAYS):
+        if day is None:
+            continue
+        # "Das Rennen im Mai 2025 war schön. Mein Rennen ist am 5. Juli."
+        if is_ahead(day, today):
             return sentence, day
-    return None
+        first = first or (sentence, day)
+    return first
 
 
-def stated_race_date(message: str, today: date) -> date | None:
+def race_off_on(message: str, today: date) -> date | None:
+    """The day of the race the athlete says is called off, when they name it."""
+    found = _no_race(message)
+    return _absolute(found[0], today) if found else None
+
+
+def is_ahead(day: date, today: date) -> bool:
+    """Whether a race on ``day`` is one to offer: ahead, and near enough to be
+    meant."""
+    return today < day <= today + timedelta(days=RACE_HORIZON_DAYS)
+
+
+def stated_race_date(
+    message: str, today: date, *, has_goal: bool = False
+) -> date | None:
     """The date of a race the athlete says is ahead, or ``None``."""
-    found = _race_sentence(message, today)
-    return found[1] if found else None
+    found = _race_sentence(message, today, has_goal=has_goal)
+    return found[1] if found and is_ahead(found[1], today) else None
+
+
+# The race is spoken of as coming: "ist am", "is on", "I have", "Ziel". "Die Datei
+# vom Rennen am 12.6.2026" is not.
+_AS_COMING = re.compile(
+    r"\b(?:ist\s+(?:am|an)|is\s+on|findet|steht|kommt|habe\s+ich|ich\s+habe|i\s+have"
+    r"|i've\s+got|ziel|goal)\b",
+    re.IGNORECASE,
+)
+
+
+def past_race_date(message: str, today: date, *, has_goal: bool = False) -> date | None:
+    """The day of a race the athlete speaks of as coming that has already passed:
+    "mein Rennen ist am 12. Juni 2026" in December. Most likely the wrong year, and
+    not the app's to correct (ai-trainer-ops#432)."""
+    found = _race_sentence(message, today, has_goal=has_goal)
+    if found is None or found[1] >= today or not _AS_COMING.search(found[0]):
+        return None
+    return found[1]
+
+
+# "Ich habe ein Rennen", "another race": one more than the athlete has. "Das
+# Rennen ist am …", "race on …" may as well be the one they have.
+_ONE_MORE = re.compile(
+    rf"\b(?:eine?n?|noch|weitere\w*|zweite\w*|a|an|another|second|also|auch)"
+    rf"\s+(?:[\w-]+\s+){{0,2}}?{_EVENT_WORDS}\b",
+    re.IGNORECASE,
+)
+
+
+def may_be_the_known_race(message: str) -> bool:
+    """Whether the race spoken of may be the one already on record, now with
+    another date (ai-trainer-ops#432)."""
+    return not _ONE_MORE.search(message)
 
 
 # "Das Rennen wird verschoben: neues Datum ist der 17. Januar" moves the race
@@ -317,7 +485,80 @@ _MOVED = re.compile(
 )
 
 
-def stated_race_move(message: str, today: date) -> bool:
+def stated_race_move(message: str, today: date, *, has_goal: bool = False) -> bool:
     """Whether the sentence that gives the race's date says the race moves."""
-    found = _race_sentence(message, today)
+    found = _race_sentence(message, today, has_goal=has_goal)
     return bool(found and _MOVED.search(found[0]))
+
+
+# --- The reply saying a race is entered (ai-trainer-ops#432) -------------------
+
+_ENTERED = re.compile(
+    r"\b(?:eingetragen|eingeplant|(?:ab)?gespeichert|vorgemerkt|notiert|festgehalten|hinterlegt"
+    r"|(?:is|it's|have|has|i've)\s+(?:now\s+)?(?:been\s+)?(?:entered|saved|added|noted|stored)"
+    r"|(?:steht|ist)\s+(?:jetzt\s+|nun\s+)?(?:fest\s+)?(?:im|in\s+deinem)\s+kalender"
+    r"|is\s+(?:now\s+)?(?:in|on)\s+(?:your|the)\s+calendar"
+    # "Ich trage dir das Event ein": the coach cannot.
+    r"|(?:ich\s+trage|trage\s+ich)\b[^.!?]*\bein|(?:ich\s+merke|merke\s+ich)\b[^.!?]*\bvor"
+    r"|(?:i'll|i\s+will|i'm|i\s+am)\s+(?:add|enter|sav|put)(?:e|ing|ting)?)\b",
+    re.IGNORECASE,
+)
+_NOT_ENTERED = re.compile(
+    r"\b(?:nicht|noch\s+kein\w*|sobald|wenn|falls|not|once|if|when)\b|n't\b",
+    re.IGNORECASE,
+)
+_RACE_NAMED = re.compile(
+    rf"\b(?:{_EVENT_WORDS}|zieltermin|renntermin|stichtag|race\s+day|renntag)\b",
+    re.IGNORECASE,
+)
+
+
+def claims_race_entered(reply: str, *, race_spoken_of: bool = False) -> bool:
+    """Whether the coach's reply says a race, or its day, was stored. A question, a
+    condition ("sobald es eingetragen ist") and a denial do not. A sentence with a
+    day and no race ("den 12. Juni habe ich eingetragen") is about one only when the
+    athlete spoke of a race: it may be the works outing."""
+    text = reply.replace("’", "'")
+    # "Ich trage es ein — wie sieht deine Woche aus?" claims before it asks.
+    clauses = [
+        clause
+        for sentence in _SENTENCE_END.split(text)
+        for clause in re.split(r"\s[—–-]\s", sentence)
+    ]
+    for sentence in clauses:
+        if sentence.rstrip().endswith("?") or _NOT_ENTERED.search(sentence):
+            continue
+        named = _RACE_NAMED.search(sentence) or (
+            race_spoken_of and _absolute(sentence, date.min)
+        )
+        if named and _ENTERED.search(sentence):
+            return True
+    return False
+
+
+RACE_DATE_PAST_NOTE = {
+    "German": "Der {day} liegt schon zurück. An welchem Tag ist dein Rennen, mit Jahr? "
+    "Dann kann ich es für den Kalender anbieten.",
+    "English": "{day} has already passed. Which day is your race, with the year? "
+    "Then I can offer it for the calendar.",
+}
+RACE_DATE_MISSING_NOTE = {
+    "German": "An welchem Tag ist dein Rennen? Mit dem Datum kann ich es für den "
+    "Kalender anbieten, und dein Plan richtet sich danach.",
+    "English": "Which day is your race? With the date I can offer it for the calendar, "
+    "and your plan is built toward it.",
+}
+RACE_WHICH_NOTE = {
+    "German": "Du hast mehrere Rennen im Kalender. Welches ist abgesagt? Du kannst es "
+    "auch selbst unter „Kalender & Saison“ löschen.",
+    "English": "You have several races in your calendar. Which one is off? You can "
+    'also delete it yourself in "Calendar & season".',
+}
+# Said under a reply that calls a race entered when the app stored none.
+RACE_CLAIM_NOTE = {
+    "German": "Das Rennen steht noch nicht in deinem Kalender, und dein Plan kennt es "
+    "nicht. Eingetragen wird es erst, wenn du es bestätigst oder selbst unter "
+    "„Kalender & Saison“ hinzufügst.",
+    "English": "The race is not in your calendar yet, and your plan does not know it. It "
+    'is entered only when you confirm it or add it yourself in "Calendar & season".',
+}

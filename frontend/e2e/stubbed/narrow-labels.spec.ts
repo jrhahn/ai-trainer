@@ -84,7 +84,13 @@ async function openFeedbackForm(page: Page, dayOffset: number) {
   // The calendar is in "Calendar & season", from the Today bar (ai-trainer-ops#353).
   await page.getByTestId('today-bar').getByRole('button').first().click()
   await page.getByRole('button', { name: 'Calendar & season' }).click()
-  await page.getByRole('button', { name: `Calendar day ${localDate(dayOffset)}` }).click()
+  // The phone list shows the days of one month only and opens on today's, so on
+  // the last day of a month tomorrow is one page further, as for the athlete.
+  const day = localDate(dayOffset)
+  if (day.slice(0, 7) !== localDate(0).slice(0, 7)) {
+    await page.getByRole('button', { name: 'Next month' }).click()
+  }
+  await page.getByRole('button', { name: `Calendar day ${day}` }).click()
   await page.getByRole('button', { name: /log completed workout/i }).click()
   await expect(page.getByText('How hard was it?')).toBeVisible()
 }
