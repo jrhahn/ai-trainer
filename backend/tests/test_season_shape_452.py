@@ -139,18 +139,23 @@ def test_the_long_ride_reaches_the_share_of_the_race_in_the_largest_week():
 
 
 def test_riding_the_top_of_the_window_does_not_push_the_goal_up():
-    """195 minutes became 225 for a race of four hours, a step with every block."""
-    race = sim.START + timedelta(weeks=8, days=-1)
-    athlete = long_sessions.Athlete(races=((race, 240),), level="advanced")
-    rows = sim._history(replace(sim.STEADY, history=(10.0,) * 14))
-    for row in rows:
-        if date.fromisoformat(row.activity_date).weekday() == 5:
-            row.duration_seconds = 195 * 60
-    weeks = season_plan.season_weeks(
-        sim.START, [race], rows, weekly_hours=12, athlete=athlete
+    """Three hours and a quarter became 3:45 for a race of four hours, a step with
+    every block."""
+
+    def top_of_the_window(week, athlete):
+        rides = tuple(replace(t, minutes=t.high) for t in week.long_sessions)
+        return sim.write_week(replace(week, long_sessions=rides), athlete)
+
+    athlete = replace(_racing(14), stated=10.0, history=(9.0,) * 14)
+    weeks = sim.simulate(
+        athlete, writer=top_of_the_window, repair=False, every_day=False
     )
-    load = [w.long_sessions[0] for w in weeks if w.load_week and w.next_race]
-    assert load and max(t.minutes for t in load) == 195
+    assert max(w.longest for w in _load(weeks)) == 195 + 15
+
+
+def test_an_athlete_who_goes_well_beyond_a_cap_keeps_the_length():
+    assert long_sessions._kept(240, 225, 15) == 225
+    assert long_sessions._kept(255, 225, 15) == 255
 
 
 def test_after_a_block_of_two_load_weeks_the_next_long_ride_starts_higher():
@@ -202,7 +207,7 @@ def test_a_long_race_is_built_towards_within_the_other_limits():
     free = max(r.minutes for r in _long_rides(300, level="advanced"))
     assert free > 180
     # The level, the hours and the athlete's own word each hold it lower.
-    assert max(r.minutes for r in _long_rides(600, level="beginner")) == 180
+    assert max(r.high for r in _long_rides(600, level="beginner")) == 180
     assert max(r.minutes for r in _long_rides(600, hours=7)) <= 0.45 * 12 * 60
     limits = {sim.START + timedelta(weeks=n): 120 for n in range(12)}
     assert max(r.high for r in _long_rides(600, limits=limits)) == 120

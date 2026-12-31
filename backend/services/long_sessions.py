@@ -236,6 +236,15 @@ def _load_week_minutes(sport: str, usual: int, weeks: list[float], number: int) 
     return start + (number - 1) * step
 
 
+def _kept(usual: int, cap: float, half: int) -> float:
+    """``cap``, or the usual length of an athlete who already goes well beyond it.
+
+    Riding the top of the window is not beyond: it would lift the cap by a step with
+    every block (ai-trainer-ops#452).
+    """
+    return usual if usual > cap + half else cap
+
+
 def _race_length(athlete: Athlete, monday: date) -> tuple[int, bool]:
     """How long the ride of the week of ``monday`` may get for the races ahead, 0
     for none, and whether one of them has no length. Of several the longest counts,
@@ -331,26 +340,26 @@ def targets(
         if budget is not None:
             # An athlete who already goes longer than the share keeps the length,
             # as far as this week's own target has room for it.
-            room = max(HOURS_SHARE[sport] * budget * 60, 0 if at_most else usual)
+            room = HOURS_SHARE[sport] * budget * 60
+            if not at_most:
+                room = _kept(usual, room, half)
             if week.hours is not None:
                 middle = sum(week.hours) / 2 * 60
                 hard = week.hard_sessions[1] * HARD_SESSION_MINUTES
                 room = min(room, max(middle - hard, WEEK_SHARE * middle))
             limits.append((HELD_BY_HOURS, int(room / grid) * grid))
-        if week.phase != BASE and not at_most and not returning:
+        if not at_most and not returning:
             floor = RIDE_FLOOR_MINUTES if sport == SPORT_CYCLING else 0
             reached = max(usual, floor)
             goal, unknown = (0, False)
             if sport == SPORT_CYCLING:
                 goal, unknown = _race_length(athlete, week.start)
-            # Riding the top of the window is no usual length beyond the goal: it
-            # would add a step with every block.
-            if goal and goal + half >= reached:
+            if goal and _kept(reached, goal, half) == goal:
                 limits.append((HELD_BY_RACE, goal))
-            else:
+            elif week.phase != BASE:
                 held = HELD_BY_UNKNOWN_RACE if unknown and not goal else HELD_BY_PHASE
                 limits.append((held, reached))
-        limits.append((HELD_BY_LEVEL, max(level_cap, usual)))
+        limits.append((HELD_BY_LEVEL, _kept(usual, level_cap, half)))
         held_by, limit = min(limits, key=lambda item: item[1])
         minutes = min(wanted, limit)
         low, high = (0, minutes) if at_most else (minutes - half, minutes + half)
