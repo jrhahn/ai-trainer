@@ -31,6 +31,7 @@ from services import (
     illness_return,
     plan_constraints,
     rest_days,
+    session_structure,
     starting_hypotheses,
     training_day_moves,
     workout_curiosity,
@@ -56,6 +57,7 @@ FIXED = {
         **illness_guard.GERMAN,
         **workout_curiosity.GERMAN,
         **plan_constraints.GERMAN,
+        **session_structure.GERMAN,
     }
 }
 

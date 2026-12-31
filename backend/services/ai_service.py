@@ -31,7 +31,13 @@ from domain.day_words import (
 )
 from . import coach_memory as coach_memory_notes
 from .athlete_language import athlete_language, in_other_language, written_in
-from . import heart_rate_caution, reply_notes, rest_days
+from . import (
+    heart_rate_caution,
+    race_wording,
+    reply_notes,
+    rest_days,
+    session_structure,
+)
 from .reply_notes import ReplyNote
 from domain.activity_identity import (
     SPORT_CYCLING,
@@ -1093,9 +1099,15 @@ async def generate_training_plan(
         athlete_model_section=athlete_model_section,
         timezone_name=timezone_name,
     )
-    return await _generate_plan_days(
-        provider, system_prompt, user_msg, prior_check, today=today
+    plan = await _generate_plan_days(
+        provider,
+        system_prompt,
+        user_msg,
+        prior_check,
+        today=today,
+        ftp=float(profile.get("currentFTP") or 0),
     )
+    return race_wording.agreeing(plan, race_events)
 
 
 _MAX_PLAN_VALIDATION_ATTEMPTS = 3
@@ -1191,6 +1203,26 @@ def _held_to_priors(surface: str, departures: list[PriorDeparture]) -> str:
     )
 
 
+def _with_structure(days: list[dict], ftp: float | None) -> list[dict]:
+    """``days`` with fixed words and blocks where a session still lacks them."""
+    filled = [session_structure.completed(day, ftp) for day in days]
+    count = sum(before is not after for before, after in zip(days, filled))
+    if count:
+        logger.warning("Plan writer left %d sessions without their structure", count)
+    return filled
+
+
+def _with_missing_structure(update: dict, day: dict, ftp: float | None) -> dict:
+    """``update`` with what ``day``, the day it makes, still lacks."""
+    filled = _with_structure([day], ftp)[0]
+    if filled is day:
+        return update
+    return {
+        **update,
+        **{key: value for key, value in filled.items() if value != day.get(key)},
+    }
+
+
 async def _generate_plan_days(
     provider: str,
     system_prompt: str,
@@ -1198,6 +1230,7 @@ async def _generate_plan_days(
     prior_check: Callable[[list[dict]], list[PriorDeparture]] | None = None,
     *,
     today: str | None = None,
+    ftp: float | None = None,
 ) -> list[dict]:
     """Call the model and validate each day as a canonical ``PlanDay``.
 
@@ -1210,8 +1243,15 @@ async def _generate_plan_days(
     no fortnight from ``today`` (dates out of the window or not dates, sessions
     of no or impossible length, too few days) count as failed attempts too
     (ai-trainer-ops#113). An empty plan is never returned.
+
+    A plan with sessions that say nothing to do (no description, or a hard one
+    without its blocks) is asked for once more within the same attempts. What is
+    missing after that is filled in with fixed words and blocks, and so is a usable
+    plan whose rewrite failed (ai-trainer-ops#451).
     """
     correction = ""
+    usable: list[dict] | None = None
+    structure_asked = False
     last_error: Exception | None = None
     held = False
     attempt = 0
@@ -1288,13 +1328,21 @@ async def _generate_plan_days(
             )
             continue
         departures = prior_check(plan) if prior_check is not None and not held else []
+        unclear = "" if structure_asked else session_structure.rewrite_request(plan)
         if departures:
             # The rewrite for the priors comes on top of the validation budget.
             held = True
             attempt -= 1
-            correction = _held_to_priors("generate_plan", departures)
-            continue
-        return plan
+        elif not unclear or attempt >= _MAX_PLAN_VALIDATION_ATTEMPTS:
+            return _with_structure(plan, ftp)
+        usable = plan
+        correction = _held_to_priors("generate_plan", departures) if departures else ""
+        if unclear:
+            structure_asked = True
+            metrics.record_coach_rewrite(surface="generate_plan", reason="structure")
+            correction += unclear
+    if usable is not None:
+        return _with_structure(usable, ftp)
     raise AIResponseFormatError(
         "Generated plan failed validation after "
         f"{_MAX_PLAN_VALIDATION_ATTEMPTS} attempts: {last_error}"
@@ -1444,11 +1492,41 @@ async def _write_plan_days(
             and (not fill_dates or day.get("date") in fill_dates)
         ]
 
+    stored = {schemas.session_key(day): day for day in plan if isinstance(day, dict)}
+
+    def as_stored(update: dict) -> dict:
+        """The day as it will be stored: an update may name only what it changes."""
+        return schemas.canonical_plan_day(
+            {**stored.get(schemas.session_key(update), {}), **update}
+        )
+
+    def rewritten(update: dict) -> bool:
+        return any(key in update for key in ("workoutType", "description", "intervals"))
+
     proposed = await updates(user_msg)
     departures = prior_check(proposed) if prior_check is not None else []
+    unclear = session_structure.rewrite_request(
+        [as_stored(day) for day in proposed if rewritten(day)]
+    )
     if departures:
-        proposed = await updates(user_msg + _held_to_priors("adapt_plan", departures))
-    return proposed
+        # One rewrite for both.
+        proposed = await updates(
+            user_msg + _held_to_priors("adapt_plan", departures) + unclear
+        )
+    elif unclear:
+        metrics.record_coach_rewrite(surface="adapt_plan", reason="structure")
+        try:
+            proposed = await updates(user_msg + unclear)
+        except (ValueError, AIResponseFormatError):
+            # The first answer stands: what it lacks is filled in below.
+            logger.warning("Rewrite for the sessions' structure failed", exc_info=True)
+    return race_wording.agreeing(
+        [
+            _with_missing_structure(day, as_stored(day), ftp) if rewritten(day) else day
+            for day in proposed
+        ],
+        race_events,
+    )
 
 
 # What the adaptation takes is what the run takes; ``inspect.signature`` reads
