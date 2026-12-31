@@ -167,6 +167,11 @@ def _as_rest(day: dict, reason: str) -> dict:
     }
 
 
+def off_day(day: dict) -> dict:
+    """``day`` as the rest day a day that is no training day is."""
+    return _as_rest(day, OFF_DAY_REASON)
+
+
 def guard(
     plan: list[dict],
     *,
@@ -197,7 +202,7 @@ def guard(
             if is_rest(day) or not changeable(day):
                 continue
             if _weekday(str(day.get("date") or "")) not in allowed:
-                result[i] = _as_rest(day, OFF_DAY_REASON)
+                result[i] = off_day(day)
                 reasons[(str(day["date"]), int(day.get("slot") or 0))] = OFF_DAY_REASON
 
     if no_data_yet:

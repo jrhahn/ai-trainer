@@ -191,7 +191,9 @@ def activity_date_anchor(raw_date: object, today: date | None = None) -> str:
     return weekday
 
 
-def plan_window_calendar(start: date, days: int) -> str:
+def plan_window_calendar(
+    start: date, days: int, training_days: list[str] | None = None
+) -> str:
     """List the dates a planner may fill, each already carrying its weekday.
 
     :func:`plan_day_date_labels` anchors a plan the model is *reading*. A model
@@ -203,13 +205,26 @@ def plan_window_calendar(start: date, days: int) -> str:
     Weekends are called out rather than left implicit: "Saturday" only rules out
     a weekday session if the model reliably knows Saturday is the weekend, and
     the whole point here is not to rely on it knowing.
+
+    With ``training_days`` each date says whether it is one. As a list in the
+    profile the writer kept them in most weeks and missed them in about every
+    third plan: a rest day on Thursday, a session on Friday
+    (ai-trainer-ops#438).
     """
+    allowed = {day.lower() for day in training_days or [] if isinstance(day, str)}
     lines = []
     for offset in range(max(days, 0)):
         current = start + timedelta(days=offset)
         weekday = current.strftime("%A")
         suffix = ", weekend" if current.weekday() >= 5 else ""
-        lines.append(f"- {current.isoformat()} ({weekday}{suffix})")
+        kind = ""
+        if allowed:
+            kind = (
+                ": training day"
+                if weekday.lower() in allowed
+                else ": no training day, rest"
+            )
+        lines.append(f"- {current.isoformat()} ({weekday}{suffix}){kind}")
     return (
         "The dates you are planning, with the weekday of each — use these and "
         "never derive a weekday yourself:\n" + "\n".join(lines)
