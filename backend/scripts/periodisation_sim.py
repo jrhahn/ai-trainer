@@ -245,7 +245,9 @@ def simulate(
     athlete: Athlete,
     writer: Callable[[SeasonWeek, Athlete], list[dict]] = write_week,
     repair: bool = True,
+    every_day: bool = True,
 ) -> list[Week]:
+    """``every_day=False`` leaves ``by_day`` to the Monday, which is most of the time."""
     rows = _history(athlete)
     first = athlete.start - timedelta(weeks=len(athlete.history), days=1)
     seed = athlete.history[0] * EASY_LOAD / 7
@@ -287,7 +289,8 @@ def simulate(
                 if planned_minutes(d)
             ]
         rows.extend(rides)
-        by_day = tuple(frame(monday + timedelta(days=d))[0] for d in range(7))
+        days = range(7) if every_day else range(1)
+        by_day = tuple(frame(monday + timedelta(days=d))[0] for d in days)
         ledger = _ledger_on(rows, first, monday + timedelta(days=6), seed)
         result.append(
             Week(
