@@ -24,7 +24,7 @@ fever made short (ai-trainer-ops#446).
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -115,14 +115,17 @@ def _left_by_the_guard(day: dict) -> bool:
 async def restored_sessions(
     db: AsyncSession,
     user: models.User,
-    illness: models.AthleteState,
+    recorded_at: datetime,
     plan: list[dict],
     *,
     today: date,
-    easy_until: date,
+    easy_until: date | None,
 ) -> dict[tuple[str, int], dict]:
-    """The sessions that give back what ``illness`` took, as of ``today``, by
-    ``(date, slot)``: whole days, to replace the rest days with.
+    """The sessions that give back what an illness recorded at ``recorded_at``
+    took, as of ``today``, by ``(date, slot)``: whole days, to replace the rest
+    days with. Without ``easy_until`` every one comes back as it was: the athlete
+    took the illness back, and there is nothing to return from
+    (ai-trainer-ops#454).
 
     One per session a write after the illness was recorded turned into a rest
     day that names the illness, by a writer that answers one, and that is still
@@ -135,7 +138,7 @@ async def restored_sessions(
             .where(
                 models.PlanDayHistory.user_id == user.id,
                 models.PlanDayHistory.applied.is_(True),
-                models.PlanDayHistory.recorded_at >= illness.created_at,
+                models.PlanDayHistory.recorded_at >= recorded_at,
                 models.PlanDayHistory.date >= today.isoformat(),
             )
             .order_by(models.PlanDayHistory.recorded_at)
@@ -168,7 +171,7 @@ async def restored_sessions(
         when = date.fromisoformat(key[0])
         if training_days and plan_priors.WEEKDAYS[when.weekday()] not in training_days:
             continue
-        if when <= easy_until:
+        if easy_until is not None and when <= easy_until:
             # A session the guard made easy is easy already: nothing comes back.
             if day.get("description") == illness_guard.EASY_DESCRIPTION:
                 continue

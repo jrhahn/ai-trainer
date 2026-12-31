@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   removeDayPreferenceRemote: vi.fn(),
 }))
 vi.mock('../services/user', () => mocks)
+const mockRefreshPlan = vi.hoisted(() => vi.fn())
+vi.mock('../hooks/usePlanRefreshOnReturn', () => ({ refreshPlanFromServer: mockRefreshPlan }))
 const mockRemember = vi.hoisted(() => vi.fn())
 vi.mock('../services/chatOffers', () => ({ rememberOfferAnswer: mockRemember }))
 
@@ -70,6 +72,8 @@ describe('ReplyConfirmations', () => {
 
     expect(mocks.removeStateRemote).toHaveBeenCalledWith('test-token', 's1')
     expect(await screen.findByText('Removed.')).toBeInTheDocument()
+    // The sessions the illness took are back in the stored plan (ai-trainer-ops#454).
+    expect(mockRefreshPlan).toHaveBeenCalledWith('test-token')
   })
 
   it('keeps a captured state without calling the server, and says when Remove fails', async () => {
@@ -91,6 +95,7 @@ describe('ReplyConfirmations', () => {
     expect(screen.getByText('Kept.')).toBeInTheDocument()
     expect(mocks.removeStateRemote).toHaveBeenCalledWith('test-token', 's2')
     expect(await screen.findByText('Could not remove it. Try again later.')).toBeInTheDocument()
+    expect(mockRefreshPlan).not.toHaveBeenCalled()
   })
 
   it('shows a pinned day off and lifts it on Remove (ai-trainer-ops#110)', async () => {

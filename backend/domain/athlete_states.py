@@ -21,6 +21,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from domain import fever_words
 from domain.availability import WEEKDAYS, _next_weekday, _target_dates
 
 KIND_ILL = "ill"
@@ -100,7 +101,7 @@ LONG_RETURN_DAYS = 14
 
 # A shot, a jab or a test is no illness (ai-trainer-ops#115): "I got a flu shot",
 # "I have a covid test tomorrow" and "Corona-Test" each opened ten ill days.
-_NOT_THE_ILLNESS = r"(?![\s-]*(?:shot|jab|vaccin\w*|booster|test\w*|impf\w*))"
+_NOT_THE_ILLNESS = r"(?![\s-]*(?:shot|jab|vaccin\w*|booster|test\w*|impf\w*|dream\w*))"
 # One word that is no negation, so "Ich habe kein Fieber" is no fever.
 _NOT_NEGATED_WORD = r"(?:(?!(?:kein\w*|nicht|nie|no|not)\b)\w+\s+)"
 _ILL = re.compile(
@@ -367,7 +368,8 @@ _ASKING_CLAUSE = re.compile(r"[,;]|\s[-–—]\s")
 def _statements(message: str) -> list[str]:
     """The message's statements: its sentences that are not questions, and of
     a question what it states before the clause that asks."""
-    message = message.replace("’", "'")
+    # "38.5 Fieber" holds a full stop: read before the sentences are cut (#455).
+    message = fever_words.plain(message)
     found = []
     for match in _SENTENCE.finditer(message):
         sentence = match.group().strip()
@@ -828,9 +830,10 @@ def _symptom(sentence: str) -> re.Match[str] | None:
     return None
 
 
-def _illness_in(sentence: str) -> re.Match[str] | None:
+def _illness_in(sentence: str, *, alone: bool = True) -> re.Match[str] | None:
     """Where ``sentence`` says the athlete is ill now: in the words an illness
-    is said with, else as a cold's symptom (ai-trainer-ops#391)."""
+    is said with, as a fever (ai-trainer-ops#455), else as a cold's symptom
+    (ai-trainer-ops#391). ``alone``: the message names nobody else."""
     match = _ILL.search(sentence)
     if (
         match
@@ -838,9 +841,10 @@ def _illness_in(sentence: str) -> re.Match[str] | None:
         and not _HYPOTHETICAL.search(sentence, 0, match.start())
         # "I tested positive for covid in 2021" (review of #1284).
         and not (_A_TEST.search(match.group()) and _LONG_AGO.search(sentence))
+        and not fever_words.not_had(sentence, match)
     ):
         return match
-    return _symptom(sentence)
+    return fever_words.own_fever(sentence, alone=alone) or _symptom(sentence)
 
 
 def may_be_own_illness(message: str) -> bool:
@@ -861,8 +865,9 @@ def extract_states(message: str, today: date) -> list[StatedState]:
     found: list[StatedState] = []
     ill = False
     tired = False
+    alone = not fever_words.names_someone(message)
     for sentence in _statements(message):
-        match = None if ill else _illness_in(sentence)
+        match = None if ill else _illness_in(sentence, alone=alone)
         if match:
             ill = True
             found.append(
@@ -1086,7 +1091,7 @@ def _states_an_illness(sentence: str) -> bool:
             match
             and not _NOT_ILL.search(clause)
             and not _HYPOTHETICAL.search(clause, 0, match.start())
-        ) or _symptom(clause):
+        ) or (fever_words.own_fever(clause, alone=True) or _symptom(clause)):
             return True
     return False
 

@@ -389,7 +389,7 @@ async def apply_reply(
 
     # The illness's rest days came back before the coach answered; say which, in
     # fixed words (ai-trainer-ops#232).
-    if illness_restored and illness_easy_until is not None:
+    if illness_restored:
         notes.append(
             reply_notes.note(
                 reply_notes.ILLNESS_RETURN,
@@ -921,7 +921,8 @@ def _illness_return_note(
 ) -> str:
     """Name the sessions an ended illness gave back, and which of them are easy
     (ai-trainer-ops#232). Fixed words: the router wrote them, not the coach.
-    Without ``easy_until`` none is: the doctor's all-clear (ai-trainer-ops#338)."""
+    Without ``easy_until`` none is: the doctor's all-clear (ai-trainer-ops#338),
+    or an illness the athlete took back (ai-trainer-ops#454)."""
     days = []
     for iso in sorted({key[0] for key in restored}):
         label = _dated_day(iso, german)
