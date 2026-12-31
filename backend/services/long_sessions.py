@@ -14,6 +14,15 @@ out here, for each week the season plan lays out:
 - **A recovery week** has an upper limit, clearly below that, and no long ride
   to reach.
 
+- **Towards a race** whose length is known the ride keeps growing after the base
+  phase, up to 80-85 % of that time in the largest week, about three weeks out, and
+  a step below it before (ai-trainer-ops#452). Without a length it holds what the
+  base phase reached, and the coach is told to ask. **Runs do not grow towards the
+  race**: what limits them is the tissue, which carries less than the heart asks
+  for, a marathon at this share would be a run of three hours and more, and the
+  hours' own steps already raise a runner's week. They keep their steps, their caps
+  and the run ceilings.
+
 What holds it back, in this order: what the athlete said about length; illness,
 injury and the way back after a break; a share of the hours they have; the phase;
 a cap by level and sport. Where the growth stops, ``held_by`` says at what, so
@@ -42,6 +51,7 @@ from services.training_phase import (
     WEEK_DAYS,
     Comeback,
     _as_date,
+    weeks_to_race,
 )
 
 # The weeks the usual length is read from, a block of three and its recovery
@@ -57,7 +67,15 @@ SHORT_RUN_MINUTES = 60
 SHORT_RUN_STEP_MINUTES = 5
 # A recovery week's upper limit, as a share of the usual length: what the season
 # plan's recovery band is to its load band.
-RECOVERY_SHARE = 0.6
+RECOVERY_SHARE = 0.65
+# The same for the week before race week, whose volume is about 80 %.
+BEFORE_RACE_SHARE = 0.7
+# The longest ride before a race, as a share of the time the race is expected to
+# take: 80-85 %. Heuristic, as is the horizon from which on it counts.
+RACE_SHARE = 0.825
+RACE_BUILD_WEEKS = 14
+# A longest session below this share of the longest one is a light week's.
+LOAD_WEEK_RATIO = 0.75
 # A load week asks for no ride shorter than this, as before the target existed.
 RIDE_FLOOR_MINUTES = 90
 # The share of the hours the athlete has in a week that one session may take. In
@@ -80,6 +98,8 @@ HELD_BY_ATHLETE = "athlete"
 HELD_BY_INJURY = "injury"
 HELD_BY_HOURS = "hours"
 HELD_BY_PHASE = "phase"
+HELD_BY_RACE = "race"
+HELD_BY_UNKNOWN_RACE = "race length"
 HELD_BY_LEVEL = "level"
 
 
@@ -113,6 +133,8 @@ class Athlete:
     # Days an illness or lasting tiredness keeps easy, and days with an injury.
     easy_days: Collection[date] = frozenset()
     injured_days: Collection[date] = frozenset()
+    # The bike races ahead and the minutes they are expected to take, or None.
+    races: tuple[tuple[date, int | None], ...] = ()
 
 
 def stated_lengths(
@@ -201,14 +223,35 @@ def _load_week_minutes(sport: str, usual: int, weeks: list[float], number: int) 
     """Load week ``number`` (1 to 3) of a block after ``weeks``.
 
     The block starts a step above the start of the last one, which is the
-    shortest of its three load weeks: one step below the usual length after a
+    shortest of its load weeks: one step below the usual length after a
     block that grew, and at it after weeks that were all the same.
     """
     step = _step(sport, usual)
     load_weeks = sorted((week for week in weeks if week), reverse=True)[:3]
+    # After a block of two load weeks the third longest is a recovery week's, and
+    # the next block would start where the last one did (ai-trainer-ops#452).
+    load_weeks = [w for w in load_weeks if w >= LOAD_WEEK_RATIO * load_weeks[0]]
     last_start = _nearest(min(load_weeks, default=usual), _grid(sport))
     start = min(usual, max(usual - step, last_start + step))
     return start + (number - 1) * step
+
+
+def _race_length(athlete: Athlete, monday: date) -> tuple[int, bool]:
+    """How long the ride of the week of ``monday`` may get for the races ahead, 0
+    for none, and whether one of them has no length. Of several the longest counts,
+    not the next: a short race on the way does not stop the build-up to a long one."""
+    longest, unknown = 0, False
+    for race, minutes in athlete.races:
+        to_race = weeks_to_race(monday, race)
+        if race < monday or not 1 < to_race <= RACE_BUILD_WEEKS:
+            continue
+        if not minutes:
+            unknown = True
+            continue
+        goal = _nearest(RACE_SHARE * minutes, RIDE_STEP_MINUTES)
+        # The longest ride belongs in the largest week; before it, a step less.
+        longest = max(longest, goal - (RIDE_STEP_MINUTES if to_race > 2 else 0))
+    return longest, unknown
 
 
 def targets(
@@ -259,7 +302,8 @@ def targets(
         usual = _usual(sport, block) or _usual(sport, seen[-LOOKBACK_WEEKS:])
         returning = week.return_share is not None and before_break
         if (
-            week.phase in (TRANSITION, TAPER, HEALTH)
+            week.phase in (TRANSITION, HEALTH)
+            or (week.phase == TAPER and not week.before_race_week)
             or week.cold_start
             or days.intersection(athlete.easy_days)
             or not (usual or returning)
@@ -267,12 +311,13 @@ def targets(
             seen.append(0.0)
             continue
 
-        at_most = week.recovery or week.easing_in
+        at_most = week.recovery or week.easing_in or week.before_race_week
         if returning:
             wanted = _nearest(week.return_share * before_break, grid)
-        elif week.recovery:
+        elif at_most:
             usual = _usual(sport, seen[-USUAL_WEEKS:]) or usual
-            wanted = _nearest(RECOVERY_SHARE * usual, grid)
+            share = RECOVERY_SHARE if week.recovery else BEFORE_RACE_SHARE
+            wanted = _nearest(share * usual, grid)
         else:
             wanted = _load_week_minutes(sport, usual, block, ridden + 1)
             if sport == SPORT_CYCLING:
@@ -294,7 +339,17 @@ def targets(
             limits.append((HELD_BY_HOURS, int(room / grid) * grid))
         if week.phase != BASE and not at_most and not returning:
             floor = RIDE_FLOOR_MINUTES if sport == SPORT_CYCLING else 0
-            limits.append((HELD_BY_PHASE, max(usual, floor)))
+            reached = max(usual, floor)
+            goal, unknown = (0, False)
+            if sport == SPORT_CYCLING:
+                goal, unknown = _race_length(athlete, week.start)
+            # Riding the top of the window is no usual length beyond the goal: it
+            # would add a step with every block.
+            if goal and goal + half >= reached:
+                limits.append((HELD_BY_RACE, goal))
+            else:
+                held = HELD_BY_UNKNOWN_RACE if unknown and not goal else HELD_BY_PHASE
+                limits.append((held, reached))
         limits.append((HELD_BY_LEVEL, max(level_cap, usual)))
         held_by, limit = min(limits, key=lambda item: item[1])
         minutes = min(wanted, limit)

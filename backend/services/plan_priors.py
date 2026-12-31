@@ -18,7 +18,7 @@ The priors and their evidence:
 * **Training days** (athlete-stated). ``trainingDays`` from onboarding (#43).
 * **Recovery week** (heuristic). A calendar week the season plan makes a
   recovery week holds no more than the top of its target hours
-  (``season_plan.RECOVERY_BAND``, #64's "about 60 %"), and no more than the
+  (``season_plan.RECOVERY_BAND``, about two thirds of a load week), and no more than the
   week before it. The prompt gave the target already, and a fortnight still
   came back with far more in one (ai-trainer-ops#419).
 * **Taper** (strong). Bosquet et al. 2007 (meta-analysis), Mujika & Padilla

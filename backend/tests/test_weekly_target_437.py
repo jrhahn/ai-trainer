@@ -147,15 +147,13 @@ def _from(week: int, hours: float, until: int = 99):
     return writer
 
 
-def test_a_peak_starts_as_a_share_of_the_load_weeks_before_it():
-    """Less volume on purpose, and none of a load week's room above the level."""
+def test_a_peak_holds_the_load_weeks_before_it():
+    """It was cut to 70-90 % of them for six weeks (ai-trainer-ops#452)."""
     weeks = _season(sim.WITH_RACE, MIDDLE)
-    first = next(n for n, w in enumerate(weeks) if w.target.phase == PEAK)
-    level = max(w.ridden_hours for w in weeks[first - 3 : first])
-    low, high = season_plan.PHASE_BANDS[PEAK]
-    assert weeks[first].target.hours == pytest.approx(
-        (low * level, high * level), abs=0.25
-    )
+    build = [w.ridden_hours for w in weeks if w.target.phase == BUILD]
+    peak = [w for w in weeks if w.target.phase == PEAK and not w.target.recovery]
+    load = [w for w in peak if not w.target.before_race_week]
+    assert load and all(w.ridden_hours >= max(build) - 0.5 for w in load)
 
 
 def test_who_really_rides_less_sees_the_target_follow():
@@ -166,8 +164,8 @@ def test_who_really_rides_less_sees_the_target_follow():
     targets = {w.number: w.target.hours for w in weeks}
     assert targets[6] == (7.0, 8.0)
     assert targets[8][1] <= 6.0
-    assert targets[9] == targets[10] == (4.0, 4.5)
-    assert all(w.target.hours[1] <= 4.5 for w in weeks[8:])
+    assert targets[10][1] <= 5.0
+    assert all(w.target.hours[1] <= 5.0 for w in weeks[9:])
 
 
 @pytest.mark.parametrize("ridden", [0.0, 2.0])
@@ -209,18 +207,22 @@ def test_the_way_back_after_a_break_is_as_it_was():
         (4.5, 5.5),
         (5.0, 6.0),
         (5.5, 7.0),
-        (3.5, 4.5),
+        # A recovery week, 65-70 % of what is ridden now (ai-trainer-ops#452).
+        (3.5, 3.5),
         (5.5, 7.0),
         (5.5, 7.0),
         (5.5, 7.0),
     ]
 
 
-def test_without_stated_hours_the_middle_holds_and_the_top_grows():
+def test_without_stated_hours_the_target_grows_up_to_a_ceiling():
+    """At the top of the target 11.5 h became 15 h in ten weeks (ops#452)."""
     middle = _load_weeks(_season(UNSTATED, MIDDLE))
-    assert {w.ridden_hours for w in middle} == {7.0}
     top = _load_weeks(_season(UNSTATED, TOP))
-    assert top[-1].ridden_hours > top[0].ridden_hours
+    ceiling = 7.0 * (1 + season_plan.UNSTATED_GROWTH)
+    for weeks in (middle, top):
+        assert weeks[-1].ridden_hours > weeks[0].ridden_hours
+        assert max(w.target.hours[1] for w in weeks) <= ceiling + 0.25
 
 
 @every_rider

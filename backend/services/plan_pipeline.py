@@ -1557,12 +1557,6 @@ LONG_RIDE_WRITERS = frozenset(
 )
 
 
-# The phases whose weeks are light on purpose, beside the recovery weeks and the
-# way back after a break (ai-trainer-ops#431): a long ride widened there undoes
-# the week it falls in.
-LIGHT_WEEK_PHASES = frozenset({training_phase.TAPER, training_phase.TRANSITION})
-
-
 async def _with_long_ride_windows(
     db: AsyncSession,
     user: models.User,
@@ -1623,9 +1617,7 @@ async def _with_long_ride_windows(
         light_weeks=frozenset(
             week.start
             for week in weeks
-            if week.recovery
-            or week.phase in LIGHT_WEEK_PHASES
-            or week.return_share is not None
+            if week.light
             # Where the season gives the long ride a length, a week without one
             # has a reason, an illness say (ai-trainer-ops#433).
             or (

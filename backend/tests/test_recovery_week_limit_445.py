@@ -398,6 +398,9 @@ def recovery_next_week(monkeypatch):
                 cold_start=False,
                 easing_in=False,
                 return_share=None,
+                before_race_week=False,
+                largest=False,
+                light=n == 1,
                 long_sessions=(LongSession("cycling", 0, 95, 95, at_most=True),)
                 if n == 1
                 else (LongSession("cycling", 165, 180, 195),),

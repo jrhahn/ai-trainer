@@ -337,6 +337,7 @@ async def test_the_stored_sessions_of_a_week_still_over_carry_the_note(monkeypat
         hours=(3.0, 4.0),
         long_sessions=(),
         return_share=None,
+        light=True,
     )
 
     async def weeks(*_args, **_kwargs):

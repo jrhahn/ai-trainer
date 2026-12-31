@@ -82,7 +82,9 @@ AUTUMN_BREAK_MIN_DAYS = 3
 # Load rhythm.
 WEEK_DAYS = 7
 HISTORY_WEEKS = 8
-LIGHT_WEEK_RATIO = 0.75
+# A recovery week holds up to 70 % of a load week, and half an hour more is still
+# within its slack (ai-trainer-ops#452).
+LIGHT_WEEK_RATIO = 0.8
 LOADING_WEEKS_BEFORE_RECOVERY = 3
 
 # The way back after a break (ai-trainer-ops#431). How much an athlete can take
@@ -142,10 +144,15 @@ _PHASE_GUIDANCE = {
         "sweet spot, later VO2max), shaped toward what the target event demands."
     ),
     PEAK: (
-        "Race-specific work: efforts at the duration and terrain of the event, "
-        "slightly less volume, full recovery between the key sessions."
+        "The most race-like block, not a lighter one: efforts at the pace and on the "
+        "terrain of the event, the long session towards its length, full recovery "
+        "between the key sessions. The last week of the block is the season's largest; "
+        "the volume comes down only after it."
     ),
-    TAPER: ("Cut volume by about 40%, keep short race-pace openers, arrive fresh."),
+    TAPER: (
+        "Race week holds about half the usual volume, the week before it about 80 %. "
+        "Keep short race-pace efforts, arrive fresh."
+    ),
     MAINTENANCE: (
         "No target event. Hold fitness and keep it interesting; vary the "
         "emphasis by block rather than writing the same balanced fortnight."
@@ -212,6 +219,17 @@ def _as_date(value) -> date | None:
         return None
 
 
+def weeks_to_race(monday: date, race: date) -> int:
+    """How many weeks after the week of ``monday`` race week is: 0 for race week.
+
+    Race week is the one with the days before the race. For a race on a Monday,
+    Tuesday or Wednesday those lie in the week before it, and the few days left in
+    the race's own week count with them.
+    """
+    last = race - timedelta(days=3)
+    return max((last - timedelta(days=last.weekday()) - monday).days // WEEK_DAYS, 0)
+
+
 def _season_month(today: date, latitude: float | None) -> int:
     """The month as the northern hemisphere would call it."""
     if latitude is not None and latitude < 0:
@@ -254,7 +272,11 @@ def load_rhythm(rows: Iterable[object], today: date) -> LoadRhythm:
 
     loading = 0
     for index in range(len(weekly) - 1, 2, -1):
-        reference = sum(weekly[index - 3 : index]) / 3
+        # A week off among the three says nothing about a load week: with it, the
+        # recovery week after an illness did not count, and a second one followed.
+        before = weekly[index - 3 : index]
+        load = [week for week in before if week > OFF_WEEK_SHARE * max(before)]
+        reference = sum(load) / len(load) if load else 0.0
         # A week with no training is the lightest week there is, whatever came
         # before it. Without this, an athlete coming back from three empty weeks
         # would have those weeks counted as loading.
