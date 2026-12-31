@@ -191,7 +191,7 @@ def test_a_base_week_without_a_long_ride_misses_its_key_session():
     # A new account's first week asks for the 90-minute floor, the most the
     # ride-length prior allows it (ai-trainer-ops#128); a quarter of the week was 1.6 h.
     assert [d.statement for d in found] == [
-        "The week from 2026-12-07 has no ride of 1.5 h or longer; its key session "
+        "The week from Monday 2026-12-07 to Sunday 2026-12-13 has no ride of 1.5 h or longer; its key session "
         f"is {sp.COLD_START_KEY_SESSION}."
     ]
 
@@ -232,7 +232,7 @@ def test_the_current_week_is_judged_from_today_when_its_past_days_are_gone():
     under = sp.find_week_departures(easy, weeks, wednesday)
 
     # Five hard sessions from Wednesday are too many whatever Monday held.
-    assert "The week from 2026-12-07 plans 5 hard session(s)" in over
+    assert "to Sunday 2026-12-13 plans 5 hard session(s)" in over
     # A long ride may have been on Monday: too little is not judged on part of a week.
     assert under == []
 
@@ -253,11 +253,12 @@ def test_the_section_states_the_plan_window_in_full_and_the_rest_in_a_line():
     )
     window, later = section.split("- Then: ")
 
-    assert "- This week from 2026-06-08: maintenance, load week 1 of 3." in window
+    assert "- This week from Monday 2026-06-08 to Sunday 2026-06-14:" in window
+    assert "14: maintenance, load week 1 of 3." in window
     assert 'Goal: "Settle into the rhythm."' in window
-    assert "- Week from 2026-06-15:" in window
+    assert "- Week from Monday 2026-06-15 to Sunday 2026-06-21:" in window
     assert "2026-06-22" not in window
-    assert later.startswith("2026-06-22 maintenance, load week 3 of 3;")
+    assert later.startswith("2026-06-22 to 2026-06-28 maintenance, load week 3 of 3;")
     assert "  - The week from 2026-06-08 plans 9.5 h." in later
     assert "tell the athlete why" in later
 

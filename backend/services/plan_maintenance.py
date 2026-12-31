@@ -425,6 +425,7 @@ async def _writer_inputs(
         plan_change_history=writer_context.change_history,
         plan_coherence_warnings=writer_context.coherence,
         plan_commitments=writer_context.commitments,
+        week_labels=writer_context.week_labels,
         # Held to the hard priors once (ai-trainer-ops#87).
         # The plan the commit would store, the athlete's limits applied: a
         # week over the stated hours before a per-session limit shortens it is
