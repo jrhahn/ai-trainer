@@ -152,6 +152,8 @@ from domain import (
 MAX_CONVERSATION_HISTORY = 10
 MAX_PLAN_DAYS_PAST = 7
 MAX_PLAN_DAYS_AHEAD = 7
+# The days after those, shown to the coach in outline.
+MAX_LATER_PLAN_DAYS = 14
 
 logger = logging.getLogger(__name__)
 
@@ -3202,6 +3204,16 @@ async def ask_trainer(
     next_7_days = [slim(day) for day in plan if day.get("date", "") >= today][
         :MAX_PLAN_DAYS_AHEAD
     ]
+    # What stands after them, in outline: a question about "the end of next week"
+    # was answered from the days above alone (ai-trainer-ops#446).
+    later_days = [
+        {
+            key: value
+            for key, value in slim(day).items()
+            if key in ("date", "dateLabel", "workoutType", "sport", "durationMinutes")
+        }
+        for day in [d for d in plan if d.get("date", "") >= today][MAX_PLAN_DAYS_AHEAD:]
+    ][:MAX_LATER_PLAN_DAYS]
     # The whole notes, cut at the end only past ``coach_memory.PROMPT_CHARS``
     # (ai-trainer-ops#119).
     marked_memory = untrusted_text.mark(
@@ -3263,6 +3275,7 @@ async def ask_trainer(
         reply_language=reply_language,
         app_offers=app_offers,
         climb_section=climb_section,
+        later_days=later_days,
     )
     system_prompt = "".join(prompt_sections.values())
     # Which part of the prompt is big is a question about the athlete's real

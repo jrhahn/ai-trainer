@@ -3630,6 +3630,18 @@ def health_goal_voice(profile: dict) -> str:
     return HEALTH_GOAL_VOICE if goal == "health" else ""
 
 
+def _later_days_note(later_days: list[dict] | None) -> str:
+    """The days after the upcoming ones, so an answer about them matches the
+    stored plan (ai-trainer-ops#446)."""
+    if not later_days:
+        return ""
+    return (
+        f"\nAfter those, in outline: {untrusted_text.marked_json(later_days)}\n"
+        "Asked about a span, read every day in it from both lists, and never call "
+        "it rest days only when one of its days holds a session."
+    )
+
+
 def ask_trainer_system_sections(
     profile: dict,
     today: str,
@@ -3663,6 +3675,7 @@ def ask_trainer_system_sections(
     reply_language: str | None = None,
     app_offers: list[str] | None = None,
     climb_section: str = "",
+    later_days: list[dict] | None = None,
 ) -> dict[str, str]:
     """The coach system prompt as named parts, in the order they are sent.
 
@@ -3758,6 +3771,7 @@ def ask_trainer_system_sections(
             f"{untrusted_text.marked_json(next_n_days)}\n"
             "On a completed day, durationMinutes is what was planned and "
             "actualDurationMinutes what the athlete did: talk about what they did."
+            f"{_later_days_note(later_days)}"
         ),
         # Immediately after the plan it explains: the plan is the state, this is
         # how it got there, and "why did today change?" needs both (#652).

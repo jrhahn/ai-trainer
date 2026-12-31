@@ -127,6 +127,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from schemas import day_sport
+from services import illness_guard
 from domain import athlete_states
 from domain.activity_identity import SPORT_CYCLING, training_sport
 from domain.duration_range import duration_range
@@ -1161,7 +1162,11 @@ def athlete_states_section(states, today: date) -> str:
                     f"  - Ill with fever or symptoms below the neck since "
                     f"{state.starts_on.isoformat()}. Prior: no training at all while "
                     f"ill (rest days only), then easy for at least as many days as "
-                    f"the illness lasted ({back} or more)."
+                    f"the illness lasted ({back} or more). The app holds the plan to "
+                    f"this: rest until {end.isoformat()}, then the first sessions at "
+                    f"most {illness_guard.SHORT_MINUTES} min and easy, no intensity "
+                    f"until {easy_until.isoformat()}. These dates are a cautious "
+                    f"plan: never promise that training is safe from a date."
                 )
             elif athlete_states.long_fever(
                 state.kind, state.starts_on, state.ends_on
