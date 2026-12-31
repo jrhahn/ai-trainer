@@ -266,13 +266,14 @@ def shortened(day: dict, minutes: int) -> dict:
     return result
 
 
-def _as_easy(day: dict, minutes: int) -> dict:
+def _as_easy(day: dict, minutes: int, description: str) -> dict:
     """A hard session as easy endurance of ``minutes``. The caller gives a ride the
     watts of its new class."""
     return {
         **training_day_moves.as_easy(plan_constraints.capped(day, minutes)),
+        # Not "recovery", as beside a hard day: it takes the place of real training.
         "workoutType": "endurance",
-        "description": EASY_INSTEAD_DESCRIPTION,
+        "description": description,
         "workoutPurpose": PURPOSE,
     }
 
@@ -290,8 +291,10 @@ class _Week:
     # The hard sessions the open days may hold.
     hard_sessions: int
     lengths: dict[int, int] = field(init=False)
-    # Hard sessions made easy, and sessions given up.
+    # Hard sessions made easy, those of them that were one too many for the week,
+    # and sessions given up.
     easy: set[int] = field(default_factory=set)
+    surplus: set[int] = field(default_factory=set)
     rested: set[int] = field(default_factory=set)
 
     def __post_init__(self) -> None:
@@ -317,7 +320,8 @@ class _Week:
             (index for index in self.sessions if self._hard(index)),
             key=lambda i: (self.lengths[i], str(self.sessions[i].get("date"))),
         )
-        self.easy.update(hard[self.hard_sessions :])
+        self.surplus.update(hard[self.hard_sessions :])
+        self.easy |= self.surplus
 
     def _step_down(self, index: int, floor: int) -> None:
         step = (self.lengths[index] - 1) // GRID_MINUTES * GRID_MINUTES
@@ -386,8 +390,13 @@ class _Week:
             minutes = self.lengths[index]
             if index in self.rested:
                 found[index] = (rest_days.rested(day, REST_REASON), REST_REASON)
+            elif index in self.surplus:
+                easy = _as_easy(day, minutes, EASY_INSTEAD_DESCRIPTION)
+                found[index] = (easy, EASY_REASON)
             elif index in self.easy:
-                found[index] = (_as_easy(day, minutes), EASY_REASON)
+                # The week's one hard session, with no room for it in the hours.
+                easy = _as_easy(day, minutes, EASY_DESCRIPTION)
+                found[index] = (easy, SHORTER_REASON)
             elif minutes != planned_minutes(day):
                 found[index] = (shortened(day, minutes), SHORTER_REASON)
         return found

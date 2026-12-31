@@ -170,8 +170,9 @@ def test_a_hard_session_goes_easy_before_any_session_goes():
     assert _minutes(held) == [0, 30, 30, 30, 30, 30, 0]
     assert held[3]["workoutType"] == "endurance"
     assert "intervals" not in held[3] and "targetPower" not in held[3]
-    assert held[3]["description"] == limit.EASY_INSTEAD_DESCRIPTION
-    assert limit.REST_REASON not in reasons.values()
+    # It was the week's one hard session: its words do not say there is another.
+    assert held[3]["description"] == limit.EASY_DESCRIPTION
+    assert set(reasons.values()) == {limit.SHORTER_REASON}
 
 
 def _hard_days(plan) -> list[int]:

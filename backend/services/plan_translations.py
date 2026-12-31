@@ -53,7 +53,6 @@ FIXED = {
         **rest_days.GERMAN,
         **training_day_moves.GERMAN,
         **recovery_week_limit.GERMAN,
-        **recovery_week_limit.GERMAN,
         **illness_return.GERMAN,
         **clearance_hold.GERMAN,
         **illness_guard.GERMAN,

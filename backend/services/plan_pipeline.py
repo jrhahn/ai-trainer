@@ -1707,9 +1707,9 @@ async def _with_recovery_week_limits(
     # were set before this step.
     return [
         _with_class_watts(day, user.current_ftp)
-        if reasons.get(_key(day)) == recovery_week_limit.EASY_REASON
+        if day.get("workoutType") != before.get("workoutType")
         else day
-        for day in held
+        for before, day in zip(plan, held)
     ], reasons
 
 
