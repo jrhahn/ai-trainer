@@ -114,9 +114,8 @@ def local_date(moment: datetime, timezone_name: str | None = None) -> date:
 def week_span(monday: date) -> str:
     """The calendar week from ``monday``, both ends named.
 
-    Told only the Monday, the coach counted the weekend before a recovery week as
-    part of it, and a plan writer ended the week on its Friday
-    (ai-trainer-ops#445).
+    Told only the Monday, a reader can count the weekend before it in, or leave the
+    week's own weekend out (ai-trainer-ops#445).
     """
     return f"from Monday {monday} to Sunday {monday + timedelta(days=6)}"
 
@@ -236,8 +235,8 @@ def plan_window_calendar(
     (ai-trainer-ops#438).
 
     With ``week_labels`` each date says which week of the season plan it is in: a
-    writer who had only the Mondays ended a recovery week on its Friday and put
-    the long rides on its weekend (ai-trainer-ops#445).
+    writer who has only the Mondays can end a recovery week before its weekend
+    (ai-trainer-ops#445).
     """
     allowed = {day.lower() for day in training_days or [] if isinstance(day, str)}
     lines = []

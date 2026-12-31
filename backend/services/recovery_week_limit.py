@@ -2,8 +2,7 @@
 
 The season plan gives a recovery week its hours, and the writer of a new plan is
 told, checked and asked once more (ai-trainer-ops#419). What it returned then was
-stored: a simulated athlete got nearly ten hours in a week meant for six and a
-half. So the code shortens what is still too long.
+stored, however long. So the code shortens what is still too long.
 
 - No ride or run stays longer than the week's own limit for it.
 - Then the week comes down to its limit. The longest rides and runs give the most

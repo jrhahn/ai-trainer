@@ -1,8 +1,8 @@
 """A generated recovery week keeps to its target, by code (ai-trainer-ops#445).
 
 A new plan got one rewrite when its recovery week was too long, and what came
-back was stored: nearly ten hours in a week meant for six and a half. The writer
-had also ended that week on its Friday, told only the Monday it starts on.
+back was stored, however long. And a writer told only the Monday a week starts on
+can end it before its weekend.
 """
 
 from __future__ import annotations
