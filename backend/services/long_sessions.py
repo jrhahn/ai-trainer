@@ -74,7 +74,7 @@ BEFORE_RACE_SHARE = 0.7
 # take: 80-85 %. Heuristic, as is the horizon from which on it counts.
 RACE_SHARE = 0.825
 RACE_BUILD_WEEKS = 14
-# A longest session below this share of the longest one is a light week's.
+# A longest session below this share of the usual length is a light week's.
 LOAD_WEEK_RATIO = 0.75
 # A load week asks for no ride shorter than this, as before the target existed.
 RIDE_FLOOR_MINUTES = 90
@@ -230,7 +230,7 @@ def _load_week_minutes(sport: str, usual: int, weeks: list[float], number: int) 
     load_weeks = sorted((week for week in weeks if week), reverse=True)[:3]
     # After a block of two load weeks the third longest is a recovery week's, and
     # the next block would start where the last one did (ai-trainer-ops#452).
-    load_weeks = [w for w in load_weeks if w >= LOAD_WEEK_RATIO * load_weeks[0]]
+    load_weeks = [w for w in load_weeks if w >= LOAD_WEEK_RATIO * usual]
     last_start = _nearest(min(load_weeks, default=usual), _grid(sport))
     start = min(usual, max(usual - step, last_start + step))
     return start + (number - 1) * step

@@ -404,4 +404,5 @@ async def test_the_inputs_hold_the_targets_and_last_calendar_weeks_minutes():
     assert inputs["last_week_minutes"] == 420
     assert monday in inputs["recovery_weeks"]
     low, high = inputs["recovery_weeks"][monday]
-    assert 0 < low < high < 8
+    # The half hours may leave one value (ai-trainer-ops#452).
+    assert 0 < low <= high < 8
