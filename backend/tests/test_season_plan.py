@@ -253,10 +253,8 @@ def test_the_section_states_the_plan_window_in_full_and_the_rest_in_a_line():
     )
     window, later = section.split("- Then: ")
 
-    assert (
-        "- This week from Monday 2026-06-08 to Sunday 2026-06-14: maintenance, load "
-        "week 1 of 3." in window
-    )
+    assert "- This week from Monday 2026-06-08 to Sunday 2026-06-14:" in window
+    assert "14: maintenance, load week 1 of 3." in window
     assert 'Goal: "Settle into the rhythm."' in window
     assert "- Week from Monday 2026-06-15 to Sunday 2026-06-21:" in window
     assert "2026-06-22" not in window
