@@ -32,6 +32,7 @@ from services import (
     plan_constraints,
     rest_days,
     starting_hypotheses,
+    training_day_moves,
     workout_curiosity,
 )
 from services.llm import resolve_user_provider
@@ -49,6 +50,7 @@ FIXED = {
     "de": {
         **starting_hypotheses.GERMAN,
         **rest_days.GERMAN,
+        **training_day_moves.GERMAN,
         **illness_return.GERMAN,
         **clearance_hold.GERMAN,
         **illness_guard.GERMAN,
