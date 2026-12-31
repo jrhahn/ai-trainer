@@ -659,7 +659,7 @@ async def apply_reply(
         ai_service.claim_holds(
             result,
             before=captured.plan_before,
-            plan=persisted_updated_plan or plan,
+            plan=plan if persisted_updated_plan is None else persisted_updated_plan,
             today=app_today(None, timezone_name),
         )
     ):

@@ -193,7 +193,11 @@ async def test_a_fever_s_rest_days_carry_the_reply_that_names_them(
     }
 
     body, asked, stored = await _chat(
-        client, auth_headers, week, "Ich habe seit heute 38,5 Fieber.", reply
+        client,
+        auth_headers,
+        week,
+        "Seit heute habe ich Halsweh und 38,5 Fieber.",
+        reply,
     )
 
     assert UNCARRIED_CLAIM not in _kinds(body)
@@ -292,6 +296,8 @@ async def test_a_change_that_reached_no_plan_keeps_its_note(client, auth_headers
         ("I've cut Saturday to 60 minutes. Does that work for you?", False),
         ("Saturday is now an easy hour. How does that sound?", False),
         ("Erledigt! Passt das für dich?", False),
+        # A change of the athlete's own named beside it: not sure, so entered.
+        ("Let's cut Saturday. Does that fit how you've changed your week?", False),
         # Neither offered nor said to be done: entered, as before.
         ("Am Samstag reicht eine lockere Stunde.", False),
     ],

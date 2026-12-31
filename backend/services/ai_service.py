@@ -2694,10 +2694,10 @@ def claim_holds(
     changed = {day for day in _rides_changed(before, plan) if day >= today.isoformat()}
     if changed:
         named = {str(u.get("date")) for u in updates} or {
-            str(d["date"])
+            when.isoformat()
             for d in plan or []
-            if str(d.get("date")) >= today.isoformat()
-            and (when := _iso_date_of(d.get("date"))) is not None
+            if (when := _iso_date_of(d.get("date"))) is not None
+            and when >= today
             and _mentions_day(response, when, today)
         }
         if not named or named & changed:
