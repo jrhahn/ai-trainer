@@ -261,6 +261,22 @@ def test_races_every_few_weeks_do_not_take_the_level_with_them(every):
     assert all(week.target.hours[1] <= 8.0 for week in weeks)
 
 
+def test_the_weeks_before_a_break_do_not_set_the_level_after_it():
+    """8 h a week in summer, little since the autumn, and a race near."""
+    monday = sim.START
+    weekly = {monday - timedelta(weeks=n): 8.0 for n in range(20, 30)}
+    weekly |= {monday - timedelta(weeks=n): 3.0 for n in range(1, 6)}
+
+    def level(raced):
+        return season_plan._level_between_races(weekly, monday, raced, 8.0)
+
+    assert level([]) == 3.0
+    assert level([monday - timedelta(days=1)]) == 3.0
+    # Races in every week there is: nothing to read but the usual week.
+    always = [monday - timedelta(weeks=n, days=1) for n in range(60)]
+    assert level(always) == 8.0
+
+
 # --- Through the pipeline -------------------------------------------------------
 
 

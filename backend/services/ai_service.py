@@ -2034,9 +2034,9 @@ class _Findings:
     # What the fields say about such a span, where the span check applies:
     # not a finding, the count beside it (ai-trainer-ops#266).
     span_fields: str | None = None
-    # Recovery weeks, or weeks before a race, the reply's change makes longer than their target. Not a
-    # finding: the change may be what the athlete asked for, so it stays and the
-    # note says what the week holds (ai-trainer-ops#419).
+    # Recovery weeks, or weeks before a race, the reply's change makes longer than
+    # their target. Not a finding: the change may be what the athlete asked for, so
+    # it stays and the note says what the week holds (ai-trainer-ops#419).
     recovery_weeks: tuple[PriorDeparture, ...] = ()
     # A symptom or a recovery value the reply puts on the athlete that nobody
     # gave (ai-trainer-ops#424).

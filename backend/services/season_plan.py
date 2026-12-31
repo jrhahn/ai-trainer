@@ -49,6 +49,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from functools import cache
+from itertools import islice
 from math import floor
 from statistics import median
 
@@ -316,10 +317,13 @@ def _level_between_races(
             day >= week and weeks_to_race(week, day) in RACE_BANDS for day in raced
         )
 
-    others = [
-        weekly[week] for week in sorted(weekly) if week < monday and not light(week)
-    ][-LEVEL_WEEKS:]
-    return _second_highest(others) or usual
+    # Calendar weeks: one without a ride counts, or the weeks before a break would
+    # set the level after it.
+    back = (monday - timedelta(weeks=n) for n in range(1, USUAL_WEEKS_BACK + 1))
+    others = list(islice((week for week in back if not light(week)), LEVEL_WEEKS))
+    if not others:
+        return usual
+    return _second_highest([weekly.get(week, 0.0) for week in others])
 
 
 @cache
