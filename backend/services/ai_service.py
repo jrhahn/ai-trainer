@@ -2579,6 +2579,132 @@ def _span_fields(
     return "found" if _unchanged_in_span(updates, plan, today, until) else "clean"
 
 
+def _rides_changed(
+    before: list[dict] | None,
+    now: list[dict] | None,
+    keys: tuple[str, ...] = _RIDDEN_KEYS,
+) -> set[str]:
+    """The days whose ride differs in ``keys`` between two versions of the plan."""
+
+    def ridden(plan: list[dict] | None) -> dict[tuple[str, str], dict]:
+        return {
+            (str(d.get("date")), str(d.get("slot") or 0)): {
+                key: d.get(key) or None for key in keys
+            }
+            for d in plan or []
+            if isinstance(d, dict)
+        }
+
+    if before is None or now is None:
+        return set()
+    old, new = ridden(before), ridden(now)
+    return {key[0] for key in old.keys() | new.keys() if old.get(key) != new.get(key)}
+
+
+# A sentence that says a change was made, or gives the state after it.
+_SAYS_CHANGED = re.compile(
+    r"\b(?:angepasst|geändert|gekürzt|verkürzt|verlängert|reduziert|umgestellt|"
+    r"umgewandelt|ersetzt|gestrichen|verschoben|verlegt|getauscht|eingetragen|"
+    r"eingeplant|gemacht|gesetzt|freigehalten|jetzt|nun|"
+    r"changed|adjusted|updated|shortened|cut|extended|reduced|replaced|removed|"
+    r"moved|swapped|added|made|set|cleared|turned|now)\b",
+    re.IGNORECASE,
+)
+# "von 100 auf 60 Minuten", "statt 100 Minuten", "um 40 Minuten": not the length
+# the day has now.
+_OTHER_LENGTH = re.compile(
+    r"\b(?:von|statt|um|from|instead\s+of|by)\s+(?:bisher\s+|the\s+)?"
+    r"\d+(?:[.,:]\d+)?(?:\s*(?:min(?:uten|utes?)?|h|std|stunden?|hours?)\b)?",
+    re.IGNORECASE,
+)
+_SAYS_REST = re.compile(
+    r"\b(?:ruhetage?s?|ruhe|frei|rest\s+days?|day\s+off|off|free)\b", re.IGNORECASE
+)
+
+
+def _names_the_state(sentence: str, day: dict) -> bool:
+    """Whether ``sentence`` gives ``day`` the length it has, or calls a rest day
+    one. Anything else it may say of the day is not checked, so it is no match."""
+    lengths = _stated_minutes(_OTHER_LENGTH.sub(" ", sentence))
+    planned = _planned_minutes(day)
+    if planned is None:
+        return not lengths and bool(_SAYS_REST.search(sentence))
+    low, high = planned
+    return bool(lengths) and all(low <= said <= high for said in lengths)
+
+
+def _already_so(
+    response: str, updates: list[dict], plan: list[dict] | None, today: datetime.date
+) -> bool:
+    """Whether every change the reply says it made is how the plan already is
+    (ai-trainer-ops#447): "Saturday is down to 60 minutes" over a ride the turn
+    before had cut to 60.
+
+    Read from the reply's words, per day its updates name: the length it gives,
+    or the rest day. A reply that names no such state ("I have adjusted the
+    plan"), or another one than the plan holds, is not confirmed by it.
+    """
+    days = []
+    for update in updates:
+        when = _iso_date_of(update.get("date"))
+        stored = next(
+            (
+                d
+                for d in plan or []
+                if isinstance(d, dict)
+                and str(d.get("date")) == str(update.get("date"))
+                and str(d.get("slot") or 0) == str(update.get("slot") or 0)
+            ),
+            None,
+        )
+        if when is not None and stored is not None:
+            days.append((when, stored))
+    confirmed = False
+    for sentence in _SENTENCE.split(response or ""):
+        if sentence.rstrip().endswith("?") or not _SAYS_CHANGED.search(sentence):
+            continue
+        for when, stored in days:
+            if _mentions_day(sentence, when, today):
+                if not _names_the_state(sentence, stored):
+                    return False
+                confirmed = True
+    return confirmed
+
+
+def claim_holds(
+    result: dict,
+    *,
+    before: list[dict] | None,
+    plan: list[dict] | None,
+    today: datetime.date | None,
+) -> bool:
+    """Whether the plan holds the change a reply claims although the reply's own
+    updates change nothing (ai-trainer-ops#447).
+
+    ``before`` is the plan before the athlete's message and ``plan`` the one to
+    judge against. The app writes the plan too: a fever rests the days before the
+    coach is asked, and the coach's rest days then change nothing any more. Such a
+    change counts for the days the reply's updates name, or, without updates, for
+    a reply that names one of the changed days or none at all.
+    """
+    if today is None:
+        return False
+    response = result.get("response") or ""
+    updates = [u for u in result.get("plan_updates") or [] if isinstance(u, dict)]
+    changed = {day for day in _rides_changed(before, plan) if day >= today.isoformat()}
+    if changed:
+        named = {str(u.get("date")) for u in updates} or {
+            str(d["date"])
+            for d in plan or []
+            if str(d.get("date")) >= today.isoformat()
+            and (when := _iso_date_of(d.get("date"))) is not None
+            and _mentions_day(response, when, today)
+        }
+        if not named or named & changed:
+            return True
+    return _already_so(response, updates, plan, today)
+
+
 def _reply_findings(
     result: dict,
     audited_context: list,
@@ -2591,6 +2717,7 @@ def _reply_findings(
     summaries_held: bool = True,
     athlete_words: str = "",
     given_data: str = "",
+    plan_before: list[dict] | None = None,
 ) -> _Findings:
     """The numbers a reply cannot trace, the priors it breaks or leaves broken,
     and a change it claims but does not carry.
@@ -2600,6 +2727,8 @@ def _reply_findings(
     ``athlete_words`` is what the athlete wrote in this conversation, and
     ``given_data`` the prompt's sections about them: what a symptom or a
     recovery value in the reply can come from (ai-trainer-ops#424).
+    ``plan_before`` is the plan before the message, where the app changed it
+    before the coach was asked (ai-trainer-ops#447).
     """
     updates = result.get("plan_updates") or []
     context = _with_plan_change(audited_context, updates)
@@ -2636,7 +2765,11 @@ def _reply_findings(
     # carried and claimed as none ("understated") is counted, not rewritten:
     # the regex never looked for it either.
     claims = result.get("claims") or {}
-    claim = not carried and claims.get("plan_changed") is True
+    claim = (
+        not carried
+        and claims.get("plan_changed") is True
+        and not claim_holds(result, before=plan_before, plan=plan, today=today)
+    )
     # Nothing in a chat turn sets the FTP: it changes when the athlete confirms
     # the offer under the reply, or in Settings. The field replaced a regex over
     # the prose, which in 45 days of first drafts never found what the field
@@ -2650,9 +2783,14 @@ def _reply_findings(
         if in_other_language(result["response"], reply_language)
         else None
     )
-    # The span check applies to a reply that changes one day or none.
+    # The span check applies to a reply that changes one day or none, the days
+    # the app changed for this message counted with it (ai-trainer-ops#447).
     one_day_at_most = (
-        len({str(u.get("date")) for u in ridden if isinstance(u, dict)}) <= 1
+        len(
+            {str(u.get("date")) for u in ridden if isinstance(u, dict)}
+            | _rides_changed(plan_before, plan, ("workoutType", "durationMinutes"))
+        )
+        <= 1
     )
     span_claim = _announced_span(result["response"]) if one_day_at_most else None
     left_in_span = _left_in_span(
@@ -2703,7 +2841,7 @@ def _count_prose_checks(
     plan_changed = claims.get("plan_changed")
     if plan_changed is None:
         plan_fields = "absent"
-    elif plan_changed and not findings.carried:
+    elif findings.claim:
         # A change the reply says it made and does not carry.
         plan_fields = "found"
     elif not plan_changed and findings.carried:
@@ -3141,6 +3279,7 @@ async def ask_trainer(
     app_offers: list[str] | None = None,
     climb_section: str = "",
     reply_language: str | None = None,
+    plan_before: list[dict] | None = None,
 ) -> dict:
     """One coach reply. ``done_minutes`` holds the minutes ridden per matched
     session, by date and slot (``ride_matching.done_minutes_by_session``).
@@ -3153,7 +3292,8 @@ async def ask_trainer(
     cannot explain (ai-trainer-ops#87). So is one that leaves a race or state
     prior broken in the coming week, when the check was built with ``today``
     (ai-trainer-ops#103 Q33, Q37), and one that says the plan changed while it
-    carries no change (Q33)."""
+    carries no change (Q33). ``plan_before`` is the plan before the message, where
+    the app changed it on its own (``claim_holds``)."""
     today_date = app_today(timezone_name=timezone_name)
     today = today_date.isoformat()
     date_context = app_date_context(timezone_name=timezone_name)
@@ -3309,6 +3449,7 @@ async def ask_trainer(
         summaries_held=provider == "gemini",
         athlete_words=athlete_words,
         given_data=given_data,
+        plan_before=plan_before,
     )
     # Only a reply the schema held has the fields to compare: the OpenAI
     # provider ignores the schema (services.llm), so its replies would count as
@@ -3364,6 +3505,7 @@ async def ask_trainer(
                 summaries_held=provider == "gemini",
                 athlete_words=athlete_words,
                 given_data=given_data,
+                plan_before=plan_before,
             )
 
         findings = judged(rewritten)

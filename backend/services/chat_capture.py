@@ -122,6 +122,10 @@ class Captured:
     # (a warning sign's hold, an illness) sorts after the message, not before
     # it (ai-trainer-ops#391 U5). None for a Captured built elsewhere.
     received_at: datetime | None = None
+    # The plan before the message: what the capture changed in it (a fever's rest
+    # days) is a change of this turn too (ai-trainer-ops#447). None for a Captured
+    # built elsewhere.
+    plan_before: list[dict] | None = None
 
 
 async def capture_from_message(
@@ -136,6 +140,7 @@ async def capture_from_message(
     """Everything the chat reads from the athlete's own words before it asks the
     model, in the order ask_trainer always read it (ai-trainer-ops#247)."""
     received_at = datetime.now(timezone.utc)
+    plan_before = plan
     (
         availability_constraints,
         lifted_constraints,
@@ -220,6 +225,7 @@ async def capture_from_message(
     )
     return Captured(
         plan=plan,
+        plan_before=plan_before,
         profile=profile,
         availability_constraints=availability_constraints,
         lifted_constraints=lifted_constraints,

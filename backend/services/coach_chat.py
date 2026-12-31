@@ -38,6 +38,7 @@ from domain import (
     plan_compliance,
     red_flags,
 )
+from services import ai_service
 from services import chat_capture
 from services import metrics
 from services import plan_commitments
@@ -442,7 +443,9 @@ async def apply_reply(
     mode = result.get("change_mode")
     plan_proposal: dict | None = None
     if plan_updates and change_mode.proposes(
-        mode, (result.get("claims") or {}).get("plan_changed")
+        mode,
+        (result.get("claims") or {}).get("plan_changed"),
+        result.get("response") or "",
     ):
         plan_proposal = _plan_proposal(plan_updates, result.get("day_summaries"))
         plan_updates = []
@@ -648,6 +651,20 @@ async def apply_reply(
                 ),
             )
             assistant_message.notes_json = list(notes)
+
+    # The reply was judged before these writes. A hold or a limit they put into the
+    # plan can be the change it claims: the note is about the plan as it now is
+    # (ai-trainer-ops#447).
+    if any(note["kind"] == reply_notes.UNCARRIED_CLAIM for note in notes) and (
+        ai_service.claim_holds(
+            result,
+            before=captured.plan_before,
+            plan=persisted_updated_plan or plan,
+            today=app_today(None, timezone_name),
+        )
+    ):
+        notes[:] = [n for n in notes if n["kind"] != reply_notes.UNCARRIED_CLAIM]
+        assistant_message.notes_json = list(notes) or None
 
     # The capture's heart-rate caution stripped the stored plan before the coach
     # saw it, and neither the coach nor the cap wrote it again: the reply carries
