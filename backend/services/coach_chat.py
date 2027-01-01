@@ -950,7 +950,7 @@ def _light_week_note(
 ) -> str:
     """Why sessions are shorter in a week that got some back: it is one before a
     race or a recovery week, and the code holds it to its target
-    (ai-trainer-ops#452). Empty where it cut nothing."""
+    (ai-trainer-ops#452). Empty where no day of these weeks was shortened for it."""
 
     def monday(iso: object) -> _date:
         when = _date.fromisoformat(str(iso))
@@ -960,7 +960,7 @@ def _light_week_note(
     said = {
         str(day.get(field))
         for day in plan
-        if monday(day.get("date")) in weeks
+        if day.get("date") and monday(day["date"]) in weeks
         for field in ("workoutPurpose", "description")
     }
     texts = {

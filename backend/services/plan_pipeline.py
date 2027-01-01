@@ -1696,7 +1696,7 @@ async def _with_recovery_week_limits(
     changed = {
         when - timedelta(days=when.weekday())
         for day in plan
-        if _content_differs(stored.get(_key(day)), day)
+        if day.get("date") and _content_differs(stored.get(_key(day)), day)
         for when in [date.fromisoformat(str(day["date"]))]
     }
     held, reasons = plan, {}

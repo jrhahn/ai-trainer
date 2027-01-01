@@ -498,6 +498,14 @@ async def test_a_race_week_nothing_came_back_to_stays_as_it_is():
     assert _minutes(week) == [170] * 6 + [240]
 
 
+def test_a_recovery_week_s_note_names_it_and_a_day_without_a_date_costs_no_reply():
+    plan = [{"title": "No date"}, {**_day(0, 60), "workoutPurpose": limit.PURPOSE}]
+    restored = {(plan[1]["date"], 0): plan[1]}
+    for german, words in ((True, "Erholungswoche"), (False, "recovery week")):
+        assert words in coach_chat._light_week_note(restored, plan, german)
+    assert coach_chat._light_week_note({("2020-01-06", 0): {}}, plan, True) == ""
+
+
 @pytest.mark.parametrize("words", [TAPER, limit.RECOVERY])
 def test_a_short_day_the_light_week_rested_still_comes_back(words):
     """The fever made it short, the week then had no room for it: taken back, the
