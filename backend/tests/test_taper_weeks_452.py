@@ -27,6 +27,7 @@ from services import (
     coach_chat,
     history_review,
     illness_guard,
+    illness_return,
     plan_generation,
     plan_pipeline,
     plan_priors,
@@ -495,3 +496,12 @@ async def test_a_race_week_nothing_came_back_to_stays_as_it_is():
         )
         week = await _stored(db, user, monday)
     assert _minutes(week) == [170] * 6 + [240]
+
+
+@pytest.mark.parametrize("words", [TAPER, limit.RECOVERY])
+def test_a_short_day_the_light_week_rested_still_comes_back(words):
+    """The fever made it short, the week then had no room for it: taken back, the
+    session returns, and the week is held again."""
+    day = {**_day(0, 0, "rest"), "description": words.rest}
+    assert illness_return._left_by_the_guard(day)
+    assert not illness_return._left_by_the_guard({**day, "description": "A trip."})
