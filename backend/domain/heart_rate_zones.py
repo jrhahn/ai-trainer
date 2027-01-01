@@ -420,8 +420,12 @@ _SENTENCES = re.compile(
     r"(?<!\b(?:evtl|inkl)\.)\s+|\n+",
     re.IGNORECASE,
 )
+# These are only searched for, so a word that may begin or end in anything
+# ("Trainingspuls", "Schwellenpuls") is given by its fixed part alone: "\w*" on both
+# sides of it says nothing more, and leaves a repeated part many ways to match.
 _BEATS = re.compile(
-    r"\b(?:bpm|\w*puls(?:e|es|en|zonen?|limit|grenze|obergrenze|bereiche?)?|hf|lthr"
+    r"puls(?:e|es|en|zonen?|limit|grenze|obergrenze|bereiche?)?\b"
+    r"|\b(?:bpm|hf|lthr"
     r"|herzfrequenz\w*|herzschl\w+|schl(?:ä|ae)gen?|heart[\s-]*rate|hr|beats)\b",
     re.IGNORECASE,
 )
@@ -433,8 +437,8 @@ _FIGURE = re.compile(
     re.IGNORECASE,
 )
 _DOCTOR = re.compile(
-    r"\b(?:\w*(?:arzt|ärzte|ärztin|aerztin)|kardio(?:log\w*)?|\w*mediziner\w*"
-    r"|sportmedizin\w*|physio\w*|therapeut\w*|reha|klinik|krankenhaus"
+    r"(?:arzt|ärzte|ärztin|aerztin)\b|mediziner"
+    r"|\b(?:kardio(?:log\w*)?|sportmedizin\w*|physio\w*|therapeut\w*|reha|klinik|krankenhaus"
     r"|(?:belastungs[\s-]*)?ekg|doctors?|doc|gp|physician|cardiolog\w*|therapist"
     r"|rehab|clinic|hospital)\b",
     re.IGNORECASE,
@@ -451,27 +455,31 @@ _MAXIMUM = re.compile(
 )
 _MINE = re.compile(r"\b(?:my|mein\w*|ich|i)\b", re.IGNORECASE)
 _ZONE = re.compile(
-    r"\b(?:z(?:one)?\s*[1-5]|ga\s*[12]|grundlage\w*|(?:\w*schwelle\w*)|threshold|lthr"
-    r"|lt[12]|aerobic|zones?|\w*zonen)\b",
+    r"schwelle|zonen\b"
+    r"|\b(?:z(?:one)?\s*[1-5]|ga\s*[12]|grundlage\w*|threshold|lthr"
+    r"|lt[12]|aerobic|zones?)\b",
     re.IGNORECASE,
 )
 _LIMIT = re.compile(
-    r"\b(?:soll\w*|darf|dürfen|möchte|will|want|should|must|have\s+to|need\s+to|keep"
-    r"|stay|halte|bleibe?n?|erlaubt|allowed|supposed|\w*limit\w*|\w*grenze)\b",
+    r"limit|grenze\b"
+    r"|\b(?:soll\w*|darf|dürfen|möchte|will|want|should|must|have\s+to|need\s+to|keep"
+    r"|stay|halte|bleibe?n?|erlaubt|allowed|supposed)\b",
     re.IGNORECASE,
 )
 _BOUND = re.compile(
-    r"\b(?:über\w*|ueber\w*|unter|höchstens|maximal|max|höher|mehr|nur|zwischen"
+    r"limit|grenze\b"
+    r"|\b(?:über\w*|ueber\w*|unter|höchstens|maximal|max|höher|mehr|nur|zwischen"
     r"|trainingspuls|above|over|below|under|exceed|between|higher|more\s+than|up\s+to"
-    r"|capp?(?:ed)?|\w*limit\w*|\w*grenze|zu\s+hoch|too\s+high"
+    r"|capp?(?:ed)?|zu\s+hoch|too\s+high"
     r"|bis\s+(?:\w+\s+){0,2}\d{2,3})\b",
     re.IGNORECASE,
 )
 # What a doctor said, or what the athlete may do: a statement also in a sentence
 # that ends by asking something ("..., does the plan fit?"). Not "Soll ich ...?".
-_TOLD = re.compile(
-    r"\bich\s+(?:darf|soll)\b(?=.*\b(?:nur|nicht|maximal|höchstens|unter)\b)"
-    r"|\bi(?:'m|’m|\s+am)\s+(?:not|only)\s+(?:allowed|supposed)\b",
+_ICH_DARF = re.compile(r"\bich\s+(?:darf|soll)\b", re.IGNORECASE)
+_ONLY = re.compile(r"\b(?:nur|nicht|maximal|höchstens|unter)\b", re.IGNORECASE)
+_NOT_ALLOWED = re.compile(
+    r"\bi(?:'m|’m|\s+am)\s+(?:not|only)\s+(?:allowed|supposed)\b",
     re.IGNORECASE,
 )
 _SAID = re.compile(
@@ -481,15 +489,36 @@ _SAID = re.compile(
 # "The plan says under 129, I can't ride that": about the app's figure.
 _THE_APPS = re.compile(
     r"\b(?:plan\w*|einheit\w*|sessions?|workouts?|coach|app|du|dein\w*|you|your"
-    r"|schaffe?|(?:kann|geht|klappt)\b[^.!?]*\bnicht|can'?t|cannot|impossible|unmöglich)\b",
+    r"|schaffe?|can'?t|cannot|impossible|unmöglich)\b",
     re.IGNORECASE,
 )
+_KANN = re.compile(r"\b(?:kann|geht|klappt)\b", re.IGNORECASE)
+_NICHT = re.compile(r"\bnicht\b", re.IGNORECASE)
 _THE_PLAN_SAYS = re.compile(
     r"\b(?:laut|according\s+to)\b[^.!?]{0,20}\b(?:plan\w*|coach|app|dir|you)\b"
     r"|\b(?:plan\w*|einheit\w*|sessions?|workouts?|coach|app|du|you)\s+"
     r"(?:sag\w*|says?|said|steht|gib\w*|will|wants?)\b",
     re.IGNORECASE,
 )
+
+
+def _followed_by(first: re.Pattern, then: re.Pattern, text: str) -> bool:
+    """Whether ``then`` comes somewhere after ``first``: two searches in a row, as
+    one pattern would read on to the end again from every ``first``."""
+    start = first.search(text)
+    return bool(start and then.search(text, start.end()))
+
+
+def _told(sentence: str) -> bool:
+    return bool(
+        _followed_by(_ICH_DARF, _ONLY, sentence) or _NOT_ALLOWED.search(sentence)
+    )
+
+
+def _about_the_apps(sentence: str) -> bool:
+    return bool(_THE_APPS.search(sentence)) or any(
+        _followed_by(_KANN, _NICHT, part) for part in re.split(r"[.!?]", sentence)
+    )
 
 
 def gives_own_heart_rate(message: str) -> bool:
@@ -509,9 +538,9 @@ def gives_own_heart_rate(message: str) -> bool:
         if bound and _DOCTOR.search(sentence):
             if not asks or _SAID.search(sentence):
                 return True
-        if bound and _TOLD.search(sentence) and not _THE_PLAN_SAYS.search(sentence):
+        if bound and _told(sentence) and not _THE_PLAN_SAYS.search(sentence):
             return True
-        if asks or _THE_APPS.search(sentence):
+        if asks or _about_the_apps(sentence):
             continue
         if _MINE.search(sentence) and _ZONE.search(sentence):
             return True
@@ -558,9 +587,19 @@ _BPM_CAP = re.compile(
     re.IGNORECASE,
 )
 # "(60–70% of your max HR)" beside a figure that no longer is that share.
-_SHARE_OF_MAX = re.compile(
-    r"\s*\([^()]*%[^()]*\b(?:max\w*|HFmax|HRmax)\b[^()]*\)", re.IGNORECASE
-)
+_BRACKET = re.compile(r"\([^()]*\)")
+_OF_MAX = re.compile(r"\b(?:max|(?:HFmax|HRmax)\b)", re.IGNORECASE)
+
+
+def _without_share_of_max(text: str) -> str:
+    kept, done = [], 0
+    for bracket in _BRACKET.finditer(text):
+        words = bracket.group(0)
+        percent = words.find("%")
+        if percent >= 0 and _OF_MAX.search(words, percent):
+            kept.append(text[done : bracket.start()].rstrip())
+            done = bracket.end()
+    return "".join(kept) + text[done:]
 
 
 def _words(text: str, low: int, high: int, *, rough: bool) -> str:
@@ -585,7 +624,7 @@ def _words(text: str, low: int, high: int, *, rough: bool) -> str:
     if len(_BPM_RANGE.findall(text)) == 1:
         text = fixed
         fixed = _BPM_RANGE.sub(span, text)
-    return fixed if rough else _SHARE_OF_MAX.sub("", fixed)
+    return fixed if rough else _without_share_of_max(fixed)
 
 
 def with_class_heart_rate(day: dict, own: HeartRateZones | None) -> dict:

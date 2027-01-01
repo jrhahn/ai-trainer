@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -408,6 +409,71 @@ def test_a_heart_rate_to_train_by_is_recognised(message):
 )
 def test_other_words_about_heart_rate_are_not_one(message):
     assert not hz.gives_own_heart_rate(message)
+
+
+# A chat message is the athlete's, and may be long. The words come close to what the
+# patterns look for and miss it, or repeat it.
+_LONG = [
+    "puls 150 " + "schwelle" * 4000 + "x" + "schwelle " * 2000 + "app",
+    "puls 150 app " + "limi" * 8000,
+    "puls 150 app " + "grenz" * 8000,
+    "app 150 " + "pulsx" * 8000,
+    "puls 150 app " + "mediz" * 8000,
+    "puls 150 app " + "ich darf " * 4000,
+    "puls 150 " + "kann " * 6000 + "ist",
+    "puls 150 app " + "max " * 8000,
+    "puls 150 app bis " + " " * 20000,
+    "puls 150 app" + "." * 20000,
+    "puls 150 app" + " 150" * 8000,
+    "puls 150 app " + "zonenx" * 6000,
+    "nicht über " * 3000 + "puls 150 app",
+]
+
+
+@pytest.mark.parametrize("message", _LONG, ids=range(len(_LONG)))
+def test_a_long_message_is_read_in_linear_time(message):
+    def seconds(text: str) -> float:
+        runs = []
+        for _ in range(3):
+            start = time.process_time()
+            hz.gives_own_heart_rate(text)
+            runs.append(time.process_time() - start)
+        return min(runs)
+
+    # One pattern for "kann ... nicht" took three seconds here.
+    assert seconds(message) < 0.5
+
+
+@pytest.mark.parametrize("size", [5000, 40000])
+def test_a_repeated_part_of_a_word_is_read_in_linear_time(size):
+    for pattern in (hz._ZONE, hz._LIMIT, hz._BOUND, hz._BEATS, hz._DOCTOR):
+        for part in ("schwelle", "schwell", "zonen", "limi", "grenze", "puls", "arzt"):
+            start = time.process_time()
+            pattern.search(part * size + "é")
+            assert time.process_time() - start < 0.5
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        " " * 20000,
+        "(" * 20000,
+        "(%" + "max" * 8000,
+        "(" + "% max " * 5000,
+        "100 " * 5000,
+    ],
+    ids=range(5),
+)
+def test_long_words_in_a_plan_are_read_in_linear_time(words):
+    start = time.process_time()
+    hz.with_class_heart_rate({**DAY, "description": words}, _zones())
+    assert time.process_time() - start < 0.5
+
+
+def test_only_a_bracket_with_a_share_of_the_maximum_goes():
+    text = "110–129 bpm  (60-70% of max HR), easy (80% by feel) (max 2 h) (65 % HFmax)."
+    day = hz.with_class_heart_rate({**DAY, "description": text}, _zones())
+    assert day["description"] == "141–152 bpm, easy (80% by feel) (max 2 h)."
 
 
 # -- A plan day ---------------------------------------------------------------
