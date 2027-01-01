@@ -229,22 +229,17 @@ def test_classify_ride_purpose_mixed():
     assert result == "mixed"
 
 
-def test_classify_ride_purpose_intervals_below_thresholds():
-    """Short catch-all efforts (< 2 min, power 85-130% FTP) are classified as 'interval_sprints'."""
+def test_classify_ride_purpose_short_rises_are_no_sprints():
+    """Short blocks at 86 % FTP are hard enough to be found and no kind of effort:
+    they used to read as "interval_sprints" (ai-trainer-ops#464)."""
     ftp = 250
-    # Power at exactly 86% FTP — above detection threshold (85%) but below the
-    # primary sprint threshold (130%). Duration 60 s (< 2 min) routes to
-    # the catch-all sprint branch in _classify_ride_purpose.
-    work = round(ftp * 0.86)
-    rest = round(ftp * 0.40)
     watts: list[float] = []
-    for _ in range(5):
-        watts.extend([work] * 60)  # 60 s effort (< 2 min)
-        watts.extend([rest] * 120)  # 2 min rest
+    for _ in range(12):
+        watts.extend([round(ftp * 0.86)] * 60)
+        watts.extend([round(ftp * 0.40)] * 120)
     ts = list(range(len(watts)))
-    result = analysis.classify_ride_purpose(watts, ts, ftp)
-    # Catch-all branch: pct=0.86>0.85 and dur_min<2 → "sprint" → "interval_sprints"
-    assert result == "interval_sprints"
+    assert len(analysis.detect_intervals(watts, ts, ftp)) == 12
+    assert analysis.classify_ride_purpose(watts, ts, ftp) == "endurance"
 
 
 # ---------------------------------------------------------------------------

@@ -279,11 +279,9 @@ async def apply_power_corrections(
     return len(changed)
 
 
-def intervals_at_true_power(intervals: list[dict], stored: Any) -> list[dict]:
-    """A stored ride's provider intervals, corrected when its row is."""
+def ride_input_at_true_power(ride: Mapping[str, Any], stored: Any) -> dict:
+    """What to replace in a ride input fetched again for a stored ride, when the
+    stored row is corrected (``{}`` when it is not)."""
     if not isinstance(stored, Mapping) or stored.get("deviation_pct") is None:
-        return intervals
-    corrected = pc.corrected_ride_input(
-        {"_provider_intervals": intervals}, float(stored["deviation_pct"])
-    )
-    return corrected.get("_provider_intervals", intervals)
+        return {}
+    return pc.corrected_ride_input(ride, float(stored["deviation_pct"]))

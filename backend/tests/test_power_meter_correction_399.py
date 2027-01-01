@@ -525,13 +525,18 @@ async def test_rows_without_power_or_typed_in_by_hand_are_left_alone(db, athlete
     assert logged.normalized_power_w == 300
 
 
-def test_a_stored_rides_provider_intervals_follow_its_correction():
-    intervals = [{"avg_power": 300.0, "duration_secs": 600}]
-    assert power_correction.intervals_at_true_power(intervals, None) is intervals
-    corrected = power_correction.intervals_at_true_power(
-        intervals, {"deviation_pct": 18.0, "raw": {}}
+def test_a_stored_rides_stream_and_laps_follow_its_correction():
+    fetched = {
+        "streams": {"watts": {"data": [300.0]}},
+        "_provider_intervals": [{"avg_power": 300.0, "duration_secs": 600}],
+    }
+    assert power_correction.ride_input_at_true_power(fetched, None) == {}
+    corrected = power_correction.ride_input_at_true_power(
+        fetched, {"deviation_pct": 18.0, "raw": {}}
     )
-    assert corrected[0]["avg_power"] == pytest.approx(300 / 1.18)
+    true_w = pytest.approx(300 / 1.18)
+    assert corrected["_provider_intervals"][0]["avg_power"] == true_w
+    assert corrected["streams"]["watts"]["data"] == [true_w]
 
 
 # -- What follows: the load chain, the badges, EF, the FTP estimate ------------------

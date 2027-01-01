@@ -473,7 +473,7 @@ def _capture_sport(monkeypatch, module) -> dict:
         seen["compare"] = sport_type
         return {}
 
-    def fake_analysis(streams, ftp, sport_type=None):
+    def fake_analysis(streams, ftp, sport_type=None, normalized_power_w=None):
         seen["analysis"] = sport_type
         return {}
 

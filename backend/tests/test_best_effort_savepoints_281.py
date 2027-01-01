@@ -10,6 +10,8 @@ those steps now runs in a savepoint of its own.
 
 from __future__ import annotations
 
+from unittest.mock import AsyncMock
+
 import pytest
 import sqlalchemy.exc
 
@@ -157,6 +159,9 @@ async def test_a_failing_reclassify_backfill_leaves_the_sync_session_usable(
         await _fail_a_flush(db)
 
     monkeypatch.setattr(activity_sync, "fetch_intervals_activity_detail", fake_detail)
+    monkeypatch.setattr(
+        activity_sync, "fetch_intervals_activity_streams", AsyncMock(return_value=[])
+    )
     # The backfill tells the rides node what it changed (ai-trainer-ops#245).
     monkeypatch.setattr(activity_sync.rides_pipeline, "notify_changed", broken_notify)
 
