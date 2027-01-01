@@ -413,10 +413,13 @@ def medication_over(line: object, today: date, *, taken_back: bool = False) -> d
 
 # -- Heart rates the athlete gave themselves ---------------------------------
 
-_SENTENCES = re.compile(r"(?<=[.!?])\s+|\n+")
+# Not after "max." and the like: "max. Puls 135" is one statement.
+_SENTENCES = re.compile(
+    r"(?<=[.!?])(?<!\bmax\.)(?<!\bca\.)(?<!\bdr\.)\s+|\n+", re.IGNORECASE
+)
 _BEATS = re.compile(
-    r"\b(?:bpm|puls\w*|hf|hfmax|herzfrequenz\w*|herzschl\w+|schl(?:ä|ae)gen?"
-    r"|heart[\s-]*rate|hr|pulse|beats)\b",
+    r"\b(?:bpm|\w*puls(?:e|es|en|zonen?|limit|grenze|obergrenze|bereiche?)?|hf|lthr"
+    r"|herzfrequenz\w*|herzschl\w+|schl(?:ä|ae)gen?|heart[\s-]*rate|hr|beats)\b",
     re.IGNORECASE,
 )
 # A number that can be a heart rate: 80 to 209, and no watts ("150-180 W"), distance
@@ -427,8 +430,10 @@ _FIGURE = re.compile(
     re.IGNORECASE,
 )
 _DOCTOR = re.compile(
-    r"\b(?:\w*(?:arzt|ärztin|aerztin)|kardiolog\w*|sportmedizin\w*|doctor|doc|gp"
-    r"|physician|cardiologist)\b",
+    r"\b(?:\w*(?:arzt|ärzte|ärztin|aerztin)|kardio(?:log\w*)?|\w*mediziner\w*"
+    r"|sportmedizin\w*|physio\w*|therapeut\w*|reha|klinik|krankenhaus"
+    r"|(?:belastungs[\s-]*)?ekg|doctors?|doc|gp|physician|cardiolog\w*|therapist"
+    r"|rehab|clinic|hospital)\b",
     re.IGNORECASE,
 )
 _MEASURED = re.compile(
@@ -436,26 +441,50 @@ _MEASURED = re.compile(
     r"|ramp[\s-]*test\w*|stufentest\w*|cpet)\b",
     re.IGNORECASE,
 )
+# A maximum goes on the profile.
+_MAXIMUM = re.compile(
+    r"\b(?:maximalpuls|maxpuls|hfmax|max\w*\.?\s*(?:hr|heart[\s-]*rate|herzfrequenz))\b",
+    re.IGNORECASE,
+)
 _MINE = re.compile(r"\b(?:my|mein\w*|ich|i)\b", re.IGNORECASE)
 _ZONE = re.compile(
     r"\b(?:z(?:one)?\s*[1-5]|ga\s*[12]|grundlage\w*|(?:\w*schwelle\w*)|threshold|lthr"
-    r"|lt[12]|aerobic|zones?|zonen)\b",
+    r"|lt[12]|aerobic|zones?|\w*zonen)\b",
     re.IGNORECASE,
 )
 _LIMIT = re.compile(
     r"\b(?:soll\w*|darf|dürfen|möchte|will|want|should|must|have\s+to|need\s+to|keep"
-    r"|stay|halte|bleibe?n?|limit\w*|grenze|obergrenze)\b",
+    r"|stay|halte|bleibe?n?|erlaubt|allowed|supposed|\w*limit\w*|\w*grenze)\b",
     re.IGNORECASE,
 )
 _BOUND = re.compile(
-    r"\b(?:über|ueber|unter|höchstens|maximal|max|above|over|below|under|exceed"
-    r"|limit\w*|grenze|obergrenze)\b",
+    r"\b(?:über\w*|ueber\w*|unter|höchstens|maximal|max|höher|mehr|nur|zwischen"
+    r"|trainingspuls|above|over|below|under|exceed|between|higher|more\s+than|up\s+to"
+    r"|capp?(?:ed)?|\w*limit\w*|\w*grenze|zu\s+hoch|too\s+high"
+    r"|bis\s+(?:\w+\s+){0,2}\d{2,3})\b",
+    re.IGNORECASE,
+)
+# What a doctor said, or what the athlete may do: a statement also in a sentence
+# that ends by asking something ("..., does the plan fit?"). Not "Soll ich ...?".
+_TOLD = re.compile(
+    r"\bich\s+(?:darf|soll)\b(?=.*\b(?:nur|nicht|maximal|höchstens|unter)\b)"
+    r"|\bi(?:'m|’m|\s+am)\s+(?:not|only)\s+(?:allowed|supposed)\b",
+    re.IGNORECASE,
+)
+_SAID = re.compile(
+    r"\b(?:sag\w*|mein(?:t|te)|hat|haben|will|laut|told|says?|said|wants?|has|gave)\b",
     re.IGNORECASE,
 )
 # "The plan says under 129, I can't ride that": about the app's figure.
 _THE_APPS = re.compile(
     r"\b(?:plan\w*|einheit\w*|sessions?|workouts?|coach|app|du|dein\w*|you|your"
     r"|schaffe?|(?:kann|geht|klappt)\b[^.!?]*\bnicht|can'?t|cannot|impossible|unmöglich)\b",
+    re.IGNORECASE,
+)
+_THE_PLAN_SAYS = re.compile(
+    r"\b(?:laut|according\s+to)\b[^.!?]{0,20}\b(?:plan\w*|coach|app|dir|you)\b"
+    r"|\b(?:plan\w*|einheit\w*|sessions?|workouts?|coach|app|du|you)\s+"
+    r"(?:sag\w*|says?|said|steht|gib\w*|will|wants?)\b",
     re.IGNORECASE,
 )
 
@@ -465,22 +494,27 @@ def gives_own_heart_rate(message: str) -> bool:
     tested or stated zone or threshold, or a limit they want kept.
 
     A maximum heart rate is not one: it goes on the profile. Nor is a question,
-    or a complaint that the plan's own figure cannot be ridden.
+    or a complaint that the plan's own figure cannot be ridden. In doubt it is one:
+    the athlete sees that the app holds back and can undo it, while a doctor's
+    limit that is missed would be written over.
     """
     for sentence in _SENTENCES.split(message or ""):
-        if sentence.rstrip().endswith("?"):
-            continue
         if not (_BEATS.search(sentence) and _FIGURE.search(sentence)):
             continue
-        if _DOCTOR.search(sentence) and _BOUND.search(sentence):
+        asks = sentence.rstrip().endswith("?")
+        bound = _BOUND.search(sentence)
+        if bound and _DOCTOR.search(sentence):
+            if not asks or _SAID.search(sentence):
+                return True
+        if bound and _TOLD.search(sentence) and not _THE_PLAN_SAYS.search(sentence):
             return True
-        if _THE_APPS.search(sentence):
+        if asks or _THE_APPS.search(sentence):
             continue
-        if _MEASURED.search(sentence) or (
-            _MINE.search(sentence) and _ZONE.search(sentence)
-        ):
+        if _MINE.search(sentence) and _ZONE.search(sentence):
             return True
-        if _LIMIT.search(sentence) and _BOUND.search(sentence):
+        if _MEASURED.search(sentence) and not _MAXIMUM.search(sentence):
+            return True
+        if bound and _LIMIT.search(sentence):
             return True
     return False
 
