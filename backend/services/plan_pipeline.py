@@ -35,7 +35,7 @@ from services import clearance_hold, illness_guard
 from services import heart_rate_caution
 from services import interference
 from services import plan_inputs
-from domain import day_preference, power_targets, ride_terrain
+from domain import day_preference, heart_rate_zones, power_targets, ride_terrain
 from domain.duration_range import duration_range
 from services import rest_days
 from services import plan_coherence
@@ -50,7 +50,7 @@ from services import training_day_moves
 from services import training_phase
 from domain import untrusted_text
 from services import zone_label
-from domain.activity_identity import SPORT_STRENGTH
+from domain.activity_identity import SPORT_CYCLING, SPORT_STRENGTH
 from services.dates import app_today_iso
 from services.pipeline_graph import graph as pipeline_graph
 from services.plan_constraints import (
@@ -189,6 +189,9 @@ _SOURCE_POLICY: dict[str, tuple[str, bool]] = {
     # every heart-rate target goes, pinned days included, because a pinned bpm
     # target is the very thing that is unsafe now.
     "heart_rate_caution": ("heart_rate_caution", False),
+    # The heart-rate zones moved (ai-trainer-ops#449): the coming sessions' bpm
+    # follow, except on days the athlete set.
+    "heart_rate_zones": ("heart_rate_zones", True),
     # The athlete is well again: the days the illness turned into rest get their
     # sessions back (ai-trainer-ops#232). Those rest days came from the chat and
     # are pinned as the athlete's, so this does not respect pins either.
@@ -1557,6 +1560,24 @@ LONG_RIDE_WRITERS = frozenset(
 )
 
 
+# The writers whose sessions get the heart rate of their class from the athlete's
+# zones (ai-trainer-ops#449). Not the chat: an athlete who names a heart rate of
+# their own, from a lab test say, gets it as the reply promised. Nor their edits.
+ZONE_HEART_RATE_WRITERS = LONG_RIDE_WRITERS | {"heart_rate_zones"}
+
+
+def with_zone_heart_rate(day: dict, user: models.User) -> dict:
+    """``day`` with its heart rate from the athlete's zones, when it is a ride
+    (:func:`domain.heart_rate_zones.with_class_heart_rate`)."""
+    if (
+        not isinstance(day, dict)
+        or schemas.day_sport(day) != SPORT_CYCLING
+        or not heart_rate_zones.sets_targets(user)
+    ):
+        return day
+    return heart_rate_zones.with_class_heart_rate(day, heart_rate_zones.for_user(user))
+
+
 async def _with_long_ride_windows(
     db: AsyncSession,
     user: models.User,
@@ -1733,10 +1754,10 @@ async def _with_recovery_week_limits(
             words=words,
         )
         reasons |= why
-    # A hard ride made easy gets the watts of an easy one: the watts of each class
-    # were set before this step.
+    # A hard ride made easy gets the watts and the heart rate of an easy one: those
+    # of each class were set before this step.
     return [
-        _with_class_watts(day, user.current_ftp)
+        with_zone_heart_rate(_with_class_watts(day, user.current_ftp), user)
         if day.get("workoutType") != before.get("workoutType")
         # An endurance ride with steps counts as hard, and keeps its class.
         or (before.get("intervals") and not day.get("intervals"))
@@ -1882,6 +1903,14 @@ async def _enforce_and_persist(
         else day
         for day in proposed_plan
     ]
+    # And its heart rate, from the one set of zones (ai-trainer-ops#449).
+    if source.trigger in ZONE_HEART_RATE_WRITERS:
+        proposed_plan = [
+            with_zone_heart_rate(day, user)
+            if coming(day) and _key(day) in asked
+            else day
+            for day in proposed_plan
+        ]
     # An endurance ride on a long-ride day is a window of two to four hours
     # (ai-trainer-ops#391 C3), before the gate: a cap the athlete set wins.
     if source.trigger in LONG_RIDE_WRITERS:

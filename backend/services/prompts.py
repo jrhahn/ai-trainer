@@ -21,6 +21,7 @@ from . import coach_memory as coach_memory_notes
 from . import run_durability, training_monotony, training_phase
 from domain import (
     efficiency_factor,
+    heart_rate_zones,
     medical_line,
     plan_compliance,
     power_targets,
@@ -44,6 +45,7 @@ from domain.day_words import (
     has_day_annotation,
 )
 from domain.fitness_ledger import ledger_from_metric, ledger_sport
+from domain.heart_rate_zones import HeartRateZones
 from .interference import finding_statement
 from domain.ride_purpose_question import ATHLETE_STATED_CONFIDENCE
 from domain.training_load import MEASURED_LOAD_SOURCES, format_load, format_load_field
@@ -1094,7 +1096,7 @@ def analyse_activities_user(
 def analyse_activities_computed_section(
     computed_ftp: int | None,
     max_heart_rate: int | None,
-    computed_hr_zones: dict | None,
+    hr_zones: HeartRateZones | None,
 ) -> str:
     """Build the contextual block describing the athlete's entered FTP and HR metrics.
 
@@ -1108,12 +1110,13 @@ def analyse_activities_computed_section(
         )
     if max_heart_rate is not None:
         section += f"\nMax heart rate provided by athlete: {max_heart_rate} bpm"
-    if computed_hr_zones is not None:
-        zones_str = ", ".join(
-            f"Zone {i}: {z['low']}–{z['high']} bpm"
-            for i, z in enumerate(computed_hr_zones.values(), 1)
+    if hr_zones is not None:
+        section += (
+            f"\nHR training zones for rides: {heart_rate_zones.zones_line(hr_zones)} "
+            f"({heart_rate_zones.basis(hr_zones)}). Call a ride easy or hard by heart "
+            "rate only as these zones have it"
+            + (", and say they are rough when you do." if hr_zones.rough else ".")
         )
-        section += f"\nHR training zones: {zones_str}"
     return section
 
 
@@ -1344,15 +1347,41 @@ _AGE_RULE = "'age' (ai-trainer-ops#182), when present, is the athlete's age from
 _ESTIMATED_MAX_HR_RULE = "'estimatedMaxHeartRate' (ai-trainer-ops#182), when present, is a formula estimate from age, not the athlete's own maximum: use it only as a loose ceiling (\"well below about 160\"), lead with perceived effort, and never set exact heart-rate zones or targets from it."
 
 
+# The zones in the profile are the only ones (ai-trainer-ops#449): each writer used
+# to work out its own shares of the maximum, and the plan asked for 110-129 bpm at
+# watts the athlete rides at 145.
+_HEART_RATE_ZONES_RULE = (
+    "'heartRateZones' (ai-trainer-ops#449) are the athlete's heart-rate zones for "
+    "rides, and the only ones: never work out your own from the maximum heart rate. "
+    "Quote 'sessionTargets' for a ride of that kind; the app sets a steady ride's "
+    "targetHeartRate to them. With a watt target the watts lead and the heart rate "
+    "is a check on them, never a strict limit: it lags, and it climbs on a long or "
+    "a hot ride. Judge a recorded ride's heart rate by the same zones. They are for "
+    "rides: a run's heart rate is higher at the same effort, so guide a run by pace "
+    "or by feel, and call a heart rate you give for one rough. A heart-rate "
+    "limit from a doctor comes before these and is strict. So do zones, a threshold "
+    "or a limit the athlete gave themselves: use theirs."
+)
+_ROUGH_ZONES_RULE = (
+    "These heart-rate zones are rough ('basis' says why). Say so in plain words "
+    "whenever you quote a heart rate from them, and let effort lead: an easy ride is "
+    "one the athlete can talk on, also when the heart rate is above the range. Where "
+    "'basis' names something to check, ask the athlete about it once."
+)
+
+
 def profile_plan_rules(profile: dict) -> str:
     """The plan rules this athlete's profile calls for, as prompt lines, or ""."""
     goal = profile.get("trainingGoal") or profile.get("training_goal")
+    zones = profile.get("heartRateZones") or {}
     rules = [
         rule
         for rule, applies in (
             (_HEALTH_GOAL_RULE, goal == "health"),
             (_AGE_RULE, bool(profile.get("age"))),
             (_ESTIMATED_MAX_HR_RULE, bool(profile.get("estimatedMaxHeartRate"))),
+            (_HEART_RATE_ZONES_RULE, bool(zones)),
+            (_ROUGH_ZONES_RULE, bool(zones.get("rough"))),
         )
         if applies
     ]
@@ -1386,7 +1415,7 @@ def generate_plan_system() -> str:
         '"description" (a 2-4 sentence summary of the session using the athlete\'s actual FTP and '
         "threshold HR values to state exact power/HR targets — never write percentages alone, always "
         "translate them to absolute numbers, e.g. 'Ride for 90 min at 145–195 W (Zone 2, 55–75% of "
-        "your 260 W FTP). Keep HR under 148 bpm. The goal is fat oxidation and aerobic base building "
+        "your 260 W FTP). Let HR settle at 128-142 bpm. The goal is fat oxidation and aerobic base building "
         "— you should be able to hold a conversation throughout.'), "
         '"durationMinutes" (integer), '
         '"workoutPurpose" (1-2 sentences on what this session earns the athlete, written '
@@ -1397,8 +1426,8 @@ def generate_plan_system() -> str:
         "lactate faster, so the same climbing pace costs you less. Over a few weeks it is "
         "what lets you hold your threshold effort to the top instead of fading.'), "
         '"keyFocusPoints" (array of 3-5 short coaching-cue strings, each beginning with an action '
-        'verb — e.g. ["Keep cadence between 88-95 rpm throughout", "HR must stay below 158 bpm '
-        '(Zone 3); back off if it creeps higher", "Breathe rhythmically — aim for a 3-in/2-out '
+        'verb — e.g. ["Keep cadence between 88-95 rpm throughout", "Let HR settle at 128-142 bpm; '
+        'ease off if it keeps climbing", "Breathe rhythmically — aim for a 3-in/2-out '
         'pattern on climbs"]).\n'
         'Optional fields: "durationMinMinutes" and "durationMaxMinutes" (integers) to '
         "prescribe a duration *window* instead of a single value — use these for endurance "
@@ -1516,6 +1545,13 @@ def prompt_profile(profile: dict, today: date | None = None) -> dict:
         or profile.get("race_description"),
     }
     return shown
+
+
+def prompt_assessment(assessment: dict) -> dict:
+    """The stored assessment as a prompt should show it: without the heart-rate
+    zones of the day it was written. The profile carries the ones that hold now
+    (ai-trainer-ops#449)."""
+    return {k: v for k, v in assessment.items() if k not in ("hrZones", "hr_zones")}
 
 
 def race_profile_context_section(profile: dict, today: date | None = None) -> str:
@@ -1747,7 +1783,7 @@ def adapt_plan_user(
     week_labels: dict[date, str] | None = None,
 ) -> str:
     assessment_section = (
-        f"\nRider assessment: {untrusted_text.marked_json(rider_assessment)}"
+        f"\nRider assessment: {untrusted_text.marked_json(prompt_assessment(rider_assessment))}"
         if rider_assessment
         else ""
     )
@@ -2146,7 +2182,7 @@ def plan_change_summary_user(
         for c in changes
     )
     assessment_section = (
-        f"\nRider assessment: {untrusted_text.marked_json(rider_assessment)}"
+        f"\nRider assessment: {untrusted_text.marked_json(prompt_assessment(rider_assessment))}"
         if rider_assessment
         else ""
     )
@@ -2216,7 +2252,7 @@ def race_event_feedback_user(
         f"Race event {action}: {untrusted_text.marked_json(event)}\n"
         f"All race events: {untrusted_text.marked_json(race_events or [])}\n"
         f"Upcoming plan: {untrusted_text.marked_json(upcoming_plan)}\n"
-        f"Rider assessment: {untrusted_text.marked_json(rider_assessment or {})}\n"
+        f"Rider assessment: {untrusted_text.marked_json(prompt_assessment(rider_assessment or {}))}\n"
         f"{metrics_history_section}"
     )
 
@@ -5664,6 +5700,7 @@ _PLAN_CHANGE_TRIGGER_WORDING = {
     "coach_proposal": "the athlete adding a change you offered in this chat",
     "workout_log": "the athlete logging the session",
     "heart_rate_caution": "the athlete's heart-rate medication, which removed heart-rate targets",
+    "heart_rate_zones": "the athlete's heart-rate zones, which the app keeps up to date with their rides",
     "next_ride": "a next-ride recommendation the athlete asked for",
     "coach_chat": "you, in this chat",
     "user_edit": "the athlete, editing the plan directly",
@@ -6495,7 +6532,7 @@ def next_ride_recommendation_user(
 
     if rider_assessment:
         athlete_context_parts.append(
-            f"Rider assessment: {untrusted_text.marked_json(rider_assessment)}"
+            f"Rider assessment: {untrusted_text.marked_json(prompt_assessment(rider_assessment))}"
         )
 
     structured_context = athlete_context_section(athlete_context).strip()

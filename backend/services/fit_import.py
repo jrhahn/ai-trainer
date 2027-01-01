@@ -26,6 +26,7 @@ import crud
 import models
 import schemas
 from config import settings
+from domain import heart_rate_zones
 from services import (
     ai_service,
     assessment_pipeline,
@@ -326,6 +327,7 @@ async def analyse_fit_import(
                     current_user.max_heart_rate, current_user.heart_rate_targets_off
                 ),
                 heart_rate_blunted=bool(current_user.heart_rate_targets_off),
+                hr_zones=heart_rate_zones.for_user(current_user),
                 provider=provider,
                 reply_language=reply_language,
             )

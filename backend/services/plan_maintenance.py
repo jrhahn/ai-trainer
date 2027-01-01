@@ -16,6 +16,7 @@ from services import ai_service
 from services.ai_service import AIRateLimitError
 from services import coach_summary
 from services import freshness_allocation
+from services import heart_rate_zones
 from services import logged_sessions
 from services.dates import app_today_iso
 from services.llm import resolve_user_provider
@@ -675,6 +676,13 @@ async def maintain_user_training_plan(
     # Marking and gating locked the plan row, and every step below asks the
     # model first.
     await plan_pipeline.release_plan_lock(db)
+    # The zones the night's rides give, and the coming sessions at them, before
+    # anything is written to them (ai-trainer-ops#449).
+    zoned = await heart_rate_zones.refresh(
+        db, user, now=now, timezone_name=timezone_name
+    )
+    if zoned is not None:
+        plan = zoned
     # A plan built from outdated inputs is rebuilt whole, once, instead of
     # adapted (ai-trainer-ops#206): the rebuild already plans the coming days.
     if await rebuild_if_inputs_changed(db, user, now=now, timezone_name=timezone_name):
@@ -693,7 +701,7 @@ async def maintain_user_training_plan(
     )
     if filled is not None:
         plan = filled
-    written = gated is not None or filled is not None
+    written = gated is not None or filled is not None or zoned is not None
     trained = await _trained_dates(db, user.id, plan, today)
     # No reason, no run — and therefore no message. The old condition was true
     # for the rest of the plan's life once any single day had been missed, which

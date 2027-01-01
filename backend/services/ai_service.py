@@ -22,8 +22,9 @@ from pydantic import ValidationError
 import schemas
 
 from . import metrics, output_audit, plan_priors, token_accounting
-from domain import race_facts, untrusted_text
+from domain import heart_rate_zones, race_facts, untrusted_text
 from domain.german_spelling import with_eszett
+from domain.heart_rate_zones import HeartRateZones
 from domain.day_words import (
     DAY_ANNOTATION_RULE,
     annotate_day_words,
@@ -52,7 +53,6 @@ from .analysis import (
     _time_in_power_zones,
     build_ride_analysis,
     compute_ftp_from_streams,
-    compute_hr_zones,
     compute_training_load,
 )
 from .season_plan import GOAL_MAX_CHARS
@@ -803,6 +803,7 @@ async def analyse_strava_activities(
     threshold_pace_seconds_per_km: float | None = None,
     reply_language: str | None = None,
     heart_rate_blunted: bool = False,
+    hr_zones: HeartRateZones | None = None,
 ) -> dict:
     # The batch's primary sport, which is what the prose is written about.
     sport_type = _primary_sport_type(activities, fallback=sport_type)
@@ -867,8 +868,11 @@ async def analyse_strava_activities(
                     )
                     ride_analyses[act_name] = analysis
 
-    if max_heart_rate:
-        computed_hr_zones = compute_hr_zones(max_heart_rate)
+    # The athlete's own zones (ai-trainer-ops#449), else shares of the maximum.
+    if hr_zones is None and max_heart_rate:
+        hr_zones = heart_rate_zones.fixed_zones(max_heart_rate)
+    if hr_zones is not None:
+        computed_hr_zones = hr_zones.as_dict()
 
     # --- Build the contextual section describing computed metrics ---
     # Pass the user-entered FTP and threshold HR directly to the prompt; computed_ftp
@@ -876,7 +880,10 @@ async def analyse_strava_activities(
     computed_section = analyse_activities_computed_section(
         user_ftp,
         max_heart_rate,
-        computed_hr_zones,
+        # Zones are for rides: a batch without one gets none (ai-trainer-ops#449).
+        hr_zones
+        if any(power_model_applies(_activity_sport_type(a)) for a in activities)
+        else None,
     )
     if heart_rate_blunted:
         computed_section = f"{computed_section}\n\n{heart_rate_caution.ANALYSIS_NOTE}"
@@ -1007,6 +1014,7 @@ async def analyse_fit_activity(
     provider: str = "openai",
     reply_language: str | None = None,
     heart_rate_blunted: bool = False,
+    hr_zones: HeartRateZones | None = None,
 ) -> dict:
     """Analyse a single .fit-imported activity and return a fitness assessment.
 
@@ -1030,8 +1038,10 @@ async def analyse_fit_activity(
     if power_applies and avg_power and avg_power > 0:
         computed_ftp = round(avg_power * AVG_POWER_TO_FTP_RATIO)
 
-    if max_heart_rate and max_heart_rate > 0:
-        computed_hr_zones = compute_hr_zones(max_heart_rate)
+    if hr_zones is None and max_heart_rate and max_heart_rate > 0:
+        hr_zones = heart_rate_zones.fixed_zones(max_heart_rate)
+    if hr_zones is not None:
+        computed_hr_zones = hr_zones.as_dict()
 
     activity_summary = {
         "sport_type": sport_type,
@@ -1043,7 +1053,7 @@ async def analyse_fit_activity(
     computed_section = analyse_activities_computed_section(
         computed_ftp,
         max_heart_rate,
-        computed_hr_zones,
+        hr_zones if power_applies else None,
     )
     if heart_rate_blunted:
         computed_section = f"{computed_section}\n\n{heart_rate_caution.ANALYSIS_NOTE}"

@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import crud
 import models
 import schemas
-from domain import age_health, day_preference
+from domain import age_health, day_preference, heart_rate_zones
 from services import motivation_inference
 from services import (
     goal_progress,
@@ -198,7 +198,11 @@ async def capture_from_message(
     heart_rate_chips, plan, heart_rate_stripped = await _capture_heart_rate_caution(
         db, current_user, plan, question, timezone_name
     )
-    captured_states = [*captured_states, *heart_rate_chips]
+    captured_states = [
+        *captured_states,
+        *heart_rate_chips,
+        *_capture_own_heart_rate(current_user, question),
+    ]
     # No max HR to build zones from while a medication blunts it (#184).
     profile = heart_rate_caution.prompt_profile(
         profile, current_user.heart_rate_targets_off
@@ -1078,6 +1082,9 @@ async def _capture_heart_rate_caution(
     try:
         if heart_rate_caution.says_stopped(message) and user.heart_rate_targets_off:
             user.heart_rate_targets_off = False
+            user.heart_rate_line = heart_rate_zones.medication_over(
+                user.heart_rate_line, app_today(timezone_name=timezone_name)
+            )
             await db.flush()
             return (
                 [
@@ -1093,6 +1100,9 @@ async def _capture_heart_rate_caution(
         if not heart_rate_caution.says_blunted(message):
             return [], plan, False
         user.heart_rate_targets_off = True
+        user.heart_rate_line = heart_rate_zones.medication_noted(
+            user.heart_rate_line, app_today(timezone_name=timezone_name)
+        )
         await db.flush()
         stripped = False
         if plan and any(heart_rate_caution.sets_heart_rate_target(d) for d in plan):
@@ -1128,6 +1138,24 @@ async def _capture_heart_rate_caution(
     except Exception:
         logger.warning("Heart-rate caution capture failed", exc_info=True)
         return [], plan, False
+
+
+OWN_HEART_RATE_ID = "own-heart-rate"
+OWN_HEART_RATE_LABEL = (
+    "Your own heart-rate figures come first: the app sets none of its own"
+)
+
+
+def _capture_own_heart_rate(user: models.User, message: str) -> list[dict]:
+    """A heart rate the athlete gives to train by, a doctor's limit above all
+    (ai-trainer-ops#449): from here on the app writes none of its own over it.
+    The chip says so once and can take it back."""
+    if heart_rate_zones.own_stated(
+        user.heart_rate_line
+    ) or not heart_rate_zones.gives_own_heart_rate(message):
+        return []
+    user.heart_rate_line = heart_rate_zones.with_own_stated(user.heart_rate_line, True)
+    return [{"id": OWN_HEART_RATE_ID, "label": OWN_HEART_RATE_LABEL, "removable": True}]
 
 
 _RaceQuestion = tuple[str, dict[str, str]]

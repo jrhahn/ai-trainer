@@ -28,7 +28,9 @@ from database import async_session_maker, get_db
 from services import owner_alerts
 from services.llm import AISpendingCapError
 from services import activity_analysis
+from domain import heart_rate_zones
 from services import ai_service, heart_rate_caution
+from services import heart_rate_zones as heart_rate_zones_service
 from services import athlete_model_inference
 from services import insight_generation
 from services import metrics_service
@@ -488,6 +490,14 @@ async def analyse_activities(
         weather_by_id[activity.id] = weather_fields
         activity_payloads.append({**activity_dict, **weather_fields})
 
+    # The analysis judges rides by the zones, and an import has stored its rides
+    # by now (ai-trainer-ops#449).
+    await heart_rate_zones_service.refresh(
+        db, current_user, timezone_name=_request_timezone(request)
+    )
+    max_heart_rate = heart_rate_caution.analysis_max_heart_rate(
+        body.max_heart_rate, current_user.heart_rate_targets_off
+    )
     existing_plan = await crud.get_training_plan(db, current_user.id)
     training_plan = existing_plan.plan if existing_plan is not None else []
 
@@ -497,10 +507,9 @@ async def analyse_activities(
                 activity_payloads,
                 provider=resolve_user_provider(current_user),
                 streams_by_id=streams_by_id,
-                max_heart_rate=heart_rate_caution.analysis_max_heart_rate(
-                    body.max_heart_rate, current_user.heart_rate_targets_off
-                ),
+                max_heart_rate=max_heart_rate,
                 heart_rate_blunted=bool(current_user.heart_rate_targets_off),
+                hr_zones=heart_rate_zones.for_user(current_user, max_hr=max_heart_rate),
                 training_plan=training_plan or None,
                 user_ftp=body.current_ftp
                 or (
