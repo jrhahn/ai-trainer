@@ -201,6 +201,19 @@ async def test_a_history_asks_for_the_newest_few_only(
     assert provider.asked == []
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("status", "asked"), [(500, ["i2", "i1"]), (429, ["i2"])])
+async def test_one_bad_ride_does_not_cost_the_others_their_stream(
+    client, auth_headers, mock_ai_service, monkeypatch, status, asked
+):
+    await _connect()
+    provider = Provider(monkeypatch, i1=VO2)
+    provider.errors["i2"] = IntervalsDataUnavailable("no", status_code=status)
+
+    await _analyse(client, auth_headers, "i1", "i2")
+    assert provider.asked == asked
+
+
 # --- Stored rides ------------------------------------------------------------
 
 
@@ -381,6 +394,18 @@ async def test_a_provider_that_refuses_calls_is_left_alone(monkeypatch):
     assert provider.asked == ["i0", "i1", "i2"]
     provider.errors.clear()
     assert await _check(user_id) == 1  # i3; i1 and i2 have no stream
+
+
+@pytest.mark.asyncio
+async def test_a_refused_key_ends_the_check_and_keeps_what_it_read(monkeypatch):
+    user_id = await _athlete("refused-key")
+    for n in range(3):
+        await _store(user_id, f"i{n}", age=5 + n)
+    provider = Provider(monkeypatch, i0=EASY)
+    provider.errors["i1"] = IntervalsAuthError("refused")
+
+    assert await _check(user_id) == 1
+    assert provider.asked == ["i0", "i1"]
 
 
 @pytest.mark.asyncio

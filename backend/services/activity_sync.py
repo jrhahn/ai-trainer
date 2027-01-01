@@ -198,6 +198,11 @@ async def fetch_whole_intervals_activity(
     return map_activity_to_imported_activity(activity, detail, streams)
 
 
+def _asks_for_a_pause(exc: IntervalsDataUnavailable) -> bool:
+    """Whether the next ride would fail too: no answer at all, or a rate limit."""
+    return exc.status_code in (None, 429)
+
+
 # What the analysis fetches while the browser waits: a new ride or two after a
 # training day. A longer list is the first analysis of a history, which the
 # import fetches whole; the rest of it is typed by the check below.
@@ -223,6 +228,10 @@ async def fetch_new_rides_for_analysis(
                         api_key, {"id": external_id}
                     )
                 except IntervalsActivityNotFound:
+                    continue
+                except IntervalsDataUnavailable as exc:
+                    if _asks_for_a_pause(exc):
+                        raise
                     continue
                 if ride is not None:
                     fetched[external_id] = ride
@@ -396,10 +405,12 @@ async def _fetch_rides_to_check(
         except IntervalsActivityNotFound:
             answers.append(_CheckedRide(row.id, None, {}))
         except IntervalsDataUnavailable as exc:
-            # Transient: a later tick asks again. A provider that is down or
-            # refuses calls is not asked for the next ride either.
-            if exc.status_code in (None, 429):
+            # Transient: a later tick asks again.
+            if _asks_for_a_pause(exc):
                 break
+        except IntervalsAuthError:
+            # The sync's own request reports the refused key.
+            break
         else:
             answers.append(_CheckedRide(row.id, detail, streams))
     return answers
