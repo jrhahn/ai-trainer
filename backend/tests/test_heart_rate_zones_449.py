@@ -653,6 +653,48 @@ async def test_a_doctors_limit_from_before_is_never_written_over(client, auth_he
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("medication_after", [False, True])
+async def test_figures_taken_back_stay_away_though_the_old_message_is_there(
+    client, auth_headers, medication_after
+):
+    """Read from an old message, they have no chip; Settings takes them back, and
+    the message must not bring them back at the next refresh."""
+    async with TestSessionLocal() as db:
+        user = await _seed(db)
+        await crud.create_chat_message(
+            db,
+            user.id,
+            role="user",
+            content="Mein Arzt sagt, der Puls soll nicht über 129 gehen.",
+            timestamp=datetime.now(timezone.utc).isoformat(),
+        )
+        await service.refresh(db, user)
+        assert hz.own_stated(user.heart_rate_line)
+        await db.commit()
+
+    url = "/api/v1/users/me/states/own-heart-rate"
+    assert (await client.delete(url, headers=auth_headers)).status_code == 200
+    me = (await client.get("/api/v1/users/me", headers=auth_headers)).json()
+    assert me["heartRateZones"]["ownStated"] is False
+
+    async with TestSessionLocal() as db:
+        user = await db.scalar(select(models.User))
+        if medication_after:
+            noted = hz.medication_noted(
+                user.heart_rate_line, app_today() - timedelta(days=9)
+            )
+            user.heart_rate_line = hz.medication_over(noted, app_today())
+        await crud.upsert_training_plan(db, user.id, [_ahead(2, source="generate")])
+        plan = await service.refresh(db, user)
+        assert not hz.own_stated(user.heart_rate_line)
+        assert hz.own_read(user.heart_rate_line)
+        assert hz.sets_targets(user)
+        # The old rides do not count after a medication: rough zones, as stored.
+        if not medication_after:
+            assert plan[0]["targetHeartRate"] == {"low": 141, "high": 152}
+
+
+@pytest.mark.asyncio
 async def test_a_heart_rate_given_in_the_chat_shows_a_chip_once(
     client, auth_headers, mock_ai_service
 ):

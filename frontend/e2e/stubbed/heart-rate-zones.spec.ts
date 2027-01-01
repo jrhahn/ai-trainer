@@ -119,3 +119,29 @@ test('zones are rough until they come from the athlete’s rides', async ({ page
   await expect(zones).not.toContainText('Grob')
   await shoot(zones.locator('..'), '4-settings-from-rides', testInfo)
 })
+
+test('a heart rate given in the chat holds the app back until Settings undoes it', async ({ page }, testInfo) => {
+  await onboard(page)
+  await page.goto('/settings')
+  await page.getByLabel(/^Maximale Herzfrequenz/).fill('184')
+  await page.getByLabel(/^Maximale Herzfrequenz/).blur()
+  const zones = page.getByTestId('heart-rate-zones')
+  await expect(zones).toBeVisible()
+
+  await page.goto('/')
+  await page.getByPlaceholder(/Frag deinen Coach/).fill('Ich darf laut Kardiologin nur bis 130 Puls.')
+  await page.getByPlaceholder(/Frag deinen Coach/).press('Enter')
+  await expect(page.getByText(/Deine eigenen Pulswerte gehen vor/).first()).toBeVisible({ timeout: 30_000 })
+
+  await page.goto('/settings')
+  const again = zones.getByRole('button', { name: 'App soll wieder Herzfrequenz-Ziele setzen' })
+  await expect(again).toBeVisible()
+  await shoot(zones.locator('..'), '5-settings-own-figures', testInfo)
+  await again.click()
+  await expect(again).toHaveCount(0)
+  // Kept by the server, not only gone from the screen.
+  await page.reload()
+  await expect(zones).toContainText('110–129 Schläge/min')
+  await expect(again).toHaveCount(0)
+  await shoot(zones.locator('..'), '6-settings-own-figures-undone', testInfo)
+})

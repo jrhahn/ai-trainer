@@ -1,10 +1,18 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import HeartRateZones from './HeartRateZones'
 import WorkoutDetails from '../WorkoutDetails'
 import { setProfile } from '../../queries/profile'
 import { useAppStore, type TrainingDay, type UserProfile } from '../../store/useAppStore'
+
+const mocks = vi.hoisted(() => ({ remove: vi.fn(), fetchUser: vi.fn() }))
+vi.mock('../../services/user', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/user')>()),
+  removeStateRemote: mocks.remove,
+  fetchCurrentUser: mocks.fetchUser,
+}))
 
 type Zones = NonNullable<UserProfile['heartRateZones']>
 
@@ -36,7 +44,9 @@ const show = (zones?: Zones) => {
 
 beforeEach(() => {
   useAppStore.getState().resetAll()
-  useAppStore.setState({ uiLanguage: 'en' })
+  useAppStore.setState({ uiLanguage: 'en', authToken: 'tok' })
+  mocks.remove.mockReset().mockResolvedValue(undefined)
+  mocks.fetchUser.mockReset()
 })
 
 describe('HeartRateZones (ai-trainer-ops#449)', () => {
@@ -71,6 +81,34 @@ describe('HeartRateZones (ai-trainer-ops#449)', () => {
   it('says that the athlete’s own figures come first', () => {
     show({ ...MEASURED, ownStated: true })
     expect(screen.getByText(/They come first/)).toBeInTheDocument()
+  })
+
+  const AGAIN = { name: 'Let the app set heart-rate targets again' }
+
+  it('offers no undo without figures of the athlete’s own', () => {
+    show(MEASURED)
+    expect(screen.queryByRole('button', AGAIN)).not.toBeInTheDocument()
+  })
+
+  it('undoes them, and shows the profile the server has then', async () => {
+    mocks.fetchUser.mockResolvedValue({ profile: { ...PROFILE, heartRateZones: MEASURED } })
+    show({ ...MEASURED, ownStated: true })
+    await userEvent.click(screen.getByRole('button', AGAIN))
+    expect(mocks.remove).toHaveBeenCalledWith('tok', 'own-heart-rate')
+    expect(await screen.findByText('141–152 bpm')).toBeInTheDocument()
+    expect(screen.queryByText(/They come first/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', AGAIN)).not.toBeInTheDocument()
+  })
+
+  it('says so when the undo fails, and can be tried again', async () => {
+    useAppStore.setState({ uiLanguage: 'de' })
+    mocks.remove.mockRejectedValue(new Error('offline'))
+    show({ ...MEASURED, ownStated: true })
+    const again = screen.getByRole('button', { name: 'App soll wieder Herzfrequenz-Ziele setzen' })
+    await userEvent.click(again)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Das hat nicht geklappt.')
+    expect(screen.getByText(/gehen vor.*wieder Herzfrequenz-Ziele/)).toBeInTheDocument()
+    expect(again).toBeEnabled()
   })
 
   it('reads in German', () => {

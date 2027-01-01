@@ -1090,6 +1090,10 @@ export const DE: Record<string, string> = {
     'Der Puls auf deinen Fahrten passt nicht zu deiner FTP und deiner maximalen Herzfrequenz. Bitte prüf beide Werte.',
   'You gave the coach heart rates of your own. They come first, and the app sets none in your plan.':
     'Du hast dem Coach eigene Pulswerte genannt. Sie gehen vor, und die App setzt keine in deinen Plan.',
+  'If that is wrong or no longer applies, the app can set heart-rate targets from these zones again, from the next plan update on.':
+    'Falls das nicht stimmt oder nicht mehr gilt, kann die App ab der nächsten Plan-Aktualisierung wieder Herzfrequenz-Ziele aus diesen Zonen setzen.',
+  'Let the app set heart-rate targets again': 'App soll wieder Herzfrequenz-Ziele setzen',
+  'That did not work. Please try again.': 'Das hat nicht geklappt. Bitte versuch es noch einmal.',
   'Resting Heart Rate (bpm)': 'Ruhepuls (Schläge/min)',
   'e.g. 55 (default: 60)': 'z. B. 55 (Standard: 60)',
   'Please enter a heart rate in beats per minute.': 'Bitte gib eine Herzfrequenz in Schlägen pro Minute ein.',

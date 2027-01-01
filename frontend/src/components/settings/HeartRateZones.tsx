@@ -1,5 +1,10 @@
-import { useProfile } from '../../queries/profile'
+import { useAuthToken } from '../../hooks/useAuthToken'
+import { useSaveStatus } from '../../hooks/useSaveStatus'
+import { setProfile, useProfile } from '../../queries/profile'
+import { fetchCurrentUser, removeStateRemote } from '../../services/user'
 import { useT } from '../../i18n'
+import SaveStatus from '../SaveStatus'
+import { button } from '../ui'
 
 const ROUGH = 'Rough: fixed shares of your maximum heart rate. On easy rides, go by feel: you can still talk.'
 
@@ -8,6 +13,44 @@ const WHY: Record<string, string> = {
   scatter: 'Your rides do not agree: at the same power your heart rate was far apart.',
   above_max: 'On two rides or more your heart rate went clearly above the maximum you entered. Please check it.',
   implausible: 'The heart rate on your rides does not fit your FTP and your maximum heart rate. Please check both.',
+}
+
+/** The athlete's own figures hold the app back. The chip in the chat that undoes
+ *  it sits under an old reply, and there is none when the figures were read from
+ *  earlier messages, so it can be undone here too. */
+function OwnFigures() {
+  const t = useT()
+  const authToken = useAuthToken()
+  const status = useSaveStatus()
+
+  const setTargetsAgain = () =>
+    status.run(async () => {
+      if (!authToken) return
+      try {
+        await removeStateRemote(authToken, 'own-heart-rate')
+        setProfile((await fetchCurrentUser(authToken)).profile)
+      } catch {
+        throw new Error('That did not work. Please try again.')
+      }
+    })
+
+  return (
+    <div className="mt-3">
+      <p className="text-sm text-gray-700">
+        {t('You gave the coach heart rates of your own. They come first, and the app sets none in your plan.')}{' '}
+        {t('If that is wrong or no longer applies, the app can set heart-rate targets from these zones again, from the next plan update on.')}
+      </p>
+      <button
+        type="button"
+        className={`mt-2 ${button}`}
+        disabled={status.state === 'saving'}
+        onClick={() => void setTargetsAgain()}
+      >
+        {t('Let the app set heart-rate targets again')}
+      </button>
+      <SaveStatus state={status.state} />
+    </div>
+  )
 }
 
 /** Settings → Profile: the zones the coach and the plan use on rides, and where
@@ -48,11 +91,7 @@ export default function HeartRateZones() {
             }`
           : `${t(ROUGH)} ${why ?? ''}`}
       </p>
-      {own.ownStated && (
-        <p className="mt-1 text-sm text-gray-500">
-          {t('You gave the coach heart rates of your own. They come first, and the app sets none in your plan.')}
-        </p>
-      )}
+      {own.ownStated && <OwnFigures />}
     </div>
   )
 }
