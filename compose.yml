@@ -34,7 +34,7 @@ services:
 
   traefik:
     logging: *logging
-    image: traefik:v3.8.2
+    image: traefik:v3.8.3
     restart: unless-stopped
     command:
       - --providers.docker=true
@@ -525,7 +525,7 @@ services:
 
   grafana:
     logging: *logging
-    image: grafana/grafana:13.4.0
+    image: grafana/grafana:13.4.1
     restart: unless-stopped
     depends_on:
       prometheus:
