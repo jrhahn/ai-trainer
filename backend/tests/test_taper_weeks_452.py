@@ -23,6 +23,8 @@ from domain.athlete_states import KIND_FEVER, StatedState
 from scripts import periodisation_sim as sim
 from services import (
     ai_service,
+    chat_capture,
+    coach_chat,
     history_review,
     illness_guard,
     plan_generation,
@@ -359,8 +361,32 @@ async def test_the_athletes_own_change_in_race_week_stays():
     assert _minutes(week) == [60, 45, 120, 45, 100, 60, 240]
 
 
+def _all_long(monday: date) -> list[dict]:
+    """A race week of long rides: far over its target of about 3 h."""
+    plan = _fortnight(monday, (170,) * 6 + (240,))
+    for day in plan:
+        if day["date"] == str(monday + timedelta(days=6)):
+            day.update(workoutType="race", title="Race")
+    return plan
+
+
+async def _reasons(db, user) -> dict[str, str]:
+    """The last reason the plan history holds for each day."""
+    rows = await db.scalars(
+        select(models.PlanDayHistory)
+        .where(
+            models.PlanDayHistory.user_id == user.id,
+            models.PlanDayHistory.applied.is_(True),
+        )
+        .order_by(models.PlanDayHistory.recorded_at)
+    )
+    return {row.date: row.reason for row in rows}
+
+
 @pytest.mark.asyncio
-async def test_a_fever_s_easy_days_in_race_week_keep_the_fever_s_words():
+async def test_a_fever_s_reason_wins_in_race_week():
+    """The limit shortens the easy days after a fever further: the history and the
+    words still name the fever."""
     monday = _next_monday()
     async with TestSessionLocal() as db:
         user = await _racer(db, monday + timedelta(days=6))
@@ -372,12 +398,100 @@ async def test_a_fever_s_easy_days_in_race_week_keep_the_fever_s_words():
         )
         await crud.record_state(db, user.id, fever, app_today())
         await plan_pipeline.commit_plan(
-            db, user, _with_race(monday), base_plan=[], source="generate"
+            db, user, _all_long(monday), base_plan=[], source="generate"
+        )
+        week = (await _stored(db, user, monday))[:6]
+        why = await _reasons(db, user)
+
+    words = {illness_guard.PROVISIONAL_DESCRIPTION, illness_guard.RETURN_DESCRIPTION}
+    # The first three sessions are the ones the fever makes short.
+    trained = [d for d in week[:3] if d["durationMinutes"]]
+    # Shorter than the fever alone made them, so the limit was at work.
+    assert trained and sum(_minutes(week)) <= 3 * 60 + 10
+    assert {d["description"] for d in trained} <= words
+    assert {why[d["date"]] for d in trained} <= words
+
+
+# --- An illness taken back ------------------------------------------------------
+
+
+async def _ill_and_taken_back(db, plan: list[dict], monday: date):
+    """A fever rests the stored ``plan``, then the athlete was never ill."""
+    user = await _racer(db, monday + timedelta(days=6))
+    await crud.upsert_training_plan(db, user.id, plan)
+    fever = StatedState(KIND_FEVER, app_today(), None, said_on=app_today())
+    row = await crud.record_state(db, user.id, fever, app_today())
+    held = await plan_pipeline.commit_plan(
+        db, user, plan, base_plan=plan, source="illness_hold"
+    )
+    _, recorded_at = await crud.retract_illness(db, user.id, app_today())
+    assert row is not None
+    stored, restored = await chat_capture.restore_withdrawn_illness(
+        db, user, held.plan, recorded_at, None
+    )
+    return user, held.plan, stored, restored
+
+
+@pytest.mark.asyncio
+async def test_sessions_an_illness_gives_back_keep_race_week_light():
+    monday = _next_monday()
+    async with TestSessionLocal() as db:
+        user, held, stored, restored = await _ill_and_taken_back(
+            db, _all_long(monday), monday
+        )
+        week = (await _stored(db, user, monday))[:6]
+        why = await _reasons(db, user)
+
+    def total(plan):
+        days = {str(monday + timedelta(days=n)) for n in range(6)}
+        return sum(d["durationMinutes"] or 0 for d in plan if d["date"] in days)
+
+    assert total(held) < 60 < total(week) <= 3 * 60 + 10
+    # Never silently: the history, the day and the reply say why.
+    shorter = [d for d in week if 0 < d["durationMinutes"] < 170]
+    assert shorter and {why[d["date"]] for d in shorter} == {TAPER.shorter}
+    assert {d["workoutPurpose"] for d in shorter} == {TAPER.purpose}
+    assert "Wochen vor deinem Rennen leicht" in coach_chat._light_week_note(
+        restored, stored, True
+    )
+    assert "weeks before your race stay light" in coach_chat._light_week_note(
+        restored, stored, False
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_race_week_inside_its_target_comes_back_whole():
+    monday = _next_monday()
+    plan = _fortnight(monday, (0, 60, 0, 45, 0, 45, 240))
+    for day in plan:
+        if day["durationMinutes"] == 240:
+            day.update(workoutType="race")
+        elif day["durationMinutes"] == 400:
+            # This week is light as well.
+            day.update(durationMinutes=60, description="Ride for 60 minutes.")
+    async with TestSessionLocal() as db:
+        user, held, stored, restored = await _ill_and_taken_back(db, plan, monday)
+        week = await _stored(db, user, monday)
+
+    assert _minutes(week) == [0, 60, 0, 45, 0, 45, 240]
+    assert coach_chat._light_week_note(restored, stored, True) == ""
+
+
+@pytest.mark.asyncio
+async def test_a_race_week_nothing_came_back_to_stays_as_it_is():
+    """An illness taken back shortens no week it had not touched."""
+    monday = _next_monday()
+    plan = _all_long(monday)
+    async with TestSessionLocal() as db:
+        user = await _racer(db, monday + timedelta(days=6))
+        await crud.upsert_training_plan(db, user.id, plan)
+        base = [{**d} for d in plan]
+        today = [
+            {**d, "durationMinutes": 30} if d["date"] == str(app_today()) else d
+            for d in plan
+        ]
+        await plan_pipeline.commit_plan(
+            db, user, today, base_plan=base, source="illness_return"
         )
         week = await _stored(db, user, monday)
-    words = {
-        illness_guard.PROVISIONAL_DESCRIPTION,
-        illness_guard.RETURN_DESCRIPTION,
-        TAPER.rest,
-    }
-    assert {d["description"] for d in week[:3]} <= words
+    assert _minutes(week) == [170] * 6 + [240]

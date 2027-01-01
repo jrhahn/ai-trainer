@@ -5645,7 +5645,7 @@ _PLAN_CHANGE_TRIGGER_WORDING = {
         "a rebuild of the whole plan from the rides the athlete imported from "
         "intervals.icu"
     ),
-    "illness_return": "the athlete being well again, which gave back the sessions the illness took",
+    "illness_return": "the athlete being well again, or never ill, which gave back the sessions the illness took",
     "clearance_hold": (
         "a warning sign the athlete named, which holds every session until a "
         "doctor has checked it"

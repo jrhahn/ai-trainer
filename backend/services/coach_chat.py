@@ -45,6 +45,7 @@ from services import fever_plan
 from services import metrics
 from services import plan_commitments
 from services import plan_pipeline
+from services import recovery_week_limit
 from services import reply_notes
 from services import rest_days
 from services.dates import app_today, app_today_iso
@@ -380,13 +381,14 @@ async def apply_reply(
 
     # The illness's rest days came back before the coach answered; say which, in
     # fixed words (ai-trainer-ops#232).
-    if illness_restored and illness_easy_until is not None:
+    if illness_restored:
         notes.append(
             reply_notes.note(
                 reply_notes.ILLNESS_RETURN,
                 _illness_return_note(
                     illness_restored, illness_easy_until, notes_in_german
-                ),
+                )
+                + _light_week_note(illness_restored, plan, notes_in_german),
             )
         )
 
@@ -396,9 +398,8 @@ async def apply_reply(
         notes.append(
             reply_notes.note(
                 reply_notes.CLEARANCE_RETURN,
-                _illness_return_note(
-                    captured.clearance_restored, None, notes_in_german
-                ),
+                _illness_return_note(captured.clearance_restored, None, notes_in_german)
+                + _light_week_note(captured.clearance_restored, plan, notes_in_german),
             )
         )
 
@@ -928,7 +929,8 @@ def _illness_return_note(
 ) -> str:
     """Name the sessions an ended illness gave back, and which of them are easy
     (ai-trainer-ops#232). Fixed words: the router wrote them, not the coach.
-    Without ``easy_until`` none is: the doctor's all-clear (ai-trainer-ops#338)."""
+    Without ``easy_until`` none is: the doctor's all-clear (ai-trainer-ops#338),
+    or an illness the athlete took back (ai-trainer-ops#454)."""
     days = []
     for iso in sorted({key[0] for key in restored}):
         label = _dated_day(iso, german)
@@ -941,6 +943,42 @@ def _illness_return_note(
     if german:
         return f"Diese Einheiten sind wieder in deinem Plan: {named}{end}"
     return f"These sessions are back in your plan: {named}{end}"
+
+
+def _light_week_note(
+    restored: dict[tuple[str, int], dict], plan: list[dict], german: bool
+) -> str:
+    """Why sessions are shorter in a week that got some back: it is one before a
+    race or a recovery week, and the code holds it to its target
+    (ai-trainer-ops#452). Empty where it cut nothing."""
+
+    def monday(iso: object) -> _date:
+        when = _date.fromisoformat(str(iso))
+        return when - timedelta(days=when.weekday())
+
+    weeks = {monday(key[0]) for key in restored}
+    said = {
+        str(day.get(field))
+        for day in plan
+        if monday(day.get("date")) in weeks
+        for field in ("workoutPurpose", "description")
+    }
+    texts = {
+        recovery_week_limit.TAPER: (
+            " Some sessions are shorter, so the weeks before your race stay light.",
+            " Einige Einheiten sind kürzer, damit die Wochen vor deinem Rennen "
+            "leicht bleiben.",
+        ),
+        recovery_week_limit.RECOVERY: (
+            " Some sessions are shorter, so your recovery week stays light.",
+            " Einige Einheiten sind kürzer, damit deine Erholungswoche leicht bleibt.",
+        ),
+    }
+    return "".join(
+        text[german]
+        for words, text in texts.items()
+        if said & {words.purpose, words.rest}
+    )
 
 
 def _fever_plan_note(facts: fever_plan.FeverPlan, german: bool) -> str:

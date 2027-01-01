@@ -1637,6 +1637,10 @@ async def _with_long_ride_windows(
 # by code when the one rewrite was not enough (ai-trainer-ops#445). Not the
 # writers of single days: the athlete's own change stays as they asked for it.
 WHOLE_PLAN_WRITERS = frozenset({"generate", "history_rebuild"})
+# The writers that give back what an illness or a warning sign took. The week was
+# planned around the gap meanwhile, so a session handed back whole can lift it over
+# its target: only the weeks they give something back to are brought to it.
+GIVING_BACK_WRITERS = frozenset({"illness_return", "clearance_return"})
 
 
 async def _with_recovery_week_limits(
@@ -1649,9 +1653,11 @@ async def _with_recovery_week_limits(
     constraints: list[dict],
     commitments: list[dict],
     today: str,
+    changed_only: bool = False,
 ) -> tuple[list[dict], dict[tuple[str, int], str]]:
     """``plan`` with its recovery weeks, and the two weeks before a race, inside
     their target (``recovery_week_limit``), and why, per session changed.
+    ``changed_only``: of these, the weeks with a session this write changes.
 
     Closed are the days done or ridden, set by the athlete, asked for by them
     (a required session), agreed on in the chat, and today where the stored plan
@@ -1686,6 +1692,13 @@ async def _with_recovery_week_limits(
             if c.get("constraintType") == "required_workout"
         }
     )
+    stored = {_key(day): day for day in current_plan}
+    changed = {
+        when - timedelta(days=when.weekday())
+        for day in plan
+        if _content_differs(stored.get(_key(day)), day)
+        for when in [date.fromisoformat(str(day["date"]))]
+    }
     held, reasons = plan, {}
     for targets, hard_sessions, words in (
         (
@@ -1703,7 +1716,15 @@ async def _with_recovery_week_limits(
         held, why = recovery_week_limit.within_limits(
             held,
             plan_priors.recovery_week_loads(
-                held, now, targets, done, inputs["last_week_minutes"]
+                held,
+                now,
+                {
+                    monday: hours
+                    for monday, hours in targets.items()
+                    if not changed_only or monday in changed
+                },
+                done,
+                inputs["last_week_minutes"],
             ),
             inputs["long_sessions"],
             today=now,
@@ -2041,7 +2062,11 @@ async def _enforce_and_persist(
     # makes the week longer again: the long-ride windows, the training-day moves
     # and the second look at the long ride (#433, #438), the preferred day and the
     # athlete's limits. This one only shortens, so their limits still hold.
-    if source.trigger in WHOLE_PLAN_WRITERS:
+    if source.trigger in WHOLE_PLAN_WRITERS | GIVING_BACK_WRITERS:
+        if not source.respect_pins:
+            activity_dates = await crud.get_recorded_activity_dates(
+                db, user.id, [d["date"] for d in current_plan if d.get("date")]
+            )
         merged, limit_reasons = await _with_recovery_week_limits(
             db,
             user,
@@ -2051,6 +2076,7 @@ async def _enforce_and_persist(
             constraints=constraints,
             commitments=commitments,
             today=today,
+            changed_only=source.trigger in GIVING_BACK_WRITERS,
         )
         # A session the fever eased keeps the fever's reason, as it keeps its words
         # (ai-trainer-ops#446); a rest day says why it is one.

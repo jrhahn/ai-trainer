@@ -19,7 +19,8 @@ import schemas
 from config import settings
 from database import get_db
 from services import freshness_allocation
-from domain import day_preference
+from domain import athlete_states, day_preference
+from services import chat_capture
 from services import plan_translations
 from domain import untrusted_text
 from services.athlete_language import interface_language
@@ -285,19 +286,32 @@ async def remove_availability_constraint(
 @router.delete("/states/{state_id}")
 async def remove_state(
     state_id: str,
+    request: Request,
     db: AsyncSession = Depends(get_db, scope="function"),
     current_user: models.User = Depends(auth.get_current_user),
 ) -> dict:
     """Undo an illness or tired day the chat captured (ai-trainer-ops#18), or
     the heart-rate caution (ai-trainer-ops#184): new sessions may set
-    heart-rate targets again."""
+    heart-rate targets again. An illness gives back the sessions it took
+    (ai-trainer-ops#454)."""
     if state_id == "heart-rate-caution":
         current_user.heart_rate_targets_off = False
         await db.commit()
         return {"status": "removed"}
-    if not await crud.delete_state(db, current_user.id, state_id):
+    deleted = await crud.delete_state(db, current_user.id, state_id)
+    if deleted is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="State not found"
+        )
+    kind, recorded_at = deleted
+    if athlete_states.is_ill(kind):
+        row = await crud.get_training_plan(db, current_user.id)
+        await chat_capture.restore_withdrawn_illness(
+            db,
+            current_user,
+            row.plan if row is not None else [],
+            recorded_at,
+            request_timezone(request),
         )
     return {"status": "removed"}
 
