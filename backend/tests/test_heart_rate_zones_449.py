@@ -344,6 +344,8 @@ def test_no_zones_while_a_medication_blunts_the_heart_rate():
         "Mein Hausarzt meint max. Puls 135, mehr nicht",
         "Kardio hat gesagt Puls nicht höher als 140",
         "Mein Arzt will kurze Fahrten, z. B. Puls unter 130.",
+        "Mein Arzt will es locker, d. h. nur bis 130 Puls.",
+        "Mein Arzt sagt u. a. max 130 Puls, inkl. Pausen.",
         "Die Ärztin sagt, ich soll ggf. Pausen machen bzw. unter 125 Puls bleiben.",
         "Ärztin: Puls bitte unter 120 halten",
         "Nach der OP soll ich den Puls nicht über 115 bringen.",

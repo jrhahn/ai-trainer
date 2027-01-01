@@ -413,10 +413,11 @@ def medication_over(line: object, today: date, *, taken_back: bool = False) -> d
 
 # -- Heart rates the athlete gave themselves ---------------------------------
 
-# Not after "max." and the like: "max. Puls 135" is one statement.
+# Not after "max." and the like ("max. Puls 135" is one statement), nor after a
+# single letter: "z. B.", "d. h.", "i.e.".
 _SENTENCES = re.compile(
-    r"(?<=[.!?])(?<!\bmax\.)(?<!\bca\.)(?<!\bdr\.)(?<!\bz\.)(?<!\bb\.)"
-    r"(?<!\bbzw\.)(?<!\bggf\.)(?<!\bevtl\.)(?<!\be\.g\.)\s+|\n+",
+    r"(?<=[.!?])(?<!\b\w\.)(?<!\b(?:ca|dr)\.)(?<!\b(?:max|bzw|ggf|usw)\.)"
+    r"(?<!\b(?:evtl|inkl)\.)\s+|\n+",
     re.IGNORECASE,
 )
 _BEATS = re.compile(
