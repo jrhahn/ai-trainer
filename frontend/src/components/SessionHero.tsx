@@ -11,6 +11,7 @@ import WorkoutDetails from './WorkoutDetails'
 import WrongFlag from './WrongFlag'
 import { button, card, dotted } from './ui'
 import { localeTag, useLanguage, useT } from '../i18n'
+import { useHeartRateTarget } from '../hooks/useHeartRateTarget'
 import { sessionTexts, usePlanText, usePlanTextPending } from '../hooks/usePlanTranslations'
 
 function SessionBlock({
@@ -29,6 +30,7 @@ function SessionBlock({
   const t = useT()
   const language = useLanguage()
   const planText = usePlanText()
+  const heartRateTarget = useHeartRateTarget()
   const isPending = usePlanTextPending()
   const isRest = day.workoutType === 'rest'
   // While the German of this session is being written, its English shows
@@ -49,7 +51,7 @@ function SessionBlock({
     sport !== type && sport,
     !isRest && formatPlanDuration(day, language),
     day.targetPower && `${day.targetPower.low}–${day.targetPower.high} W`,
-    day.targetHeartRate && t('{low}–{high} bpm', { low: day.targetHeartRate.low, high: day.targetHeartRate.high }),
+    heartRateTarget(day),
     isDone && t('Done'),
     translating && t('Translation on its way …'),
   ].filter((part): part is string => Boolean(part))

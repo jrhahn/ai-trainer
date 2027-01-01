@@ -31,6 +31,8 @@ const SOURCE_LABELS: Record<string, string> = {
   coach_proposal: 'Added from our chat',
   workout_log: 'Activity you logged',
   heart_rate_caution: 'Heart-rate targets removed',
+  // The zones moved with the athlete's rides, FTP or maximum (ai-trainer-ops#449).
+  heart_rate_zones: 'Heart-rate targets follow your zones',
   // Well again: the sessions the illness turned into rest (ai-trainer-ops#232).
   illness_return: 'Sessions back after the illness',
   // A warning sign holds every session until a doctor has checked it (ai-trainer-ops#338).

@@ -8,6 +8,7 @@ import type { useMetricsPipeline } from '../../hooks/useMetricsPipeline'
 import { estimateFTP } from '../../services/user'
 import { slots, useT } from '../../i18n'
 import SaveStatus from '../SaveStatus'
+import HeartRateZones from './HeartRateZones'
 import { button, fieldLabel, input, note } from '../ui'
 
 /** Settings → Profile: the heart rates, an age for the maximum, and the expert's
@@ -138,6 +139,8 @@ export default function HeartRateFields({ pipeline }: { pipeline: ReturnType<typ
           )}
         </p>
       )}
+
+      <HeartRateZones />
 
       {hrMsg && <p className={`mb-4 ${note(hrMsg.type === 'success')}`}>{hrMsg.text}</p>}
 
