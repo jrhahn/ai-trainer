@@ -22,6 +22,7 @@ from services import (
     ai_service,
     freshness_allocation,
     heart_rate_caution,
+    heart_rate_zones,
     plan_context,
     plan_inputs,
     plan_pipeline,
@@ -201,6 +202,9 @@ async def rebuild_plan(
     day = rebuild_day(user, timezone_name)
     if plan_inputs.rebuilds_left(await crud.get_training_plan(db, user.id), day) <= 0:
         raise RebuildLimitReached()
+    # The new plan is written to the zones the rides give now (ai-trainer-ops#449):
+    # an import has just stored its rides.
+    await heart_rate_zones.refresh(db, user, timezone_name=timezone_name)
     profile = schemas.UserProfileSchema.from_user(user).model_dump(by_alias=True)
     profile = heart_rate_caution.prompt_profile(profile, user.heart_rate_targets_off)
     rider_assessment = None

@@ -35,7 +35,7 @@ from services import clearance_hold, illness_guard
 from services import heart_rate_caution
 from services import interference
 from services import plan_inputs
-from domain import day_preference, power_targets, ride_terrain
+from domain import day_preference, heart_rate_zones, power_targets, ride_terrain
 from domain.duration_range import duration_range
 from services import rest_days
 from services import plan_coherence
@@ -50,7 +50,7 @@ from services import training_day_moves
 from services import training_phase
 from domain import untrusted_text
 from services import zone_label
-from domain.activity_identity import SPORT_STRENGTH
+from domain.activity_identity import SPORT_CYCLING, SPORT_STRENGTH
 from services.dates import app_today_iso
 from services.pipeline_graph import graph as pipeline_graph
 from services.plan_constraints import (
@@ -189,6 +189,9 @@ _SOURCE_POLICY: dict[str, tuple[str, bool]] = {
     # every heart-rate target goes, pinned days included, because a pinned bpm
     # target is the very thing that is unsafe now.
     "heart_rate_caution": ("heart_rate_caution", False),
+    # The heart-rate zones moved (ai-trainer-ops#449): the coming sessions' bpm
+    # follow, except on days the athlete set.
+    "heart_rate_zones": ("heart_rate_zones", True),
     # The athlete is well again: the days the illness turned into rest get their
     # sessions back (ai-trainer-ops#232). Those rest days came from the chat and
     # are pinned as the athlete's, so this does not respect pins either.
@@ -900,7 +903,7 @@ def update_prior_check(
             held += [
                 d
                 for d in departures
-                if d.prior == plan_priors.PRIOR_RECOVERY_WEEK
+                if d.prior in plan_priors.LIGHT_WEEK_PRIORS
                 and _lengthened(d, stored, merged)
             ]
             held += [
@@ -1557,10 +1560,22 @@ LONG_RIDE_WRITERS = frozenset(
 )
 
 
-# The phases whose weeks are light on purpose, beside the recovery weeks and the
-# way back after a break (ai-trainer-ops#431): a long ride widened there undoes
-# the week it falls in.
-LIGHT_WEEK_PHASES = frozenset({training_phase.TAPER, training_phase.TRANSITION})
+# The writers whose sessions get the heart rate of their class from the athlete's
+# zones (ai-trainer-ops#449). Not the chat: an athlete who names a heart rate of
+# their own, from a lab test say, gets it as the reply promised. Nor their edits.
+ZONE_HEART_RATE_WRITERS = LONG_RIDE_WRITERS | {"heart_rate_zones"}
+
+
+def with_zone_heart_rate(day: dict, user: models.User) -> dict:
+    """``day`` with its heart rate from the athlete's zones, when it is a ride
+    (:func:`domain.heart_rate_zones.with_class_heart_rate`)."""
+    if (
+        not isinstance(day, dict)
+        or schemas.day_sport(day) != SPORT_CYCLING
+        or not heart_rate_zones.sets_targets(user)
+    ):
+        return day
+    return heart_rate_zones.with_class_heart_rate(day, heart_rate_zones.for_user(user))
 
 
 async def _with_long_ride_windows(
@@ -1623,9 +1638,7 @@ async def _with_long_ride_windows(
         light_weeks=frozenset(
             week.start
             for week in weeks
-            if week.recovery
-            or week.phase in LIGHT_WEEK_PHASES
-            or week.return_share is not None
+            if week.light
             # Where the season gives the long ride a length, a week without one
             # has a reason, an illness say (ai-trainer-ops#433).
             or (
@@ -1640,10 +1653,15 @@ async def _with_long_ride_windows(
     )
 
 
-# The writers of a whole new plan. Their recovery weeks are brought to the target
+# The writers of a whole new plan. Their recovery weeks, and the two weeks before a
+# race (ai-trainer-ops#452), are brought to the target
 # by code when the one rewrite was not enough (ai-trainer-ops#445). Not the
 # writers of single days: the athlete's own change stays as they asked for it.
 WHOLE_PLAN_WRITERS = frozenset({"generate", "history_rebuild"})
+# The writers that give back what an illness or a warning sign took. The week was
+# planned around the gap meanwhile, so a session handed back whole can lift it over
+# its target: only the weeks they give something back to are brought to it.
+GIVING_BACK_WRITERS = frozenset({"illness_return", "clearance_return"})
 
 
 async def _with_recovery_week_limits(
@@ -1656,9 +1674,11 @@ async def _with_recovery_week_limits(
     constraints: list[dict],
     commitments: list[dict],
     today: str,
+    changed_only: bool = False,
 ) -> tuple[list[dict], dict[tuple[str, int], str]]:
-    """``plan`` with its recovery weeks inside their target
-    (``recovery_week_limit``), and why, per session changed.
+    """``plan`` with its recovery weeks, and the two weeks before a race, inside
+    their target (``recovery_week_limit``), and why, per session changed.
+    ``changed_only``: of these, the weeks with a session this write changes.
 
     Closed are the days done or ridden, set by the athlete, asked for by them
     (a required session), agreed on in the chat, and today where the stored plan
@@ -1673,7 +1693,7 @@ async def _with_recovery_week_limits(
     except Exception:
         logger.warning("Could not read the recovery weeks' targets", exc_info=True)
         return plan, {}
-    if not inputs or not inputs["recovery_weeks"]:
+    if not inputs or not (inputs["recovery_weeks"] or inputs["taper_weeks"]):
         return plan, {}
     done = inputs["done_minutes_by_date"]
     closed = (
@@ -1693,20 +1713,51 @@ async def _with_recovery_week_limits(
             if c.get("constraintType") == "required_workout"
         }
     )
-    held, reasons = recovery_week_limit.within_limits(
-        plan,
-        plan_priors.recovery_week_loads(
-            plan, now, inputs["recovery_weeks"], done, inputs["last_week_minutes"]
+    stored = {_key(day): day for day in current_plan}
+    changed = {
+        when - timedelta(days=when.weekday())
+        for day in plan
+        if day.get("date") and _content_differs(stored.get(_key(day)), day)
+        for when in [date.fromisoformat(str(day["date"]))]
+    }
+    held, reasons = plan, {}
+    for targets, hard_sessions, words in (
+        (
+            inputs["recovery_weeks"],
+            season_plan.RECOVERY_HARD_SESSIONS[1],
+            recovery_week_limit.RECOVERY,
         ),
-        inputs["long_sessions"],
-        today=now,
-        closed=closed,
-        hard_sessions=season_plan.RECOVERY_HARD_SESSIONS[1],
-    )
-    # A hard ride made easy gets the watts of an easy one: the watts of each class
-    # were set before this step.
+        # The last two weeks before a race (ai-trainer-ops#452).
+        (
+            inputs["taper_weeks"],
+            season_plan.HARD_SESSIONS[training_phase.TAPER][1],
+            recovery_week_limit.TAPER,
+        ),
+    ):
+        held, why = recovery_week_limit.within_limits(
+            held,
+            plan_priors.recovery_week_loads(
+                held,
+                now,
+                {
+                    monday: hours
+                    for monday, hours in targets.items()
+                    if not changed_only or monday in changed
+                },
+                done,
+                inputs["last_week_minutes"],
+            ),
+            inputs["long_sessions"],
+            today=now,
+            closed=closed,
+            hard_sessions=hard_sessions,
+            words=words,
+        )
+        reasons |= why
+    # A hard ride made easy gets the watts and the heart rate of an easy one: those
+    # of each class were set before this step.
     return [
-        _with_class_watts(day, user.current_ftp)
+        with_zone_heart_rate(_with_class_watts(day, user.current_ftp), user)
         if day.get("workoutType") != before.get("workoutType")
         # An endurance ride with steps counts as hard, and keeps its class.
         or (before.get("intervals") and not day.get("intervals"))
@@ -1852,6 +1903,14 @@ async def _enforce_and_persist(
         else day
         for day in proposed_plan
     ]
+    # And its heart rate, from the one set of zones (ai-trainer-ops#449).
+    if source.trigger in ZONE_HEART_RATE_WRITERS:
+        proposed_plan = [
+            with_zone_heart_rate(day, user)
+            if coming(day) and _key(day) in asked
+            else day
+            for day in proposed_plan
+        ]
     # An endurance ride on a long-ride day is a window of two to four hours
     # (ai-trainer-ops#391 C3), before the gate: a cap the athlete set wins.
     if source.trigger in LONG_RIDE_WRITERS:
@@ -2032,7 +2091,11 @@ async def _enforce_and_persist(
     # makes the week longer again: the long-ride windows, the training-day moves
     # and the second look at the long ride (#433, #438), the preferred day and the
     # athlete's limits. This one only shortens, so their limits still hold.
-    if source.trigger in WHOLE_PLAN_WRITERS:
+    if source.trigger in WHOLE_PLAN_WRITERS | GIVING_BACK_WRITERS:
+        if not source.respect_pins:
+            activity_dates = await crud.get_recorded_activity_dates(
+                db, user.id, [d["date"] for d in current_plan if d.get("date")]
+            )
         merged, limit_reasons = await _with_recovery_week_limits(
             db,
             user,
@@ -2042,6 +2105,7 @@ async def _enforce_and_persist(
             constraints=constraints,
             commitments=commitments,
             today=today,
+            changed_only=source.trigger in GIVING_BACK_WRITERS,
         )
         # A session the fever eased keeps the fever's reason, as it keeps its words
         # (ai-trainer-ops#446); a rest day says why it is one.
@@ -2049,7 +2113,7 @@ async def _enforce_and_persist(
             {
                 key: reason
                 for key, reason in limit_reasons.items()
-                if key not in hold_reasons or reason == recovery_week_limit.REST_REASON
+                if key not in hold_reasons or reason in recovery_week_limit.REST_REASONS
             }
         )
     # A sentence that points at a session the plan no longer has is struck

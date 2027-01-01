@@ -1,4 +1,5 @@
-"""A generated recovery week keeps to its target (ai-trainer-ops#445).
+"""A generated recovery week, and the two weeks before a race, keep to their target
+(ai-trainer-ops#445, #452).
 
 The season plan gives a recovery week its hours, and the writer of a new plan is
 told, checked and asked once more (ai-trainer-ops#419). What it returned then was
@@ -14,6 +15,11 @@ stored, however long. So the code shortens what is still too long.
   around them.
 - Only if that is not enough does a hard session become an easy one, and last a
   session a rest day, and that only where it brings the week to its limit.
+
+The week before race week and race week are held the same way, with their own words
+(``TAPER``) and one difference: what comes down is the volume. A hard session of up
+to 45 minutes stays as it is, a longer one gives only after every easy session has,
+and none becomes easy or a rest day while the week holds no more than its number.
 
 What is not this write's to change counts and stays: the caller closes the days
 done, set or asked for by the athlete, and agreed on. A race is no training.
@@ -95,6 +101,67 @@ GERMAN = {
         "ist deine Erholungswoche."
     ),
 }
+
+TAPER_GERMAN = {
+    "Shorter, so the weeks before your race stay light.": (
+        "Kürzer, damit die Wochen vor deinem Rennen leicht bleiben."
+    ),
+    "Easy instead of hard, because your race is close.": (
+        "Locker statt hart, weil dein Rennen kurz bevorsteht."
+    ),
+    "Free, so the weeks before your race stay light.": (
+        "Frei, damit die Wochen vor deinem Rennen leicht bleiben."
+    ),
+    "In the last two weeks before a race the training gets less on purpose, so you "
+    "start fresh. The short hard efforts stay.": (
+        "In den letzten zwei Wochen vor einem Rennen wird das Training absichtlich "
+        "weniger, damit du frisch an den Start gehst. Die kurzen harten Einheiten "
+        "bleiben."
+    ),
+    "Easy the whole time, at an effort you could talk through. Shorter on purpose: "
+    "your race is close.": (
+        "Die ganze Zeit locker, so dass du dich unterhalten könntest. Absichtlich "
+        "kürzer: Dein Rennen steht kurz bevor."
+    ),
+    "Easy the whole time, at an effort you could talk through: so close to the race "
+    "two hard sessions a week are enough.": (
+        "Die ganze Zeit locker, so dass du dich unterhalten könntest: So kurz vor dem "
+        "Rennen reichen zwei harte Einheiten pro Woche."
+    ),
+    "Fewer sets than usual, with the same clean form. Shorter on purpose: your race "
+    "is close.": (
+        "Weniger Sätze als sonst, genauso sauber ausgeführt. Absichtlich kürzer: Dein "
+        "Rennen steht kurz bevor."
+    ),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Words:
+    """What a shortened week says about itself."""
+
+    shorter: str
+    easy: str
+    rest: str
+    purpose: str
+    easy_description: str
+    easy_instead: str
+    strength: str
+
+
+RECOVERY = Words(
+    SHORTER_REASON,
+    EASY_REASON,
+    REST_REASON,
+    PURPOSE,
+    EASY_DESCRIPTION,
+    EASY_INSTEAD_DESCRIPTION,
+    STRENGTH_DESCRIPTION,
+)
+# In the order of the fields above.
+TAPER = Words(*TAPER_GERMAN)
+GERMAN |= TAPER_GERMAN
+REST_REASONS = frozenset({RECOVERY.rest, TAPER.rest})
 
 # --- The lengths a text states -------------------------------------------------
 
@@ -230,7 +297,7 @@ def _fewer_sets(exercises: object, share: float) -> object:
     ]
 
 
-def shortened(day: dict, minutes: int) -> dict:
+def shortened(day: dict, minutes: int, words: Words = RECOVERY) -> dict:
     """``day`` at ``minutes``, its words, focus points and lifts fitting them."""
     before = planned_minutes(day)
     old = duration_range(day)
@@ -255,10 +322,10 @@ def shortened(day: dict, minutes: int) -> dict:
         )
     description = _restated(day.get("description"), old, minutes)
     if strength and (not fits(description) or _SETS.search(str(description or ""))):
-        description = STRENGTH_DESCRIPTION
+        description = words.strength
     elif not fits(description):
-        description = EASY_DESCRIPTION
-    result.update(title=title, description=description, workoutPurpose=PURPOSE)
+        description = words.easy_description
+    result.update(title=title, description=description, workoutPurpose=words.purpose)
     points = day.get("keyFocusPoints")
     if isinstance(points, list):
         points = [_restated(point, old, minutes) for point in points]
@@ -274,7 +341,7 @@ def shortened(day: dict, minutes: int) -> dict:
     return result
 
 
-def _as_easy(day: dict, minutes: int, description: str) -> dict:
+def _as_easy(day: dict, minutes: int, description: str, purpose: str) -> dict:
     """A hard session as easy endurance of ``minutes``. The caller gives a ride the
     watts of its new class."""
     return {
@@ -282,7 +349,7 @@ def _as_easy(day: dict, minutes: int, description: str) -> dict:
         # Not "recovery", as beside a hard day: it takes the place of real training.
         "workoutType": "endurance",
         "description": description,
-        "workoutPurpose": PURPOSE,
+        "workoutPurpose": purpose,
     }
 
 
@@ -291,13 +358,14 @@ def _as_easy(day: dict, minutes: int, description: str) -> dict:
 
 @dataclass
 class _Week:
-    """The sessions of one recovery week that may change, by their place in the
-    plan, and the length each is brought to."""
+    """The sessions of one recovery week, or week before a race, that may change, by
+    their place in the plan, and the length each is brought to."""
 
     load: RecoveryWeekLoad
     sessions: dict[int, dict]
     # The hard sessions the open days may hold.
     hard_sessions: int
+    words: Words = RECOVERY
     lengths: dict[int, int] = field(init=False)
     # Hard sessions made easy, those of them that were one too many for the week,
     # and sessions given up.
@@ -320,7 +388,14 @@ class _Week:
     def _floor(self, index: int) -> int:
         if index in self.easy:
             return min(self.lengths[index], FLOOR_MINUTES)
-        return _floor(self.sessions[index])
+        floor = _floor(self.sessions[index])
+        if self._keeps_hard(index):
+            # A short hard session is what a race week is for.
+            return max(floor, min(self.lengths[index], EASY_FLOOR_MINUTES))
+        return floor
+
+    def _keeps_hard(self, index: int) -> bool:
+        return self.words is TAPER and self._hard(index)
 
     def hold_hard_sessions(self) -> None:
         """The shortest stay hard, the earlier of two alike."""
@@ -374,39 +449,45 @@ class _Week:
                 if not _is_strength(self.sessions[index]) and not self._hard(index)
             }
         )
+        self._shorten_to(
+            {i: floor for i, floor in floors.items() if not self._keeps_hard(i)}
+        )
         self._shorten_to(floors)
         for index in sorted(self.sessions, key=lambda i: -self.lengths[i]):
             if (
                 self.over() > slack
                 and self._hard(index)
+                and not self._keeps_hard(index)
                 and self.lengths[index] > FLOOR_MINUTES
             ):
                 self.lengths[index] = FLOOR_MINUTES
                 self.easy.add(index)
         # A rest day only where the week then keeps to its limit: beside a week the
         # athlete filled themselves it would cost training for nothing.
-        if self.over() > sum(self.lengths.values()):
+        spare = [index for index in self.sessions if not self._keeps_hard(index)]
+        if self.over() > sum(self.lengths[index] for index in spare):
             return
-        for index in sorted(self.sessions, key=lambda i: -self.lengths[i]):
+        for index in sorted(spare, key=lambda i: -self.lengths[i]):
             if self.over() > slack:
                 self.lengths[index] = 0
                 self.rested.add(index)
 
     def changed(self) -> dict[int, tuple[dict, str]]:
         found = {}
+        words = self.words
         for index, day in self.sessions.items():
             minutes = self.lengths[index]
             if index in self.rested:
-                found[index] = (rest_days.rested(day, REST_REASON), REST_REASON)
+                found[index] = (rest_days.rested(day, words.rest), words.rest)
             elif index in self.surplus:
-                easy = _as_easy(day, minutes, EASY_INSTEAD_DESCRIPTION)
-                found[index] = (easy, EASY_REASON)
+                easy = _as_easy(day, minutes, words.easy_instead, words.purpose)
+                found[index] = (easy, words.easy)
             elif index in self.easy:
                 # The week's one hard session, with no room for it in the hours.
-                easy = _as_easy(day, minutes, EASY_DESCRIPTION)
-                found[index] = (easy, SHORTER_REASON)
+                easy = _as_easy(day, minutes, words.easy_description, words.purpose)
+                found[index] = (easy, words.shorter)
             elif minutes != planned_minutes(day):
-                found[index] = (shortened(day, minutes), SHORTER_REASON)
+                found[index] = (shortened(day, minutes, words), words.shorter)
         return found
 
 
@@ -418,6 +499,7 @@ def within_limits(
     today: date,
     closed: Collection[str],
     hard_sessions: int,
+    words: Words = RECOVERY,
 ) -> tuple[list[dict], dict[tuple[str, int], str]]:
     """``plan`` with its recovery weeks inside their limits; and why, per
     ``(date, slot)`` of the sessions changed.
@@ -425,7 +507,8 @@ def within_limits(
     ``loads`` are the recovery weeks by their Monday
     (``plan_priors.recovery_week_loads``), ``long_sessions`` each week's limit
     for one ride or run. ``closed`` are the dates whose sessions stay.
-    ``hard_sessions`` is the most a recovery week holds, the closed ones counted.
+    ``hard_sessions`` is the most such a week holds, the closed ones counted.
+    ``words`` say which kind of week the loads are.
     """
     result = list(plan)
     reasons: dict[tuple[str, int], str] = {}
@@ -451,7 +534,7 @@ def within_limits(
             and str(day.get("date")) in whole
             and not rest_days.is_rest(day)
         )
-        week = _Week(load, sessions, max(hard_sessions - fixed, 0))
+        week = _Week(load, sessions, max(hard_sessions - fixed, 0), words)
         if week.over() > STATED_HOURS_SLACK_MINUTES:
             week.hold_hard_sessions()
         week.hold_long_sessions(long_sessions.get(monday, ()))

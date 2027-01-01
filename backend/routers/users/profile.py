@@ -76,6 +76,7 @@ def _user_to_response(
         follows_training_plan=user.follows_training_plan,
         max_heart_rate=user.max_heart_rate,
         resting_heart_rate=user.resting_heart_rate,
+        heart_rate_zones=schemas.HeartRateZonesSchema.from_user(user),
         current_ftp=user.current_ftp,
         threshold_pace_seconds_per_km=user.threshold_pace_seconds_per_km,
         weight_kg=user.weight_kg,

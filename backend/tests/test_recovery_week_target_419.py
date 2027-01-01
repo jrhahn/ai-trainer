@@ -337,6 +337,8 @@ async def test_the_stored_sessions_of_a_week_still_over_carry_the_note(monkeypat
         hours=(3.0, 4.0),
         long_sessions=(),
         return_share=None,
+        weeks_to_race=None,
+        light=True,
     )
 
     async def weeks(*_args, **_kwargs):
@@ -403,4 +405,5 @@ async def test_the_inputs_hold_the_targets_and_last_calendar_weeks_minutes():
     assert inputs["last_week_minutes"] == 420
     assert monday in inputs["recovery_weeks"]
     low, high = inputs["recovery_weeks"][monday]
-    assert 0 < low < high < 8
+    # The half hours may leave one value (ai-trainer-ops#452).
+    assert 0 < low <= high < 8

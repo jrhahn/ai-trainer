@@ -14,6 +14,7 @@ import {
 import type { ChatMessage } from '../store/useAppStore'
 import { rememberOfferAnswer } from '../services/chatOffers'
 import { formatNumber, useLanguage, useT, type Language, type Translate } from '../i18n'
+import { refreshPlanFromServer } from '../hooks/usePlanRefreshOnReturn'
 import { useRaceActions } from '../hooks/useRaceActions'
 import { button, textButton } from './ui'
 
@@ -116,6 +117,9 @@ export default function ReplyConfirmations({ msg }: { msg: ChatMessage }) {
     try {
       await removeStateRemote(authToken, id)
       setStates((s) => ({ ...s, [id]: 'removed' }))
+      // An illness taken back gives its sessions back: load the plan it left
+      // (ai-trainer-ops#454). A failed load keeps what is held.
+      void refreshPlanFromServer(authToken)
     } catch {
       setStates((s) => ({ ...s, [id]: 'failed' }))
     }

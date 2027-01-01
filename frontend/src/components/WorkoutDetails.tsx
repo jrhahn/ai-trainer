@@ -1,6 +1,7 @@
 import type { TrainingDay } from '../store/useAppStore'
 import { formatPlanDuration } from '../utils/planDuration'
 import { useLanguage, useT, type Translate } from '../i18n'
+import { useHeartRateTarget } from '../hooks/useHeartRateTarget'
 import { usePlanText } from '../hooks/usePlanTranslations'
 import { dotted } from './ui'
 
@@ -22,6 +23,7 @@ const PRIOR_NOTE_LABELS: Record<string, string> = {
   'reduced-day': 'intensity on a day you said you have less to give',
   'stated-hours': 'the week holds more hours than you said you have',
   'recovery-week': 'a recovery week with more hours than it should have',
+  'taper-week': 'more hours than there should be in the last two weeks before the race',
 }
 
 /** An interval's target: watts on a ride with an FTP, else heart rate or pace (ai-trainer-ops#117). */
@@ -80,12 +82,13 @@ export default function WorkoutDetails({
 }) {
   const t = useT()
   const planText = usePlanText()
+  const heartRateTarget = useHeartRateTarget()
   const language = useLanguage()
 
   const summary = [
     formatPlanDuration(day, language),
     day.targetPower && `${day.targetPower.low}–${day.targetPower.high}W`,
-    day.targetHeartRate && t('{low}–{high} bpm', { low: day.targetHeartRate.low, high: day.targetHeartRate.high }),
+    heartRateTarget(day),
   ].filter((part): part is string => Boolean(part))
 
   return (

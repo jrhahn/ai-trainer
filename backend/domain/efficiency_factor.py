@@ -333,14 +333,8 @@ def needs_hr_quality_backfill(row: object) -> bool:
     )
 
 
-def comparable_ride_ef(row: object) -> float | None:
-    """The ride's EF when it is comparable (see the module), else ``None``."""
-    if not is_road_ride(getattr(row, "sport_type", None)):
-        return None
-    power = _ride_power(row)
-    if power is None or not _is_even_endurance(row, *power, EF_MAX_VARIABILITY_INDEX):
-        return None
-    np_w = power[0]
+def clean_average_heart_rate(row: object) -> float | None:
+    """The ride's average heart rate when its stream was clean, else ``None``."""
     signals = stored_hr_quality(row)
     if signals is None:
         return None
@@ -351,10 +345,28 @@ def comparable_ride_ef(row: object) -> float | None:
         return None
     if coverage < EF_MIN_HR_COVERAGE or spikes > EF_MAX_HR_SPIKE_SHARE:
         return None
-    ef = np_w / avg_hr
-    if not (EF_PLAUSIBLE_MIN <= ef <= EF_PLAUSIBLE_MAX):
+    return avg_hr
+
+
+def comparable_ride(row: object) -> tuple[float, float] | None:
+    """The ride's normalized power and average heart rate when it is comparable
+    (see the module), else ``None``."""
+    if not is_road_ride(getattr(row, "sport_type", None)):
         return None
-    return round(ef, 3)
+    power = _ride_power(row)
+    if power is None or not _is_even_endurance(row, *power, EF_MAX_VARIABILITY_INDEX):
+        return None
+    np_w = power[0]
+    avg_hr = clean_average_heart_rate(row)
+    if avg_hr is None or not EF_PLAUSIBLE_MIN <= np_w / avg_hr <= EF_PLAUSIBLE_MAX:
+        return None
+    return np_w, avg_hr
+
+
+def comparable_ride_ef(row: object) -> float | None:
+    """The ride's EF when it is comparable (see the module), else ``None``."""
+    ride = comparable_ride(row)
+    return round(ride[0] / ride[1], 3) if ride is not None else None
 
 
 @dataclass(frozen=True)

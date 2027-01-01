@@ -714,6 +714,20 @@ export type HeartRateRange = {
   low: number
 }
 
+export type HeartRateZoneSchema = {
+  high: number
+  low: number
+}
+
+export type HeartRateZonesSchema = {
+  ownStated: boolean
+  reason?: "few_rides" | "scatter" | "above_max" | "implausible" | null
+  rides: number
+  ridesNeeded: number
+  source: "rides" | "max_hr"
+  zones: HeartRateZoneSchema[]
+}
+
 export type ImportFailedActivitySchema = {
   activityDate?: string | null
   activityId?: number | null
@@ -1600,6 +1614,7 @@ export type UserResponse = {
   fitnessLevel?: string | null
   followsTrainingPlan?: boolean
   ftpPlausibilityWarning?: string | null
+  heartRateZones?: HeartRateZonesSchema | null
   id: string
   intervalsAnalysisComplete?: boolean
   intervalsAutoSyncEnabled?: boolean

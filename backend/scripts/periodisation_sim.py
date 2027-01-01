@@ -30,6 +30,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
+from itertools import zip_longest
 from types import SimpleNamespace
 
 from domain import ride_terrain
@@ -37,6 +38,7 @@ from domain.fitness_ledger import LoadLedger
 from domain.plan_day import INTENSITY_TYPES, planned_minutes
 from domain.training_load import DEFAULT_LOAD_PER_HOUR
 from services import season_plan
+from services.long_sessions import Athlete as LongSessionAthlete
 from services.long_sessions import LongSession
 from services.season_plan import SeasonWeek
 from services.training_phase import TAPER, TRANSITION
@@ -60,6 +62,8 @@ class Athlete:
     stated: float | None = 8.0
     history: tuple[float, ...] = (7.0,) * 14
     races: tuple[date, ...] = ()
+    # The minutes each of ``races`` is expected to take; none stated when empty.
+    race_minutes: tuple[int | None, ...] = ()
     start: date = START
     weeks: int = WEEKS
     # Weeks of the run (from 0) in which nothing is ridden.
@@ -182,13 +186,7 @@ def widen_long_rides(
         window=ride_terrain.long_ride_window(rows, today=now),
         targets=season_plan.ride_windows(weeks),
         week_limits=season_plan.week_limits(weeks),
-        light_weeks=frozenset(
-            w.start
-            for w in weeks
-            if w.recovery
-            or w.phase in (TAPER, TRANSITION)
-            or w.return_share is not None
-        ),
+        light_weeks=frozenset(w.start for w in weeks if w.light),
         weekly_minutes=round(athlete.stated * 60) if athlete.stated else None,
         done_minutes={},
         today=now,
@@ -262,7 +260,13 @@ def simulate(
         def frame(today: date, races=races) -> list[SeasonWeek]:
             known = [r for r in rows if r.activity_date < today.isoformat()]
             return season_plan.season_weeks(
-                today, races, known, weekly_hours=athlete.stated
+                today,
+                races,
+                known,
+                weekly_hours=athlete.stated,
+                athlete=LongSessionAthlete(
+                    races=tuple(zip_longest(races, athlete.race_minutes[: len(races)]))
+                ),
             )
 
         weeks = frame(monday)

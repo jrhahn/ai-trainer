@@ -190,6 +190,10 @@ class User(Base):
     heart_rate_targets_off: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false"), nullable=False
     )
+    # What the rides say about the heart rate at a given power, which the zones
+    # are drawn through (``domain.heart_rate_zones``, ai-trainer-ops#449). NULL
+    # until the rides were read once.
+    heart_rate_line: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     current_ftp: Mapped[int | None] = mapped_column(Integer)
     # Body weight in kilograms, optional (ai-trainer-ops#188): without it a climb
     # target in W/kg is a guess. Entered in Settings, never asked at onboarding.

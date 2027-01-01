@@ -19,7 +19,8 @@ import schemas
 from config import settings
 from database import get_db
 from services import freshness_allocation
-from domain import day_preference
+from domain import athlete_states, day_preference, heart_rate_zones
+from services import chat_capture
 from services import plan_translations
 from domain import untrusted_text
 from services.athlete_language import interface_language
@@ -285,19 +286,46 @@ async def remove_availability_constraint(
 @router.delete("/states/{state_id}")
 async def remove_state(
     state_id: str,
+    request: Request,
     db: AsyncSession = Depends(get_db, scope="function"),
     current_user: models.User = Depends(auth.get_current_user),
 ) -> dict:
     """Undo an illness or tired day the chat captured (ai-trainer-ops#18), or
     the heart-rate caution (ai-trainer-ops#184): new sessions may set
-    heart-rate targets again."""
+    heart-rate targets again; or the athlete's own heart-rate figures
+    (ai-trainer-ops#449). An illness gives back the sessions it took
+    (ai-trainer-ops#454)."""
     if state_id == "heart-rate-caution":
-        current_user.heart_rate_targets_off = False
+        # The button under an old reply may outlive the flag.
+        if current_user.heart_rate_targets_off:
+            current_user.heart_rate_targets_off = False
+            current_user.heart_rate_line = heart_rate_zones.medication_over(
+                current_user.heart_rate_line,
+                app_today(timezone_name=request_timezone(request)),
+                taken_back=True,
+            )
         await db.commit()
         return {"status": "removed"}
-    if not await crud.delete_state(db, current_user.id, state_id):
+    if state_id == chat_capture.OWN_HEART_RATE_ID:
+        current_user.heart_rate_line = heart_rate_zones.with_own_stated(
+            current_user.heart_rate_line, False
+        )
+        await db.commit()
+        return {"status": "removed"}
+    deleted = await crud.delete_state(db, current_user.id, state_id)
+    if deleted is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="State not found"
+        )
+    kind, recorded_at = deleted
+    if athlete_states.is_ill(kind):
+        row = await crud.get_training_plan(db, current_user.id)
+        await chat_capture.restore_withdrawn_illness(
+            db,
+            current_user,
+            row.plan if row is not None else [],
+            recorded_at,
+            request_timezone(request),
         )
     return {"status": "removed"}
 

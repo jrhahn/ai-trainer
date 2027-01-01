@@ -886,7 +886,8 @@ async def test_taking_an_illness_back_leaves_a_tiredness_said_before_it(auth_hea
         tired_id, ill_id = tired.id, ill.id
         await db.commit()
 
-        assert await crud.retract_illness(db, user_id, today) == ill_id
+        state_id, _recorded_at = await crud.retract_illness(db, user_id, today)
+        assert state_id == ill_id
         await db.commit()
         assert [row.id for row in await db.scalars(select(models.AthleteState))] == [
             tired_id

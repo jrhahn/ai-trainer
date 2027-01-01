@@ -204,14 +204,15 @@ def test_outside_the_base_phase_it_holds_the_length_reached():
     assert any(_only(w).held_by == "phase" for w in build)
 
 
-def test_a_taper_has_none_and_a_peak_week_is_not_judged():
+def test_a_taper_has_none_and_a_peak_week_has_its_own():
+    """Peak was left out while it cut the volume (ai-trainer-ops#452)."""
     weeks = _season(_rows(), races=[MONDAY + timedelta(days=26)])
     peak = [w for w in weeks if w.phase == "peak"]
     taper = [w for w in weeks if w.phase == "taper"]
     assert peak and taper
     assert all(not w.long_sessions for w in taper)
     targets = season_plan.long_session_targets(weeks)
-    assert not {w.start for w in peak} & set(targets)
+    assert {w.start for w in peak} <= set(targets)
 
 
 def test_a_new_account_and_a_health_goal_have_none():
@@ -496,7 +497,10 @@ async def test_a_race_over_a_fixed_time_shapes_the_season_like_any_other():
         async with TestSessionLocal() as db:
             user = await _racer(db, sunday, **race)
             seasons.append(await plan_context.season_weeks_for_user(db, user.id, today))
-    assert seasons[0] == seasons[1]
+    # Only the long ride knows the difference: six hours to build towards, or
+    # a length nobody stated (ai-trainer-ops#452).
+    bare = [[replace(week, long_sessions=()) for week in season] for season in seasons]
+    assert bare[0] == bare[1]
     race_week = seasons[0][9]
     assert race_week.phase == "taper" and race_week.next_race == sunday
     assert race_week.long_sessions == ()

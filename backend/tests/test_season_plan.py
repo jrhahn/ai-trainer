@@ -61,8 +61,11 @@ def test_a_race_lays_out_build_peak_taper_and_the_break_after():
     ]
     assert weeks[0].focus == sp.EARLY_BUILD_FOCUS
     assert weeks[1].focus == sp.LATE_BUILD_FOCUS
-    assert [i for i, w in enumerate(weeks) if w.recovery] == [3, 7]
-    assert weeks[10].load_week is None and weeks[10].hours == (3.0, 5.0)
+    # Counted back from the race: three load weeks, the largest last, then the
+    # lighter week and race week at about half (ai-trainer-ops#452).
+    assert [i for i, w in enumerate(weeks) if w.recovery] == [2, 5]
+    assert weeks[8].largest and weeks[9].before_race_week
+    assert weeks[10].load_week is None and weeks[10].hours == (3.5, 4.5)
 
 
 def test_three_ridden_load_weeks_make_this_week_the_recovery_week():
@@ -71,8 +74,8 @@ def test_three_ridden_load_weeks_make_this_week_the_recovery_week():
     )
 
     assert weeks[0].recovery
-    # Half to 65 % of a load week. 9 h is one: 10 h happened once (ops#437).
-    assert weeks[0].hours == (4.5, 6.0)
+    # 65 to 70 % of a load week. 9 h is one: 10 h happened once (ops#437).
+    assert weeks[0].hours == (6.0, 6.0)
     assert weeks[0].hard_sessions == sp.RECOVERY_HARD_SESSIONS
     assert [w.load_week for w in weeks[1:4]] == [1, 2, 3]
     assert weeks[4].recovery

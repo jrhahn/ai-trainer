@@ -84,6 +84,7 @@ function Sources({ t }: { t: Translate }) {
  * - fitness, fatigue, form: backend/domain/fitness_ledger.py
  * - performance estimate: backend/services/athlete_model_inference.py
  * - Efficiency Factor: backend/domain/efficiency_factor.py
+ * - heart-rate zones: backend/domain/heart_rate_zones.py
  * - periodisation: backend/services/training_phase.py, season_plan.py
  * - model and guards: backend/config.py, backend/services/plan_pipeline.py
  * - hypotheses and predictions: services/hypothesis_engine.py, prediction_evaluation.py
@@ -211,6 +212,24 @@ export default function MethodPage({ language }: { language: Language }) {
             <p>
               {t(
                 'Heat, fuelling, fatigue, caffeine and heart rate measured optically at the wrist distort EF, so the coach takes EF as a hint, not as a measurement. Rides without a stored heart-rate check do not count.',
+              )}
+            </p>
+          </Card>
+
+          <Card title={t('Heart-rate zones')}>
+            <p>
+              {t(
+                'On the bike your heart-rate zones come from your own rides: the comparable rides of the Efficiency Factor in the last twelve weeks, without hot rides and without rides on which your heart rate drifted away from the power. From six such rides over at least two weeks, the app takes the heart rate you have at the power of each zone.',
+              )}
+            </p>
+            <p>
+              {t(
+                'Your rides measure the easy zones; the upper ones are worked out in a straight line towards your maximum heart rate. The zones move only when your heart rate at the same power has changed by three beats or more.',
+              )}
+            </p>
+            <p>
+              {t(
+                'With fewer rides, without a power meter, or when the figures contradict each other, the zones are fixed shares of your maximum heart rate. They are rough, and the app and the coach say so. A heart rate you give the coach yourself, such as a limit from your doctor, comes first.',
               )}
             </p>
           </Card>

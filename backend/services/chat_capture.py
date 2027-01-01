@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import crud
 import models
 import schemas
-from domain import age_health, day_preference
+from domain import age_health, day_preference, heart_rate_zones
 from services import motivation_inference
 from services import (
     goal_progress,
@@ -179,19 +179,30 @@ async def capture_from_message(
         ended_illness,
         cleared,
         fever_return,
+        withdrawn_at,
     ) = await _capture_athlete_states(db, current_user.id, question, timezone_name)
     plan, clearance_restored = await _restore_held_days(
         db, current_user, plan, cleared, timezone_name
     )
-    plan, illness_restored, illness_easy_until = await _restore_illness_days(
-        db, current_user, plan, ended_illness, timezone_name
-    )
+    if withdrawn_at is not None:
+        plan, illness_restored = await restore_withdrawn_illness(
+            db, current_user, plan, withdrawn_at, timezone_name
+        )
+        illness_easy_until = None
+    else:
+        plan, illness_restored, illness_easy_until = await _restore_illness_days(
+            db, current_user, plan, ended_illness, timezone_name
+        )
     plan = await _hold_for_warning_sign(db, current_user, plan, question, timezone_name)
     heart_rate_was_off = bool(current_user.heart_rate_targets_off)
     heart_rate_chips, plan, heart_rate_stripped = await _capture_heart_rate_caution(
         db, current_user, plan, question, timezone_name
     )
-    captured_states = [*captured_states, *heart_rate_chips]
+    captured_states = [
+        *captured_states,
+        *heart_rate_chips,
+        *_capture_own_heart_rate(current_user, question),
+    ]
     # No max HR to build zones from while a medication blunts it (#184).
     profile = heart_rate_caution.prompt_profile(
         profile, current_user.heart_rate_targets_off
@@ -608,7 +619,13 @@ def stated_states(message: str, today: _date) -> list[athlete_states.StatedState
 
 async def _capture_athlete_states(
     db: AsyncSession, user_id: str, message: str, timezone_name: str | None
-) -> tuple[list[dict], models.AthleteState | None, models.AthleteState | None, bool]:
+) -> tuple[
+    list[dict],
+    models.AthleteState | None,
+    models.AthleteState | None,
+    bool,
+    datetime | None,
+]:
     """Store what the athlete says about being ill or tired, for the reply to show (#18).
 
     Before the prompt is built, so this turn's plan already sees it. Mostly a
@@ -620,13 +637,16 @@ async def _capture_athlete_states(
     days come back (ai-trainer-ops#232), and the warning sign a doctor's
     all-clear ended, whose held days come back (ai-trainer-ops#338), and
     whether a fever is now over with its return ahead: the reply names the
-    warning signs to stop for (ai-trainer-ops#387).
+    warning signs to stop for (ai-trainer-ops#387), and when an illness the
+    message takes back was recorded: what it took comes back whole
+    (ai-trainer-ops#454).
     """
     today = app_today(timezone_name=timezone_name)
     captured: list[dict] = []
     ended = None
     cleared = None
     fever_return = False
+    withdrawn_at = None
     try:
         async with db.begin_nested():
             # "Ich war nicht krank" takes the illness back: deleted, with no easy
@@ -634,14 +654,21 @@ async def _capture_athlete_states(
             if athlete_states.says_not_ill(message):
                 retracted = await crud.retract_illness(db, user_id, today)
                 if retracted is not None:
+                    state_id, withdrawn_at = retracted
                     captured.append(
                         {
-                            "id": retracted,
+                            "id": state_id,
                             "label": athlete_states.retracted_label(),
                             "removable": False,
                         }
                     )
-            elif athlete_states.says_recovered(message):
+            # "Heute früh 38,5 Fieber, jetzt fit": hours ago is not over, today
+            # still rests (ai-trainer-ops#455).
+            elif athlete_states.says_recovered(message) and not any(
+                state.kind == athlete_states.KIND_FEVER
+                and athlete_states.effective_end(state) >= today
+                for state in athlete_states.extract_states(message, today)
+            ):
                 ended = await crud.end_illness(db, user_id, today)
                 if ended is not None and ended.ends_on:
                     captured.append(
@@ -695,10 +722,10 @@ async def _capture_athlete_states(
                 captured.append(chip)
     except Exception:
         logger.warning("Athlete-state capture failed", exc_info=True)
-        return [], None, None, False
+        return [], None, None, False, None
     if ended is not None and ended.kind == athlete_states.KIND_FEVER:
         fever_return = True
-    return captured, ended, cleared, fever_return
+    return captured, ended, cleared, fever_return, withdrawn_at
 
 
 def _state_chip(row: models.AthleteState, today: _date) -> tuple[dict, bool]:
@@ -876,17 +903,49 @@ async def _restore_illness_days(
     """
     if ended is None or not ended.ends_on or not plan:
         return plan, {}, None
-    today = app_today(timezone_name=timezone_name)
     easy_until = _date.fromisoformat(ended.ends_on) + timedelta(
         days=_return_days(ended)
     )
+    plan, restored = await _give_back(
+        db, user, plan, ended.created_at, easy_until, timezone_name
+    )
+    return plan, restored, easy_until if restored else None
+
+
+async def restore_withdrawn_illness(
+    db: AsyncSession,
+    user: models.User,
+    plan: list[dict],
+    recorded_at: datetime,
+    timezone_name: str | None,
+) -> tuple[list[dict], dict[tuple[str, int], dict]]:
+    """Give back the sessions an illness took that the athlete has now taken
+    back, in the chat or with the chip's Remove (ai-trainer-ops#454): as they
+    were, with no easy days, since it never was. Another state in force still
+    holds its days: the write runs the same guards. Best-effort as above."""
+    if not plan:
+        return plan, {}
+    return await _give_back(db, user, plan, recorded_at, None, timezone_name)
+
+
+async def _give_back(
+    db: AsyncSession,
+    user: models.User,
+    plan: list[dict],
+    recorded_at: datetime,
+    easy_until: _date | None,
+    timezone_name: str | None,
+) -> tuple[list[dict], dict[tuple[str, int], dict]]:
+    """Write what an illness recorded at ``recorded_at`` took back into the
+    plan. Returns the plan as it now stands and the sessions that came back."""
+    today = app_today(timezone_name=timezone_name)
     try:
         async with db.begin_nested():
             restored = await illness_return.restored_sessions(
-                db, user, ended, plan, today=today, easy_until=easy_until
+                db, user, recorded_at, plan, today=today, easy_until=easy_until
             )
             if not restored:
-                return plan, {}, None
+                return plan, {}
             commit = await plan_pipeline.commit_plan(
                 db,
                 user,
@@ -904,10 +963,10 @@ async def _restore_illness_days(
             if stood.get(day_facts[0]) != day_facts[1:3]
         }
         restored = {key: day for key, day in restored.items() if key in came_back}
-        return commit.plan, restored, easy_until
+        return commit.plan, restored
     except Exception:
         logger.warning("The illness's rest days could not be restored", exc_info=True)
-        return plan, {}, None
+        return plan, {}
 
 
 async def _restore_held_days(
@@ -1023,6 +1082,9 @@ async def _capture_heart_rate_caution(
     try:
         if heart_rate_caution.says_stopped(message) and user.heart_rate_targets_off:
             user.heart_rate_targets_off = False
+            user.heart_rate_line = heart_rate_zones.medication_over(
+                user.heart_rate_line, app_today(timezone_name=timezone_name)
+            )
             await db.flush()
             return (
                 [
@@ -1038,6 +1100,9 @@ async def _capture_heart_rate_caution(
         if not heart_rate_caution.says_blunted(message):
             return [], plan, False
         user.heart_rate_targets_off = True
+        user.heart_rate_line = heart_rate_zones.medication_noted(
+            user.heart_rate_line, app_today(timezone_name=timezone_name)
+        )
         await db.flush()
         stripped = False
         if plan and any(heart_rate_caution.sets_heart_rate_target(d) for d in plan):
@@ -1073,6 +1138,24 @@ async def _capture_heart_rate_caution(
     except Exception:
         logger.warning("Heart-rate caution capture failed", exc_info=True)
         return [], plan, False
+
+
+OWN_HEART_RATE_ID = "own-heart-rate"
+OWN_HEART_RATE_LABEL = (
+    "Your own heart-rate figures come first: the app sets none of its own"
+)
+
+
+def _capture_own_heart_rate(user: models.User, message: str) -> list[dict]:
+    """A heart rate the athlete gives to train by, a doctor's limit above all
+    (ai-trainer-ops#449): from here on the app writes none of its own over it.
+    The chip says so once and can take it back."""
+    if heart_rate_zones.own_stated(
+        user.heart_rate_line
+    ) or not heart_rate_zones.gives_own_heart_rate(message):
+        return []
+    user.heart_rate_line = heart_rate_zones.with_own_stated(user.heart_rate_line, True)
+    return [{"id": OWN_HEART_RATE_ID, "label": OWN_HEART_RATE_LABEL, "removable": True}]
 
 
 _RaceQuestion = tuple[str, dict[str, str]]

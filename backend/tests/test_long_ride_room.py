@@ -145,6 +145,12 @@ def _season_week(**fields) -> SimpleNamespace:
         "recovery": False,
         "return_share": None,
     }
+    fields.setdefault(
+        "light",
+        fields.get("recovery", False)
+        or fields.get("return_share") is not None
+        or fields.get("phase") in ("taper", "transition"),
+    )
     return SimpleNamespace(**{"long_sessions": (), "hours": None, **values, **fields})
 
 

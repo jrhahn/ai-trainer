@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Literal, Optional
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
-from domain import day_preference, run_model
+from domain import day_preference, heart_rate_zones, run_model
 from schemas.base import CamelModel, _to_camel
 
 if TYPE_CHECKING:
@@ -117,6 +117,46 @@ class DayPreferenceSchema(CamelModel):
     over: _Weekday
 
 
+class HeartRateZoneSchema(CamelModel):
+    """One zone in beats per minute. Zone 1 begins at 0."""
+
+    low: int
+    high: int
+
+
+class HeartRateZonesSchema(CamelModel):
+    """The athlete's heart-rate zones for rides (``domain.heart_rate_zones``,
+    ai-trainer-ops#449), as the coach and the plan use them."""
+
+    source: Literal["rides", "max_hr"]
+    """``rides`` when they come from the athlete's own rides, ``max_hr`` for rough
+    fixed shares of the maximum heart rate."""
+    reason: Optional[Literal["few_rides", "scatter", "above_max", "implausible"]] = None
+    """Why the rides were not used; ``null`` when they were."""
+    rides: int
+    """How many rides count so far."""
+    rides_needed: int
+    zones: list[HeartRateZoneSchema]
+    """From zone 1 up: five, or the two lowest without a maximum heart rate."""
+    own_stated: bool
+    """Whether the athlete gave heart rates of their own in the chat, which come
+    first: the app then sets none in the plan."""
+
+    @classmethod
+    def from_user(cls, user: "models.User") -> "HeartRateZonesSchema | None":
+        own = heart_rate_zones.for_user(user)
+        if own is None:
+            return None
+        return cls(
+            source=own.source,
+            reason=own.reason,
+            rides=own.rides,
+            rides_needed=heart_rate_zones.MIN_RIDES,
+            zones=[HeartRateZoneSchema(**zone) for zone in own.as_dict().values()],
+            own_stated=not heart_rate_zones.sets_targets(user),
+        )
+
+
 class UserResponse(CamelModel):
     id: str
     email: str
@@ -139,6 +179,7 @@ class UserResponse(CamelModel):
     follows_training_plan: bool = False
     max_heart_rate: Optional[int] = None
     resting_heart_rate: Optional[int] = None
+    heart_rate_zones: Optional[HeartRateZonesSchema] = None
     current_ftp: Optional[int] = None
     threshold_pace_seconds_per_km: Optional[float] = None
     """The athlete's running threshold pace in seconds per kilometre (#716).
@@ -452,6 +493,11 @@ class UserProfileSchema(CamelModel):
     """A maximum heart rate from age alone, as ``"about 161 bpm, from age …"``,
     only when the athlete gave none (ai-trainer-ops#182). A formula is off by
     ten beats or more either way, so it is labelled as one."""
+    heart_rate_zones: Optional[dict[str, Any]] = None
+    """The heart-rate zones for rides and where they come from
+    (``domain.heart_rate_zones``, ai-trainer-ops#449). ``None`` without a maximum
+    heart rate or rides to take them from, for an athlete who does not ride, and
+    while a medication blunts the heart rate."""
     fitness_level: str
     day_preferences: Optional[list[str]] = None
     """Weekdays preferred over others, as ``"Monday rather than Tuesday"``, the
@@ -488,6 +534,11 @@ class UserProfileSchema(CamelModel):
             age=_age(user.birth_year),
             estimated_max_heart_rate=(
                 None if user.max_heart_rate else _estimated_max_hr(user.birth_year)
+            ),
+            heart_rate_zones=(
+                heart_rate_zones.for_prompt(user)
+                if not user.sports or "cycling" in user.sports
+                else None
             ),
             fitness_level=user.fitness_level or "",
             day_preferences=[

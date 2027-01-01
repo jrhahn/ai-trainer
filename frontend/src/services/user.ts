@@ -88,6 +88,7 @@ export async function fetchCurrentUser(token: string): Promise<LoadedUserData> {
       // The backend sends null for an unknown value; the profile has none.
       maxHeartRate: user.maxHeartRate ?? undefined,
       restingHeartRate: user.restingHeartRate ?? undefined,
+      heartRateZones: user.heartRateZones ?? undefined,
       currentFTP: user.currentFTP ?? undefined,
       thresholdPaceSecondsPerKm: user.thresholdPaceSecondsPerKm ?? undefined,
       weightKg: user.weightKg ?? undefined,

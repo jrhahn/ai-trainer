@@ -29,6 +29,7 @@ import crud
 import schemas
 from domain import efficiency_factor
 from domain.athlete_states import KIND_INJURY, effective_end
+from domain.race_facts import RUNNING_DISCIPLINES
 from services import (
     goal_progress,
     long_sessions,
@@ -279,7 +280,18 @@ async def _long_session_athlete(db, user, today: date) -> long_sessions.Athlete:
         partial(plan_constraints.asked_minutes, constraints=constraints),
         season_plan.SEASON_WEEKS,
     )
+    races = tuple(
+        (when, event.duration_minutes)
+        for event in await crud.get_race_events(db, user.id)
+        if (when := training_phase._as_date(event.date)) is not None
+        and event.discipline not in RUNNING_DISCIPLINES
+    )
+    # The profile's race date has no length of its own.
+    profile_race = training_phase._as_date(user.race_date)
+    if profile_race is not None and profile_race not in {day for day, _ in races}:
+        races += ((profile_race, None),)
     return long_sessions.Athlete(
+        races=races,
         level=user.fitness_level,
         sports=tuple(user.sports or ()),
         limits=limits,
@@ -401,6 +413,8 @@ async def prior_inputs(db, user_id: str, today, activity_rows: list) -> dict | N
         # The recovery weeks and their hours, which a plan is held to (#419), and
         # the length of each week's long ride or run (#433).
         "recovery_weeks": season_plan.recovery_targets(weeks),
+        # The two lighter weeks before a race, held the same way (#452).
+        "taper_weeks": season_plan.taper_targets(weeks),
         "long_sessions": season_plan.long_session_targets(weeks),
         # The calendar week before this one: a recovery week holds less (#419).
         "last_week_minutes": round(

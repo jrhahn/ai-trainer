@@ -234,7 +234,7 @@ def with_class_target(
             changed["targetPower"] = dict(target)
             if old is not None:
                 changed.update(
-                    _rewritten_words(day, lambda t: _with_range(t, old, target))
+                    rewritten_words(day, lambda t: _with_range(t, old, target))
                 )
             else:
                 # No target to look for: the words' one range was the target
@@ -243,7 +243,7 @@ def with_class_target(
     return {**day, **changed} if changed else day
 
 
-def _rewritten_words(day: dict, rewrite) -> dict:
+def rewritten_words(day: dict, rewrite) -> dict:
     """The day's prose fields ``rewrite`` changes, with their new text."""
     changed: dict = {}
     for key in _TEXT_FIELDS:
@@ -297,6 +297,12 @@ def _sentence_around(text: str, start: int, end: int) -> str:
     return text[begin:stop]
 
 
+def names_part_of_ride(text: str, start: int, end: int) -> bool:
+    """Whether the sentence holding ``text[start:end]`` is about a part of the
+    ride (a warm-up, a climb, the last minutes), not the ride."""
+    return bool(_PART_OF_THE_RIDE.search(_sentence_around(text, start, end)))
+
+
 def _decimal_point(text: str, at: int) -> bool:
     return (
         text[at] == "."
@@ -343,14 +349,14 @@ def _words_quoting(day: dict, target: dict) -> dict:
             return text
         if low > target["high"] and any(low <= w <= high for w in efforts):
             return text
-        if _PART_OF_THE_RIDE.search(_sentence_around(text, m.start(), m.end())):
+        if names_part_of_ride(text, m.start(), m.end()):
             return text
         return (
             f"{text[: m.start()]}{target['low']}{m['sep']}{target['high']}"
             f"{m['unit']}{text[m.end() :]}"
         )
 
-    return _rewritten_words(day, rewrite)
+    return rewritten_words(day, rewrite)
 
 
 def with_words_at_target(day: dict) -> dict:

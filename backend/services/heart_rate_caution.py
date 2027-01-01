@@ -466,15 +466,19 @@ def analysis_max_heart_rate(
     return None if heart_rate_targets_off else max_heart_rate
 
 
+_HEART_RATE_FIELDS = (
+    "maxHeartRate",
+    "thresholdHeartRate",
+    "estimatedMaxHeartRate",
+    "heartRateZones",
+)
+
+
 def prompt_profile(profile: dict, heart_rate_targets_off: bool) -> dict:
     """``profile`` as the prompts get it: without a max HR to build zones from,
     and with the note, while heart-rate targets are off."""
     if not heart_rate_targets_off:
         return profile
-    cleaned = {
-        k: v
-        for k, v in profile.items()
-        if k not in ("maxHeartRate", "thresholdHeartRate", "estimatedMaxHeartRate")
-    }
+    cleaned = {k: v for k, v in profile.items() if k not in _HEART_RATE_FIELDS}
     cleaned["heartRateTargets"] = PROMPT_NOTE
     return cleaned

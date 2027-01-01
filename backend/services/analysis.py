@@ -14,7 +14,7 @@ import math
 from dataclasses import dataclass, field
 
 import schemas
-from domain import efficiency_factor, power_targets, run_model
+from domain import efficiency_factor, heart_rate_zones, power_targets, run_model
 from domain.activity_identity import (
     SPORT_CYCLING,
     SPORT_RUNNING,
@@ -473,13 +473,7 @@ def _curve_power(power_curve: dict, minutes: float) -> float | None:
 
 def compute_hr_zones(max_hr: int) -> dict:
     """Compute 5 standard HR training zones based on percentage of max HR."""
-    return {
-        "zone1": {"low": 0, "high": round(max_hr * 0.60)},
-        "zone2": {"low": round(max_hr * 0.60), "high": round(max_hr * 0.70)},
-        "zone3": {"low": round(max_hr * 0.70), "high": round(max_hr * 0.80)},
-        "zone4": {"low": round(max_hr * 0.80), "high": round(max_hr * 0.90)},
-        "zone5": {"low": round(max_hr * 0.90), "high": max_hr},
-    }
+    return heart_rate_zones.fixed_zones(max_hr).as_dict()
 
 
 def _smooth_power(

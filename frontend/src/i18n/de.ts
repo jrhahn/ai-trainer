@@ -333,6 +333,8 @@ export const DE: Record<string, string> = {
   'intensity on a day you said you have less to give':
     'Intensität an einem Tag, an dem du weniger Kraft hast',
   'a recovery week with more hours than it should have': 'eine Erholungswoche mit mehr Stunden als vorgesehen',
+  'more hours than there should be in the last two weeks before the race':
+    'mehr Stunden als vorgesehen in den letzten zwei Wochen vor dem Rennen',
   'the week holds more hours than you said you have':
     'die Woche hat mehr Stunden, als du angegeben hast',
   // Confirming an address (#687)
@@ -390,6 +392,7 @@ export const DE: Record<string, string> = {
   'Match you confirmed': 'Von dir bestätigte Zuordnung',
   'Activity you logged': 'Von dir eingetragene Aktivität',
   'Heart-rate targets removed': 'Herzfrequenz-Ziele entfernt',
+  'Heart-rate targets follow your zones': 'Herzfrequenz-Ziele an deine Zonen angepasst',
   'Sessions back after the illness': 'Einheiten nach der Krankheit zurück',
   'Paused until a doctor has checked it': 'Pausiert bis zur ärztlichen Abklärung',
   'Eased or paused while you are ill': 'Lockerer oder pausiert, solange du krank bist',
@@ -397,6 +400,9 @@ export const DE: Record<string, string> = {
   // A medication that blunts the heart rate, said in chat (ai-trainer-ops#184)
   'Heart-rate targets are off: your plan steers by effort and power':
     'Herzfrequenz-Ziele sind aus: Dein Plan richtet sich nach Anstrengung und Leistung',
+  // A heart rate the athlete gives to train by, said in chat (ai-trainer-ops#449)
+  'Your own heart-rate figures come first: the app sets none of its own':
+    'Deine eigenen Pulswerte gehen vor: Die App setzt keine eigenen',
   'Heart-rate targets can come back in new sessions': 'Neue Einheiten dürfen wieder Herzfrequenz-Ziele haben',
   'Added {kind}{title}': 'Hinzugefügt: {kind}{title}',
   'Removed {kind}{title}': 'Entfernt: {kind}{title}',
@@ -1062,6 +1068,32 @@ export const DE: Record<string, string> = {
   'Or enter your age to estimate Max HR (220 − age):':
     'Oder gib dein Alter ein, um die maximale Herzfrequenz zu schätzen (220 − Alter):',
   'Estimated Max HR: {bpm} bpm': 'Geschätzte maximale Herzfrequenz: {bpm} Schläge/min',
+  // The zones on the bike (ai-trainer-ops#449)
+  'Your heart-rate zones on the bike': 'Deine Herzfrequenz-Zonen auf dem Rad',
+  'Zone {n}': 'Zone {n}',
+  'below {n} bpm': 'unter {n} Schläge/min',
+  'From {count} of your own rides with power and heart rate.':
+    'Aus {count} deiner eigenen Fahrten mit Leistung und Herzfrequenz.',
+  'The upper zones are worked out towards your maximum heart rate.':
+    'Die oberen Zonen sind zu deiner maximalen Herzfrequenz hin berechnet.',
+  'With your maximum heart rate the app can work out the upper zones too.':
+    'Mit deiner maximalen Herzfrequenz kann die App auch die oberen Zonen berechnen.',
+  'Rough: fixed shares of your maximum heart rate. On easy rides, go by feel: you can still talk.':
+    'Grob: feste Anteile deiner maximalen Herzfrequenz. Auf lockeren Fahrten zählt das Gefühl: Du kannst dich noch unterhalten.',
+  'For zones from your own rides the app needs {needed} steady road rides of 45 minutes or more, with power and heart rate, over at least two weeks. It has {count}.':
+    'Für Zonen aus deinen eigenen Fahrten braucht die App {needed} gleichmäßige Rennradfahrten ab 45 Minuten mit Leistung und Herzfrequenz, über mindestens zwei Wochen verteilt. Bisher sind es {count}.',
+  'Your rides do not agree: at the same power your heart rate was far apart.':
+    'Deine Fahrten widersprechen sich: Bei gleicher Leistung lag dein Puls weit auseinander.',
+  'On two rides or more your heart rate went clearly above the maximum you entered. Please check it.':
+    'Auf mindestens zwei Fahrten lag dein Puls deutlich über dem eingetragenen Maximum. Bitte prüf den Wert.',
+  'The heart rate on your rides does not fit your FTP and your maximum heart rate. Please check both.':
+    'Der Puls auf deinen Fahrten passt nicht zu deiner FTP und deiner maximalen Herzfrequenz. Bitte prüf beide Werte.',
+  'You gave the coach heart rates of your own. They come first, and the app sets none in your plan.':
+    'Du hast dem Coach eigene Pulswerte genannt. Sie gehen vor, und die App setzt keine in deinen Plan.',
+  'If that is wrong or no longer applies, the app can set heart-rate targets from these zones again, from the next plan update on.':
+    'Falls das nicht stimmt oder nicht mehr gilt, kann die App ab der nächsten Plan-Aktualisierung wieder Herzfrequenz-Ziele aus diesen Zonen setzen.',
+  'Let the app set heart-rate targets again': 'App soll wieder Herzfrequenz-Ziele setzen',
+  'That did not work. Please try again.': 'Das hat nicht geklappt. Bitte versuch es noch einmal.',
   'Resting Heart Rate (bpm)': 'Ruhepuls (Schläge/min)',
   'e.g. 55 (default: 60)': 'z. B. 55 (Standard: 60)',
   'Please enter a heart rate in beats per minute.': 'Bitte gib eine Herzfrequenz in Schlägen pro Minute ein.',
@@ -1921,6 +1953,7 @@ export const DE: Record<string, string> = {
   // Units (ai-trainer-ops#121, slice 3b)
   '{n} bpm': '{n} Schläge/min',
   '{low}–{high} bpm': '{low}–{high} Schläge/min',
+  '{low}–{high} bpm (rough)': '{low}–{high} Schläge/min (grob)',
   // Race-day readiness card (ai-trainer-ops#121)
   'How it works': 'So funktioniert es',
   '42-day fitness load (higher = fitter)': 'Fitnesslast über 42 Tage (höher = fitter)',
@@ -2047,6 +2080,13 @@ export const DE: Record<string, string> = {
     'Er vergleicht den Median der letzten 28 Tage mit dem der 28 Tage davor, sobald beide Zeiträume mindestens drei solcher Fahrten enthalten. Ein steigender EF ist ein Zeichen für aerobe Fortschritte; ein deutlich fallender macht den Coach vorsichtiger, besonders nach einer Krankheit. Er stoppt nie von sich aus eine Einheit.',
   'Heat, fuelling, fatigue, caffeine and heart rate measured optically at the wrist distort EF, so the coach takes EF as a hint, not as a measurement. Rides without a stored heart-rate check do not count.':
     'Hitze, Verpflegung, Müdigkeit, Koffein und eine optisch am Handgelenk gemessene Herzfrequenz verfälschen den EF. Deshalb nimmt der Coach den EF als Hinweis, nicht als Messung. Fahrten ohne gespeicherte Herzfrequenzprüfung zählen nicht.',
+  'Heart-rate zones': 'Herzfrequenz-Zonen',
+  'On the bike your heart-rate zones come from your own rides: the comparable rides of the Efficiency Factor in the last twelve weeks, without hot rides and without rides on which your heart rate drifted away from the power. From six such rides over at least two weeks, the app takes the heart rate you have at the power of each zone.':
+    'Auf dem Rad kommen deine Herzfrequenz-Zonen aus deinen eigenen Fahrten: aus den vergleichbaren Fahrten des Effizienzfaktors in den letzten zwölf Wochen, ohne Fahrten bei Hitze und ohne solche, auf denen der Puls der Leistung davongelaufen ist. Ab sechs solchen Fahrten über mindestens zwei Wochen nimmt die App den Puls, den du bei der Leistung der jeweiligen Zone hast.',
+  'Your rides measure the easy zones; the upper ones are worked out in a straight line towards your maximum heart rate. The zones move only when your heart rate at the same power has changed by three beats or more.':
+    'Gemessen sind damit die lockeren Zonen; die oberen sind in gerader Linie zu deiner maximalen Herzfrequenz hin berechnet. Die Zonen ändern sich erst, wenn dein Puls bei gleicher Leistung um mindestens drei Schläge anders liegt.',
+  'With fewer rides, without a power meter, or when the figures contradict each other, the zones are fixed shares of your maximum heart rate. They are rough, and the app and the coach say so. A heart rate you give the coach yourself, such as a limit from your doctor, comes first.':
+    'Bei weniger Fahrten, ohne Leistungsmesser oder wenn sich die Werte widersprechen, sind die Zonen feste Anteile deiner maximalen Herzfrequenz. Sie sind grob, und App und Coach sagen das auch. Ein Puls, den du dem Coach selbst nennst, etwa eine Obergrenze von deiner Ärztin oder deinem Arzt, geht vor.',
   'Efficiency Factor (EF)': 'Effizienzfaktor (EF)',
   'Normalized power per heartbeat on comparable endurance rides of the last 12 months. Only road rides count, outdoors or virtual. Higher means more power for the same heart rate.':
     'Normalisierte Leistung pro Herzschlag auf vergleichbaren Grundlagenfahrten der letzten 12 Monate. Es zählen nur Rennradfahrten, draußen oder virtuell. Höher heißt: mehr Leistung bei gleichem Puls.',

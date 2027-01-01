@@ -4,6 +4,7 @@
  * the store, the services and the utils alike, so none of them imports another
  * for its types; the store re-exports them for the components.
  */
+import type { HeartRateZonesSchema } from './api.gen'
 
 /** A session the athlete reports in the chat, offered for entry under the
  *  reply (ai-trainer-ops#166); `utils/reportedSession` reads it off their words. */
@@ -49,6 +50,10 @@ export interface UserProfile {
   followsTrainingPlan: boolean
   maxHeartRate?: number
   restingHeartRate?: number
+  /** The zones the coach and the plan use on rides (ai-trainer-ops#449), worked
+   * out by the server. Undefined without a maximum heart rate or rides to take
+   * them from, and while a medication blunts the heart rate. */
+  heartRateZones?: HeartRateZonesSchema
   currentFTP?: number
   /** Running threshold pace in seconds per kilometre — what FTP is to the bike
    * (#716). Undefined means the athlete has not set one, and their runs are

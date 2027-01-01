@@ -382,26 +382,32 @@ async def end_mono(
     return None
 
 
-async def retract_illness(db: AsyncSession, user_id: str, today: date) -> str | None:
+async def retract_illness(
+    db: AsyncSession, user_id: str, today: date
+) -> tuple[str, datetime] | None:
     """The athlete takes the illness in force back: it never was (ai-trainer-ops#115).
 
     Deleted rather than ended: an ended illness keeps the easy days of a return,
-    and there is nothing to return from. Returns the deleted row's id.
+    and there is nothing to return from. Returns the deleted row's id and when it
+    was recorded: what it took from the plan since comes back (ai-trainer-ops#454).
     """
     for row in await _relevant_state_rows(db, user_id, today):
         if not athlete_states.is_ill(row.kind):
             continue
         if athlete_states.effective_end(_stated_state(row)) < today:
             continue
-        state_id = row.id
+        retracted = row.id, row.created_at
         await db.delete(row)
         await db.flush()
-        return state_id
+        return retracted
     return None
 
 
-async def delete_state(db: AsyncSession, user_id: str, state_id: str) -> bool:
-    """Delete a state the athlete took back. Deleted, not flagged: it is health data."""
+async def delete_state(
+    db: AsyncSession, user_id: str, state_id: str
+) -> tuple[str, datetime] | None:
+    """Delete a state the athlete took back. Deleted, not flagged: it is health data.
+    Returns its kind and when it was recorded, or None for no such state."""
     row = await db.scalar(
         select(models.AthleteState).where(
             models.AthleteState.id == state_id,
@@ -409,10 +415,11 @@ async def delete_state(db: AsyncSession, user_id: str, state_id: str) -> bool:
         )
     )
     if row is None:
-        return False
+        return None
+    deleted = row.kind, row.created_at
     await db.delete(row)
     await db.flush()
-    return True
+    return deleted
 
 
 async def get_week_goals(
