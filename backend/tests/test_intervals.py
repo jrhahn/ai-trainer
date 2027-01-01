@@ -449,7 +449,9 @@ async def test_intervals_import_summary_only_when_streams_missing(
     assert ride.avg_power_w == 180
     assert ride.normalized_power_w == 190
     assert ride.tss == 42.0
-    assert ride.ride_purpose == "unknown"
+    # 190 W of normalized power at an FTP of 250 W, and no more than that to go by.
+    assert ride.ride_purpose == "tempo"
+    assert ride.classification_confidence == "medium"
 
 
 @pytest.mark.asyncio

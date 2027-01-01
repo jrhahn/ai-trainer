@@ -12,6 +12,7 @@ from contextlib import (
     contextmanager,
     suppress,
 )
+from dataclasses import replace
 from datetime import date as _date
 from datetime import datetime, timezone
 
@@ -27,7 +28,7 @@ from config import settings
 from database import async_session_maker, get_db
 from services import owner_alerts
 from services.llm import AISpendingCapError
-from services import activity_analysis
+from services import activity_analysis, activity_sync
 from domain import heart_rate_zones
 from services import ai_service, heart_rate_caution
 from services import heart_rate_zones as heart_rate_zones_service
@@ -421,6 +422,49 @@ def _offers_for_prompt(
     return offers
 
 
+async def _stored_intervals_ride(
+    db: AsyncSession, user_id: str, activity: schemas.StravaActivitySchema
+) -> models.RideMetric | None:
+    """The stored ride this activity is, if it is stored."""
+    # A client that sends no external id has only the rounded number, and the ride
+    # may be stored under its real one (ai-trainer-ops#404).
+    return await crud.get_ride_metric_by_source(
+        db, user_id, "intervals", activity.external_id or str(activity.id)
+    ) or (
+        await crud.get_ride_metric_by_browser_number(db, user_id, activity.id)
+        if activity.external_id is None
+        else None
+    )
+
+
+async def _fetch_new_intervals_rides(
+    db: AsyncSession, user: models.User, activities: list[schemas.StravaActivitySchema]
+) -> dict[str, ImportedActivity]:
+    """The new rides among ``activities`` with stream and laps, by external id.
+
+    The open app often sees a ride before the sync does, and the list it sends has
+    no stream: the ride was stored without a type (ai-trainer-ops#464).
+    """
+    if user.intervals_token is None:
+        return {}
+    newest_first = sorted(
+        (activity for activity in activities if activity.external_id),
+        key=lambda activity: activity.start_date_local or activity.start_date,
+        reverse=True,
+    )
+    wanted: list[str] = []
+    for activity in newest_first:
+        if len(wanted) == activity_sync.ANALYSIS_FETCH_LIMIT:
+            break
+        if await _stored_intervals_ride(db, user.id, activity) is None:
+            wanted.append(str(activity.external_id))
+    if not wanted:
+        return {}
+    return await activity_sync.fetch_new_rides_for_analysis(
+        user.intervals_token.api_key, wanted
+    )
+
+
 @router.post("/analyse-activities", response_model=schemas.AnalyseActivitiesResponse)
 async def analyse_activities(
     request: Request,
@@ -475,6 +519,15 @@ async def analyse_activities(
                 "Unexpected error fetching Strava streams; falling back to summary-only analysis",
                 exc_info=True,
             )
+
+    # Fetched here, before anything is written, so that no row stays locked while
+    # the provider answers. For the stored ride and its review only: the model is
+    # asked about the list as before.
+    whole_rides: dict[str, ImportedActivity] = {}
+    if body.source == "intervals":
+        whole_rides = await _fetch_new_intervals_rides(
+            db, current_user, analysis_activities
+        )
 
     activity_payloads: list[dict] = []
     weather_by_id: dict[int, dict] = {}
@@ -608,20 +661,18 @@ async def analyse_activities(
             # load. Stored again from here, it lost its purpose, its signals and
             # that load (ai-trainer-ops#306). It is not reviewed again either:
             # the sync reviewed its rides, and an import's are history.
-            # A client that sends no external id has only the rounded number, and
-            # the ride may be stored under its real one (ai-trainer-ops#404).
-            if body.source == "intervals" and (
-                await crud.get_ride_metric_by_source(
-                    db, current_user.id, "intervals", external_key
-                )
-                or (
-                    activity.external_id is None
-                    and await crud.get_ride_metric_by_browser_number(
-                        db, current_user.id, activity.id
-                    )
-                )
+            if body.source == "intervals" and await _stored_intervals_ride(
+                db, current_user.id, activity
             ):
                 already_stored += 1
+                continue
+            whole_ride = whole_rides.get(external_key)
+            if whole_ride is not None:
+                rides_input.append(
+                    replace(
+                        whole_ride, weather=weather_by_id.get(activity.id, {})
+                    ).to_ride_input()
+                )
                 continue
             legacy_activity_id = (
                 intervals_activity_id(activity.external_id)

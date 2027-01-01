@@ -14,7 +14,13 @@ import math
 from dataclasses import dataclass, field
 
 import schemas
-from domain import efficiency_factor, heart_rate_zones, power_targets, run_model
+from domain import (
+    efficiency_factor,
+    heart_rate_zones,
+    power_targets,
+    ride_structure,
+    run_model,
+)
 from domain.activity_identity import (
     SPORT_CYCLING,
     SPORT_RUNNING,
@@ -96,10 +102,12 @@ FTP_ESTIMATE_DURATIONS: tuple[float, ...] = tuple(
     )
 )
 
-# Average-power threshold that separates endurance from tempo zones (~76 % FTP).
+# Power threshold that separates endurance from tempo zones (~76 % FTP).
 # Below this level a sustained ride is aerobic/endurance; at or above it the
 # effort is in the tempo/sweet-spot band.
 TEMPO_THRESHOLD_PCT = 0.76
+# Below this share of FTP a steady ride is recovery.
+RECOVERY_THRESHOLD_PCT = 0.60
 
 # Very short rides should not be treated as meaningful endurance work.  These
 # thresholds keep warmups, commutes, short spins, and aborted workouts out of
@@ -580,6 +588,7 @@ def detect_intervals(
             {
                 "start_idx": start,
                 "end_idx": end,
+                "start_secs": time_stream[start],
                 "duration_secs": round(dur),
                 "avg_power": round(sum(seg_watts) / len(seg_watts)),
                 "peak_power": round(max(seg_watts)),
@@ -641,42 +650,72 @@ def _stream_duration_seconds(time_stream: list[float]) -> float:
     return moving + sample_spacing
 
 
-def _classify_interval_bucket(
-    avg_power: float, duration_secs: float, ftp: float
-) -> str | None:
-    """Bucket one hard effort into sprint/vo2max/threshold/sweetspot.
+# Short efforts are looked for a second time without bridging the pauses between
+# them: 30 seconds on, 30 off is one long block to :func:`detect_intervals`.
+SHORT_EFFORT_MIN_SECS = 15.0
+SHORT_EFFORT_GAP_SECS = 10.0
 
-    Returns ``None`` when the effort is not hard enough to count as an interval
-    (≤ 85 % FTP and not matching a structured band).  The thresholds are shared
-    by the stream-based classifier and the provider-interval fallback so a ride
-    is labelled the same regardless of which signal was available.
+
+def detect_work_intervals(
+    watts: list[float], time_stream: list[float], ftp: float
+) -> list[dict]:
+    """The hard blocks of a stream that were the session's work.
+
+    A bridge or a ramp on a steady ride is a hard block too, and no interval:
+    :func:`domain.ride_structure.work_blocks` tells them apart (ai-trainer-ops#464).
     """
-    if ftp <= 0:
-        return None
-    pct = avg_power / ftp
-    dur_min = duration_secs / 60.0
-    if pct > 1.30 and dur_min < 2:
-        return "sprint"
-    if pct > 1.05 and dur_min <= 5:
-        return "vo2max"
-    if 0.95 <= pct <= 1.05 and dur_min <= 12:
-        return "threshold"
-    if 0.88 <= pct < 0.95 and 10 <= dur_min <= 20:
-        return "sweetspot"
-    if pct > 0.85:
-        # Catch-all for other hard efforts
-        if dur_min < 2:
-            return "sprint"
-        if dur_min <= 5:
-            return "vo2max"
-        return "threshold"
-    return None
+    blocks = detect_intervals(watts, time_stream, ftp)
+    if not blocks:
+        return []
+    return [
+        dict(block)
+        for block in ride_structure.work_blocks(
+            blocks,
+            short_blocks=detect_intervals(
+                watts,
+                time_stream,
+                ftp,
+                min_interval_secs=SHORT_EFFORT_MIN_SECS,
+                recovery_gap_secs=SHORT_EFFORT_GAP_SECS,
+            ),
+            moving_secs=_stream_duration_seconds(time_stream),
+            ftp=ftp,
+        )
+    ]
+
+
+def _purpose_of_work(work: list[dict], ftp: float) -> str:
+    """The category of a ride whose hard blocks were work (not empty)."""
+    kinds = {
+        ride_structure.effort_kind(block["avg_power"], block["duration_secs"], ftp)
+        for block in work
+    }
+    if len(kinds) > 1:
+        return "mixed"
+    return _INTERVAL_BUCKET_TO_CATEGORY.get(next(iter(kinds)) or "", "mixed")
+
+
+def steady_ride_purpose(power_w: float, duration_secs: float, ftp: float) -> str:
+    """The category of a ride without intervals, from its normalized power.
+
+    Normalized, not average: outdoors an athlete coasts, so the average of an
+    endurance ride sits in the recovery band (ai-trainer-ops#464).
+    """
+    if duration_secs < VERY_SHORT_RIDE_SECS or ftp <= 0:
+        return "unknown"
+    pct = power_w / ftp
+    if duration_secs < MIN_ENDURANCE_RIDE_SECS:
+        return "short_hard_effort" if pct >= TEMPO_THRESHOLD_PCT else "short_easy_spin"
+    if pct < RECOVERY_THRESHOLD_PCT:
+        return "recovery"
+    return "endurance" if pct < TEMPO_THRESHOLD_PCT else "tempo"
 
 
 def classify_ride_purpose(
     watts: list[float],
     time_stream: list[float],
     ftp: float,
+    normalized_power_w: float | None = None,
 ) -> str:
     """Classify the overall purpose/category of a ride.
 
@@ -684,63 +723,41 @@ def classify_ride_purpose(
     - ``unknown``             : insufficient stream data or FTP
     - ``short_easy_spin``     : short low/medium-intensity ride, not enough aerobic duration
     - ``short_hard_effort``   : short high-intensity ride without clear interval structure
-    - ``recovery``            : avg power < 60 % FTP
-    - ``endurance``           : avg power 60–75 % FTP, no hard intervals
-    - ``tempo``               : avg power ~76–85 % FTP, no distinct intervals
-    - ``interval_sweetspot``  : detected intervals lasting 10–20 min at 88–95 % FTP
-    - ``interval_threshold``  : detected intervals ~5–12 min at 95–105 % FTP
-    - ``interval_vo2max``     : detected intervals 2–5 min at 106–130 % FTP
-    - ``interval_sprints``    : detected intervals < 2 min at > 130 % FTP
-    - ``mixed``               : multiple distinct interval types detected
+    - ``recovery``            : normalized power < 60 % FTP
+    - ``endurance``           : normalized power 60–75 % FTP, no intervals
+    - ``tempo``               : normalized power from 76 % FTP, no intervals
+    - ``interval_sweetspot``  : intervals lasting 10–20 min at 88–95 % FTP
+    - ``interval_threshold``  : intervals up to 12 min at 95–105 % FTP
+    - ``interval_vo2max``     : intervals up to 5 min at 105–130 % FTP
+    - ``interval_sprints``    : intervals < 2 min at > 130 % FTP
+    - ``mixed``               : multiple distinct interval types
+
+    What counts as an interval, and not as a rise on the way, is
+    :mod:`domain.ride_structure`'s rule. ``normalized_power_w`` is the provider's
+    figure, which wins over the stream's: a thinned-out stream reads too low (#466).
     """
+    return _classify_stream(watts, time_stream, ftp, normalized_power_w)[0]
+
+
+def _classify_stream(
+    watts: list[float],
+    time_stream: list[float],
+    ftp: float,
+    normalized_power_w: float | None = None,
+) -> tuple[str, list[dict]]:
+    """A ride's category from its power stream, and the intervals it rests on."""
     if not watts or not time_stream or len(watts) != len(time_stream) or ftp <= 0:
-        return "unknown"
-
-    avg_power = sum(watts) / len(watts)
-    avg_pct = avg_power / ftp
-    duration_secs = _stream_duration_seconds(time_stream)
-
-    # Detect intervals at 85 % threshold
-    intervals = detect_intervals(watts, time_stream, ftp, work_threshold_pct=0.85)
-
-    if not intervals:
-        if duration_secs < VERY_SHORT_RIDE_SECS:
-            return "unknown"
-        if duration_secs < MIN_ENDURANCE_RIDE_SECS:
-            return (
-                "short_hard_effort"
-                if avg_pct >= TEMPO_THRESHOLD_PCT
-                else "short_easy_spin"
-            )
-
-        # No distinct interval blocks — classify by average power
-        if avg_pct < 0.60:
-            return "recovery"
-        if avg_pct < TEMPO_THRESHOLD_PCT:
-            return "endurance"
-        return "tempo"
-
-    # Classify each detected interval by its relative power and duration
-    interval_types: list[str] = []
-    for iv in intervals:
-        bucket = _classify_interval_bucket(iv["avg_power"], iv["duration_secs"], ftp)
-        if bucket is not None:
-            interval_types.append(bucket)
-
-    unique_types = set(interval_types)
-    if not unique_types:
-        # Intervals detected but all fell below the classification thresholds
-        if duration_secs < MIN_ENDURANCE_RIDE_SECS:
-            return (
-                "short_hard_effort"
-                if avg_pct >= TEMPO_THRESHOLD_PCT
-                else "short_easy_spin"
-            )
-        return "endurance" if avg_pct < TEMPO_THRESHOLD_PCT else "tempo"
-    if len(unique_types) > 1:
-        return "mixed"
-    sole_type = next(iter(unique_types))
-    return _INTERVAL_BUCKET_TO_CATEGORY.get(sole_type, "endurance")
+        return "unknown", []
+    work = detect_work_intervals(watts, time_stream, ftp)
+    if work:
+        return _purpose_of_work(work, ftp), work
+    # A stream too short for a normalized power has an average all the same.
+    power = (
+        normalized_power_w
+        or _normalized_power(watts, time_stream)
+        or sum(watts) / len(watts)
+    )
+    return steady_ride_purpose(power, _stream_duration_seconds(time_stream), ftp), []
 
 
 def classify_from_provider_intervals(
@@ -762,44 +779,104 @@ def classify_from_provider_intervals(
 
     Returns ``(ride_purpose, work_intervals)`` where ``work_intervals`` use the
     same dict shape as :func:`detect_intervals`.  ``ride_purpose`` is
-    ``"unknown"`` when no qualifying hard effort is found.
+    ``"unknown"`` when the laps hold no work: one hard lap on an easy ride is a
+    rise, as it is in a stream.
     """
     if not provider_intervals or ftp <= 0:
         return "unknown", []
 
-    interval_types: list[str] = []
-    work_intervals: list[dict] = []
+    blocks: list[dict] = []
+    # The laps follow each other, so each starts where the ones before it end.
+    elapsed = 0.0
     for iv in provider_intervals:
         try:
             duration = float(iv.get("duration_secs") or 0)
             avg = float(iv.get("avg_power") or 0)
         except (TypeError, ValueError):
             continue
-        if duration < min_interval_secs or avg <= 0:
+        start = elapsed
+        elapsed += duration
+        if avg < ftp * ride_structure.BLOCK_FLOOR_PCT:
             continue
-        itype = str(iv.get("type") or "").upper()
-        if itype == "RECOVERY":
+        if str(iv.get("type") or "").upper() == "RECOVERY":
             continue
-        bucket = _classify_interval_bucket(avg, duration, ftp)
-        if bucket is None:
-            continue
-        interval_types.append(bucket)
         peak = iv.get("peak_power")
-        work_intervals.append(
+        blocks.append(
             {
+                "start_secs": round(start),
                 "duration_secs": round(duration),
                 "avg_power": round(avg),
                 "peak_power": round(float(peak)) if peak else round(avg),
             }
         )
 
-    unique_types = set(interval_types)
-    if not unique_types:
+    work = [
+        dict(block)
+        for block in ride_structure.work_blocks(
+            [b for b in blocks if b["duration_secs"] >= min_interval_secs],
+            short_blocks=[
+                b for b in blocks if b["duration_secs"] >= SHORT_EFFORT_MIN_SECS
+            ],
+            moving_secs=elapsed,
+            ftp=ftp,
+        )
+    ]
+    if not work:
         return "unknown", []
-    if len(unique_types) > 1:
-        return "mixed", work_intervals
-    sole_type = next(iter(unique_types))
-    return _INTERVAL_BUCKET_TO_CATEGORY.get(sole_type, "unknown"), work_intervals
+    return _purpose_of_work(work, ftp), work
+
+
+@dataclass(frozen=True, slots=True)
+class RideType:
+    """What a ride was, how sure that is, and the intervals it rests on."""
+
+    purpose: str
+    confidence: str
+    reason: str
+    intervals: list[dict]
+    # Read from the power stream itself, not from laps or the ride's summary.
+    from_stream: bool
+
+
+def classify_bike_ride(
+    *,
+    watts: list[float],
+    time_stream: list[float],
+    ftp: float,
+    duration_secs: float,
+    provider_intervals: list[dict] | None = None,
+    normalized_power_w: float | None = None,
+) -> RideType:
+    """The type of a bike ride, from the best there is to read it from.
+
+    The power stream; without a usable one the provider's laps; and without work
+    in those the provider's normalized power (ai-trainer-ops#464). That figure
+    alone cannot rule intervals out, so it never makes a type certain. A ride
+    with none of the three stays ``unknown``, and the athlete is asked.
+    """
+    purpose, work = _classify_stream(watts, time_stream, ftp, normalized_power_w)
+    if purpose != "unknown":
+        confidence, reason = classify_ride_confidence_and_reason(
+            purpose, duration_secs, work
+        )
+        return RideType(purpose, confidence, reason, work, from_stream=True)
+    purpose, work = classify_from_provider_intervals(provider_intervals or [], ftp)
+    steady = purpose == "unknown" and bool(normalized_power_w)
+    if steady:
+        purpose = steady_ride_purpose(
+            float(normalized_power_w or 0), duration_secs, ftp
+        )
+    confidence, reason = classify_ride_confidence_and_reason(
+        purpose, duration_secs, work
+    )
+    if steady and confidence == "high":
+        confidence, reason = "medium", _SUMMARY_ONLY_REASON
+    return RideType(purpose, confidence, reason, work, from_stream=False)
+
+
+_SUMMARY_ONLY_REASON = (
+    "Judged by normalized power alone; no second-by-second power was available."
+)
 
 
 def classify_ride_confidence_and_reason(
@@ -833,7 +910,7 @@ def classify_ride_confidence_and_reason(
         if duration_seconds >= MIN_ENDURANCE_RIDE_SECS:
             return (
                 "high",
-                "Average power consistently below recovery threshold for sufficient duration.",
+                "Power below the recovery threshold for sufficient duration.",
             )
         return (
             "medium",
@@ -846,7 +923,7 @@ def classify_ride_confidence_and_reason(
     if ride_category == "tempo":
         return (
             "medium",
-            "Average power in tempo band with no distinct interval blocks detected.",
+            "Power in the tempo band with no interval structure.",
         )
     if ride_category in (
         "interval_sweetspot",
@@ -1873,6 +1950,7 @@ def build_ride_analysis(
     streams: dict,
     ftp: float,
     sport_type: str | None = None,
+    normalized_power_w: float | None = None,
 ) -> dict:
     """Compute a structured analysis of a single ride from its stream data.
 
@@ -1883,6 +1961,9 @@ def build_ride_analysis(
     behaviour — but any caller that knows the sport should pass it: the interval
     classifier and the %FTP annotations below are cycling statements, and for a
     footpod run they described the athlete's cycling threshold instead.
+
+    ``normalized_power_w`` is the ride's stored figure, so that a steady ride gets
+    the category here that it was stored with.
     """
     watts: list[float] = streams.get("watts", {}).get("data", [])
     hr_data: list[float] = streams.get("heartrate", {}).get("data", [])
@@ -1923,8 +2004,10 @@ def build_ride_analysis(
             "intervals_detected": no_intervals,
         }
 
-    ride_category = classify_ride_purpose(watts, time_data, ftp)
-    intervals = detect_intervals(watts, time_data, ftp)
+    # Only the blocks that were work: a rise listed here reads as an interval.
+    ride_category, intervals = _classify_stream(
+        watts, time_data, ftp, normalized_power_w
+    )
 
     # Annotate each interval with HR data and drift
     annotated: list[dict] = []
@@ -2517,36 +2600,30 @@ def build_ride_metrics_chain(
                 if ftp > 0:
                     intensity_factor = round(np_raw / ftp, 3)
                     tss = compute_ride_tss(ride["duration_seconds"], np_raw, ftp)
-            ride_purpose = classify_ride_purpose(watts, time_data, ftp)
-            if ftp > 0:
-                intervals = detect_intervals(watts, time_data, ftp)
-        elif non_cycling is not None:
+        usable_stream = bool(watts) and len(watts) == len(time_data)
+        if non_cycling is not None and not (power_applies and usable_stream):
             # A gym session, a hike or a yoga class is not an unsure
             # classification, it is a different sport that power cannot
             # describe (#578). Taken whether or not a stream exists: a run
             # recorded with a footpod has watts, and running them through the
             # cycling classifier produced a confident reading of a quantity the
             # athlete's FTP says nothing about (#711).
-            ride_purpose = non_cycling[0]
+            ride_purpose, classification_confidence, classification_reason = non_cycling
         else:
-            # A bike ride with missing or mismatched streams. Not enough
-            # evidence for a training-purpose label.
-            ride_purpose = "unknown"
-
-        # Provider-interval fallback: when the raw stream gives us no shape
-        # (missing/unusable, so ``unknown``), fall back to the provider's own
-        # structured interval breakdown — intervals.icu ships clean per-interval
-        # averages even when the per-second stream is absent, so a real interval
-        # session is classified instead of silently reading as "unknown".
-        if power_applies and ride_purpose in (None, "unknown") and ftp > 0:
-            provider_intervals = ride.get("_provider_intervals")
-            if provider_intervals:
-                p_purpose, p_intervals = classify_from_provider_intervals(
-                    provider_intervals, ftp
-                )
-                if p_purpose != "unknown":
-                    ride_purpose = p_purpose
-                    intervals = p_intervals
+            ride_type = classify_bike_ride(
+                watts=watts if power_applies else [],
+                time_stream=time_data,
+                ftp=ftp,
+                duration_secs=ride.get("duration_seconds") or 0,
+                provider_intervals=(
+                    ride.get("_provider_intervals") if power_applies else None
+                ),
+                normalized_power_w=ride.get("_summary_np_w") if power_applies else None,
+            )
+            ride_purpose = ride_type.purpose
+            classification_confidence = ride_type.confidence
+            classification_reason = ride_type.reason
+            intervals = ride_type.intervals
 
         # --- Prefer the provider's own headline figures over stream recompute ---
         # Providers (intervals.icu / Strava) compute avg/NP/TSS from full-resolution
@@ -2644,20 +2721,6 @@ def build_ride_metrics_chain(
             intervals,
             tss_source=tss_source,
         )
-
-        # --- Classification confidence and reason ---
-        if non_cycling is not None:
-            # The provider stated the sport; there is nothing here we inferred
-            # and could be wrong about.
-            _, classification_confidence, classification_reason = non_cycling
-        else:
-            classification_confidence, classification_reason = (
-                classify_ride_confidence_and_reason(
-                    ride_purpose or "unknown",
-                    duration_s,
-                    intervals,
-                )
-            )
 
         result.append(
             {

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import time
 
+from unittest.mock import AsyncMock
+
 import pytest
 
 import crud
@@ -917,6 +919,9 @@ async def test_reclassify_backfill_upgrades_unknown_intervals_ride(monkeypatch):
         }
 
     monkeypatch.setattr(activity_sync, "fetch_intervals_activity_detail", fake_detail)
+    monkeypatch.setattr(
+        activity_sync, "fetch_intervals_activity_streams", AsyncMock(return_value=[])
+    )
 
     async with TestSessionLocal() as db:
         user = await crud.get_user_by_id(db, user_id)

@@ -98,6 +98,22 @@ class IngestResult:
     unpriced: list[dict] = field(default_factory=list)
 
 
+# The version of the rules a stored ride's type was read by, on its
+# ``source_metadata``: a ride without the current one is read again by the sync
+# (``activity_sync._reclassify_unknown_intervals_rides``, ai-trainer-ops#464).
+TYPE_RULES_KEY = "type_rules"
+TYPE_RULES = 2
+
+
+def type_is_checked(row: models.RideMetric) -> bool:
+    return (row.source_metadata or {}).get(TYPE_RULES_KEY) == TYPE_RULES
+
+
+def type_checked(source_metadata: dict | None) -> dict:
+    """The ride's ``source_metadata`` with the mark of today's rules."""
+    return {**(source_metadata or {}), TYPE_RULES_KEY: TYPE_RULES}
+
+
 def _price(
     rides: list[dict],
     ftp: float,
@@ -232,6 +248,9 @@ async def ingest_rides(
             ride.get(power_correction.RIDE_INPUT_KEY) if ride is not None else None
         )
         metric["equipment"] = ride.get("equipment") if ride is not None else None
+        if metric.get("activity_source") == "intervals" and metric.get("perf_signals"):
+            # Classified from its stream just now; nothing left to check.
+            metric["source_metadata"] = type_checked(metric.get("source_metadata"))
         row = await crud.upsert_ride_metric(db, user.id, **metric)
         choice = ride.get(power_correction.RIDE_CHOICE_KEY) if ride else None
         if choice is not None:

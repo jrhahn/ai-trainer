@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -12,17 +13,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 import crud
 import models
 from config import settings
+from domain.activity_identity import power_model_applies
 from domain.ride_summary import build_rule_based_summary
 from services import (
+    metrics_service,
     power_correction,
     ride_equipment,
     ride_ingest,
     rides_pipeline,
 )
-from services.analysis import (
-    classify_from_provider_intervals,
-    classify_ride_confidence_and_reason,
-)
+from services.analysis import RideType, classify_bike_ride
 from services.activity_imports import (
     ImportedActivity,
     find_existing_import,
@@ -33,6 +33,7 @@ from services.activity_imports import (
 from services.dates import app_today
 from services.intervals_service import (
     IntervalsActivityNotFound,
+    IntervalsAuthError,
     IntervalsDataUnavailable,
     fetch_activity_detail as fetch_intervals_activity_detail,
     fetch_activity_streams as fetch_intervals_activity_streams,
@@ -180,6 +181,60 @@ def _strava_activity_to_imported_activity(
     )
 
 
+async def fetch_whole_intervals_activity(
+    api_key: str, activity: dict
+) -> ImportedActivity | None:
+    """One listed intervals.icu activity with its detail, laps and streams.
+
+    The one way a single new ride is fetched, for the sync and for the analysis the
+    browser asks for (ai-trainer-ops#464). Raises what the two requests raise;
+    ``None`` when the activity carries no id or date.
+    """
+    activity_id = activity.get("id")
+    detail = await fetch_intervals_activity_detail(api_key, activity_id)
+    streams = sanitize_intervals_streams(
+        await fetch_intervals_activity_streams(api_key, activity_id)
+    )
+    return map_activity_to_imported_activity(activity, detail, streams)
+
+
+# What the analysis fetches while the browser waits: a new ride or two after a
+# training day. A longer list is the first analysis of a history, which the
+# import fetches whole; the rest of it is typed by the check below.
+ANALYSIS_FETCH_LIMIT = 3
+ANALYSIS_FETCH_BUDGET_S = 8.0
+
+
+async def fetch_new_rides_for_analysis(
+    api_key: str, external_ids: list[str]
+) -> dict[str, ImportedActivity]:
+    """The newest few rides whole, by id, within a fixed time.
+
+    Never raises and never waits longer than the budget: a ride that is not in the
+    answer is stored from its summary, as all of them were, and the sync's check
+    reads its type from the stream later (ai-trainer-ops#464).
+    """
+    fetched: dict[str, ImportedActivity] = {}
+    try:
+        async with asyncio.timeout(ANALYSIS_FETCH_BUDGET_S):
+            for external_id in external_ids[:ANALYSIS_FETCH_LIMIT]:
+                try:
+                    ride = await fetch_whole_intervals_activity(
+                        api_key, {"id": external_id}
+                    )
+                except IntervalsActivityNotFound:
+                    continue
+                if ride is not None:
+                    fetched[external_id] = ride
+    except TimeoutError:
+        logger.warning("Intervals.icu was too slow for the analysis of a new ride")
+    except (IntervalsDataUnavailable, IntervalsAuthError) as exc:
+        logger.warning("Intervals.icu gave no stream for a new ride: %s", exc)
+    except Exception:  # noqa: BLE001 - the ride is stored without it
+        logger.warning("Could not fetch a new ride's stream", exc_info=True)
+    return fetched
+
+
 async def _persist_and_adapt(
     db: AsyncSession,
     user: models.User,
@@ -295,11 +350,13 @@ async def sync_strava_for_user(db: AsyncSession, user: models.User) -> SourceSyn
     return result
 
 
-# Bounds for the unknown-ride reclassification backfill: only recent rides are
-# retried, and only a few per tick, so it never fans out into a large re-fetch
-# of the whole history (#482).
-INTERVALS_RECLASSIFY_WINDOW_DAYS = 45
-INTERVALS_RECLASSIFY_LIMIT = 25
+# Bounds for the check of stored rides' types: two requests a ride, a few rides a
+# tick, so it never fans out into a large re-fetch of the history (#482). The
+# window is the six months an import brings in.
+INTERVALS_RECLASSIFY_WINDOW_DAYS = 185
+INTERVALS_RECLASSIFY_LIMIT = 10
+# A stream can arrive at intervals.icu after its ride; until then, ask again.
+LATE_STREAM_DAYS = 2
 
 
 def _resolve_user_ftp(user: models.User) -> float:
@@ -313,19 +370,91 @@ def _resolve_user_ftp(user: models.User) -> float:
     return ftp
 
 
+@dataclass(slots=True)
+class _CheckedRide:
+    """What intervals.icu answered for one stored ride; ``None`` for no such id."""
+
+    ride_id: str
+    detail: dict | None
+    streams: dict
+
+
+async def _fetch_rides_to_check(
+    api_key: str, rows: list[models.RideMetric]
+) -> list[_CheckedRide]:
+    answers: list[_CheckedRide] = []
+    for row in rows:
+        try:
+            detail = await fetch_intervals_activity_detail(
+                api_key, row.external_activity_id
+            )
+            streams = sanitize_intervals_streams(
+                await fetch_intervals_activity_streams(
+                    api_key, row.external_activity_id
+                )
+            )
+        except IntervalsActivityNotFound:
+            answers.append(_CheckedRide(row.id, None, {}))
+        except IntervalsDataUnavailable as exc:
+            # Transient: a later tick asks again. A provider that is down or
+            # refuses calls is not asked for the next ride either.
+            if exc.status_code in (None, 429):
+                break
+        else:
+            answers.append(_CheckedRide(row.id, detail, streams))
+    return answers
+
+
+def _retype_from_provider(
+    row: models.RideMetric, answer: _CheckedRide, user_ftp: float
+) -> RideType | None:
+    """The stored ride's type as today's rules read it, or ``None`` without evidence.
+
+    At the FTP the ride was priced at, and at true power where a correction covers
+    it (ai-trainer-ops#399): the provider's figures are as measured.
+    """
+    measured = {
+        "streams": answer.streams,
+        "_provider_intervals": normalize_provider_intervals(answer.detail or {}),
+    }
+    true_power = {
+        **measured,
+        **power_correction.ride_input_at_true_power(measured, row.power_correction),
+    }
+    streams = true_power["streams"]
+    ride_type = classify_bike_ride(
+        watts=(streams.get("watts") or {}).get("data") or [],
+        time_stream=(streams.get("time") or {}).get("data") or [],
+        ftp=float(row.ftp_used or user_ftp),
+        duration_secs=row.duration_seconds or 0,
+        provider_intervals=true_power["_provider_intervals"],
+        normalized_power_w=row.normalized_power_w,
+    )
+    if ride_type.purpose == "unknown":
+        return None
+    had_no_type = row.ride_purpose in (None, "unknown")
+    if not (ride_type.from_stream or ride_type.intervals or had_no_type):
+        # Normalized power alone says nothing against a type read from more.
+        return None
+    return ride_type
+
+
 async def _reclassify_unknown_intervals_rides(
     db: AsyncSession, user: models.User
 ) -> int:
-    """Re-fetch provider laps for still-``unknown`` intervals rides and reclassify.
+    """Read the type of stored intervals.icu rides again where it may be wrong.
 
-    The nightly sync skips activities that were already imported, so a ride
-    imported before provider-interval classification existed (or before its
-    per-second stream was available) stays ``unknown`` forever. This bounded
-    backfill re-fetches only those rows' structured intervals and upgrades the
-    classification in place via :func:`crud.update_ride_metric_classification`,
-    which leaves power/load and every athlete-edited field untouched (#482).
+    Taken are the rides of the last six months that no stream was classified for
+    by today's rules (:data:`ride_ingest.TYPE_RULES`): a ride stored from its
+    summary, one left ``unknown``, and the ones whose bridges and ramps the rules
+    before ai-trainer-ops#464 took for intervals. Each is asked for once, newest
+    first, and marked.
 
-    Returns the number of rides whose classification changed.
+    Only the type, its reason and the one-line summary are written, never power,
+    load or anything the athlete said (:func:`crud.update_ride_metric_classification`,
+    #482).
+
+    Returns the number of rides whose type changed.
     """
     token = user.intervals_token
     if token is None:
@@ -334,78 +463,81 @@ async def _reclassify_unknown_intervals_rides(
     if ftp <= 0:
         return 0
 
-    since = (app_today() - timedelta(days=INTERVALS_RECLASSIFY_WINDOW_DAYS)).isoformat()
+    today = app_today()
+    since = (today - timedelta(days=INTERVALS_RECLASSIFY_WINDOW_DAYS)).isoformat()
     # In a savepoint of its own (#281): the caller only logs a failure here,
     # and a failed statement would otherwise leave the sync's session
     # unusable for the rest of the tick. The commit for retired ids stays
     # outside it: a commit inside a savepoint ends the outer transaction.
     async with db.begin_nested():
-        candidates = await crud.get_unclassified_intervals_ride_metrics(
-            db, user.id, since_date=since, limit=INTERVALS_RECLASSIFY_LIMIT
-        )
+        candidates = [
+            row
+            for row in await crud.get_unclassified_intervals_ride_metrics(
+                db, user.id, since_date=since
+            )
+            if power_model_applies(row.sport_type)
+            and not ride_ingest.type_is_checked(row)
+        ][:INTERVALS_RECLASSIFY_LIMIT]
+        # All asked before anything is written, so no row stays locked meanwhile.
+        answers = await _fetch_rides_to_check(token.api_key, candidates)
 
-        changed = 0
+        changed: list[str] = []
         retired = 0
-        for row in candidates:
-            activity_id = row.external_activity_id
-            if not activity_id:
+        for answer in answers:
+            # Read again: the athlete may have named the ride in the meantime.
+            row = await crud.lock_ride_metric(db, answer.ride_id)
+            if row is None:
                 continue
-            try:
-                detail = await fetch_intervals_activity_detail(
-                    token.api_key, activity_id
-                )
-            except IntervalsDataUnavailable:
-                continue  # transient — retry on a later tick
-            except IntervalsActivityNotFound:
+            if answer.detail is None:
                 # Permanent: the id is gone (or was never valid — see the corrupted
                 # ids from #427). Mark the row so it stops consuming a candidate
                 # slot and a provider request on every tick (#517).
                 await crud.mark_ride_metric_unfetchable(row)
                 retired += 1
                 continue
-            ride_equipment.fill_row(row, detail)
-            provider_intervals = normalize_provider_intervals(detail)
-            if not provider_intervals:
+            ride_equipment.fill_row(row, answer.detail)
+            ride_type = _retype_from_provider(row, answer, ftp)
+            is_recent = (
+                str(row.activity_date)[:10]
+                >= (today - timedelta(days=LATE_STREAM_DAYS)).isoformat()
+            )
+            if (ride_type is not None and ride_type.from_stream) or not is_recent:
+                row.source_metadata = ride_ingest.type_checked(row.source_metadata)
+            if ride_type is None or ride_type.purpose == row.ride_purpose:
                 continue
-            # The provider's intervals are as measured; a ride a power-meter
-            # correction covers is classified at true power (ai-trainer-ops#399).
-            provider_intervals = power_correction.intervals_at_true_power(
-                provider_intervals, row.power_correction
-            )
-            purpose, work = classify_from_provider_intervals(provider_intervals, ftp)
-            if purpose == "unknown":
-                continue
-            duration_s = row.duration_seconds or 0
-            confidence, reason = classify_ride_confidence_and_reason(
-                purpose, duration_s, work
-            )
-            summary = build_rule_based_summary(
-                purpose,
-                duration_s,
-                float(row.normalized_power_w) if row.normalized_power_w else None,
-                row.tss,
-                work,
-                # Without the provenance this path reprints an estimated load as a
-                # measured "TSS n", which is exactly what #579 set out to stop.
-                tss_source=row.tss_source,
-            )
             await crud.update_ride_metric_classification(
                 row,
-                ride_purpose=purpose,
-                classification_confidence=confidence,
-                classification_reason=reason,
-                summary=summary,
+                ride_purpose=ride_type.purpose,
+                classification_confidence=ride_type.confidence,
+                classification_reason=ride_type.reason,
+                summary=build_rule_based_summary(
+                    ride_type.purpose,
+                    row.duration_seconds or 0,
+                    float(row.normalized_power_w) if row.normalized_power_w else None,
+                    row.tss,
+                    ride_type.intervals,
+                    # Without the provenance this path reprints an estimated load as
+                    # a measured "TSS n", which is what #579 set out to stop.
+                    tss_source=row.tss_source,
+                ),
             )
-            changed += 1
+            if row.ride_purpose == ride_type.purpose:
+                changed.append(row.id)
 
         if changed:
+            newest = await crud.get_latest_ride_metric(db, user.id)
+            if newest is not None and newest.id in changed:
+                # It names the ride's type and says when to go hard again.
+                await metrics_service.refresh_rider_assessment_feedback(
+                    db, user, newest, int(ftp)
+                )
             # Reclassification changes what the dashboard summary should say.
             await rides_pipeline.notify_changed(db, user)
             logger.info(
-                "Intervals reclassify backfill user=%s upgraded=%s of candidates=%s",
+                "Intervals type check user=%s changed=%s of asked=%s",
                 user.id,
-                changed,
-                len(candidates),
+                len(changed),
+                len(answers),
             )
 
     if retired:
@@ -419,7 +551,7 @@ async def _reclassify_unknown_intervals_rides(
             user.id,
             retired,
         )
-    return changed
+    return len(changed)
 
 
 async def sync_intervals_for_user(
@@ -430,9 +562,9 @@ async def sync_intervals_for_user(
         result.skipped = 1
         return result
 
-    # Reclassify any still-``unknown`` intervals rides first — this runs every
-    # tick independent of whether there are new activities, since the fix targets
-    # already-imported rides the new-activity loop skips (#482). Best-effort: a
+    # Check the types of stored rides first — this runs every tick independent of
+    # whether there are new activities, since it targets already-imported rides
+    # the new-activity loop skips (#482). Best-effort: a
     # provider hiccup here must not abort the rest of the sync. Its savepoint
     # sits inside the backfill, not here (#281): the backfill commits its
     # retirements itself, after its savepoint, and a commit inside a savepoint
@@ -503,13 +635,8 @@ async def sync_intervals_for_user(
             outcomes.append((activity_id, True))
             continue
         try:
-            detail = await fetch_intervals_activity_detail(
-                user.intervals_token.api_key, activity.get("id")
-            )
-            streams = sanitize_intervals_streams(
-                await fetch_intervals_activity_streams(
-                    user.intervals_token.api_key, activity.get("id")
-                )
+            imported = await fetch_whole_intervals_activity(
+                user.intervals_token.api_key, activity
             )
         except IntervalsDataUnavailable:
             # Transient intervals.icu failure: don't import degraded data, and
@@ -536,7 +663,6 @@ async def sync_intervals_for_user(
             result.skipped += 1
             outcomes.append((activity_id, True))
             continue
-        imported = map_activity_to_imported_activity(activity, detail, streams)
         if imported is None:
             result.skipped += 1
             outcomes.append((activity_id, False))

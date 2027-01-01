@@ -755,36 +755,42 @@ async def update_ride_metric_notes(
 
 
 async def get_unclassified_intervals_ride_metrics(
-    db: AsyncSession,
-    user_id: str,
-    *,
-    since_date: str,
-    limit: int = 25,
+    db: AsyncSession, user_id: str, *, since_date: str
 ) -> list[models.RideMetric]:
-    """Return recent intervals.icu rides still classified ``unknown`` (or NULL).
+    """The intervals.icu rides since ``since_date`` whose type is not settled.
 
-    Backs the reclassification backfill: bounded by ``since_date`` and ``limit``
-    so it only ever re-fetches a small, recent set of laps from the provider
-    (#482).  Rows the provider has already answered 404 for are excluded — their
-    id is permanently dead, and without this they would occupy the bounded
-    candidate slots on every tick forever (#517).  Newest first.
+    Backs the sync's check of stored types. Newest first. Rows the provider has
+    already answered 404 for are excluded — their id is permanently dead, and
+    without this they would occupy the bounded candidate slots on every tick
+    forever (#517). A type the athlete gave is not up for a check.
     """
     result = await db.scalars(
         select(models.RideMetric)
         .where(
             models.RideMetric.user_id == user_id,
             models.RideMetric.activity_source == "intervals",
-            or_(
-                models.RideMetric.ride_purpose == "unknown",
-                models.RideMetric.ride_purpose.is_(None),
+            models.RideMetric.external_activity_id.is_not(None),
+            models.RideMetric.classification_confidence.is_distinct_from(
+                ride_purpose_question.ATHLETE_STATED_CONFIDENCE
             ),
             models.RideMetric.activity_date >= since_date,
             models.RideMetric.provider_unfetchable_at.is_(None),
         )
         .order_by(models.RideMetric.activity_date.desc())
-        .limit(limit)
     )
     return list(result)
+
+
+async def lock_ride_metric(
+    db: AsyncSession, ride_metric_id: str
+) -> models.RideMetric | None:
+    """The row as it stands now, held for a write, or ``None`` when it is gone."""
+    return await db.scalar(
+        select(models.RideMetric)
+        .where(models.RideMetric.id == ride_metric_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
 
 
 async def get_rides_typed_cycling(

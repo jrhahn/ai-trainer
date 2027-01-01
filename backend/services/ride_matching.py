@@ -1151,7 +1151,10 @@ async def _review_matched_ride_and_adapt(
                 day_for_rating, streams, ftp=ftp, sport_type=ride.sport_type
             )
             ride_analysis = build_ride_analysis(
-                streams, ftp, sport_type=ride.sport_type
+                streams,
+                ftp,
+                sport_type=ride.sport_type,
+                normalized_power_w=ride.normalized_power_w,
             )
         except Exception:
             logger.warning(
