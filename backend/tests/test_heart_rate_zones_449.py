@@ -343,6 +343,8 @@ def test_no_zones_while_a_medication_blunts_the_heart_rate():
         "Ich darf laut Kardiologin nur bis 130 Puls belasten.",
         "Mein Hausarzt meint max. Puls 135, mehr nicht",
         "Kardio hat gesagt Puls nicht höher als 140",
+        "Mein Arzt will kurze Fahrten, z. B. Puls unter 130.",
+        "Die Ärztin sagt, ich soll ggf. Pausen machen bzw. unter 125 Puls bleiben.",
         "Ärztin: Puls bitte unter 120 halten",
         "Nach der OP soll ich den Puls nicht über 115 bringen.",
         "Ich darf nur bis Puls 130 trainieren.",

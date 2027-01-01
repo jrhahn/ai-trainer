@@ -415,7 +415,9 @@ def medication_over(line: object, today: date, *, taken_back: bool = False) -> d
 
 # Not after "max." and the like: "max. Puls 135" is one statement.
 _SENTENCES = re.compile(
-    r"(?<=[.!?])(?<!\bmax\.)(?<!\bca\.)(?<!\bdr\.)\s+|\n+", re.IGNORECASE
+    r"(?<=[.!?])(?<!\bmax\.)(?<!\bca\.)(?<!\bdr\.)(?<!\bz\.)(?<!\bb\.)"
+    r"(?<!\bbzw\.)(?<!\bggf\.)(?<!\bevtl\.)(?<!\be\.g\.)\s+|\n+",
+    re.IGNORECASE,
 )
 _BEATS = re.compile(
     r"\b(?:bpm|\w*puls(?:e|es|en|zonen?|limit|grenze|obergrenze|bereiche?)?|hf|lthr"
