@@ -13,7 +13,7 @@ import type {
   UserProfile,
   Weekday,
 } from '../types/domain'
-import type { ChatMessageSchema } from '../types/api.gen'
+import type { ChatMessageSchema, CoachSourceSchema } from '../types/api.gen'
 import type { AthleteModel, AthletePerformanceModel } from './user'
 import { chatMessageFromServer } from './user'
 import { apiFetch } from './api'
@@ -138,7 +138,7 @@ export interface AskTrainerResult {
   planProposal?: PlanProposal | null
   planUpdates?: PlanDayUpdate[]
   updatedPlan?: TrainingDay[]
-  sources?: Array<{ title: string; doi?: string; url?: string; sourceType?: string }>
+  sources?: CoachSourceSchema[]
   rideLabelUpdates?: RideLabelUpdate[]
 }
 
@@ -158,7 +158,7 @@ interface BackendAskTrainerResult {
   planProposal?: PlanProposal | null
   planUpdates?: PlanDayUpdate[]
   updatedPlan?: TrainingDay[]
-  sources?: Array<{ title: string; doi?: string; url?: string; sourceType?: string }>
+  sources?: CoachSourceSchema[]
   rideLabelUpdates?: RideLabelUpdate[]
 }
 

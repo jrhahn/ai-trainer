@@ -1152,11 +1152,10 @@ def _ask_trainer_response(
     coach_saw: list,
 ) -> schemas.AskTrainerResponse:
     """The reply as the athlete gets it, built after the commit (ai-trainer-ops#247)."""
-    # Merge RAG retrieval sources into the result.
-    # rag_sources contains the full metadata for all retrieved chunks;
-    # use them as the authoritative sources list when RAG context was retrieved.
-    # Either way each work is listed once (ai-trainer-ops#465).
-    result["sources"] = distinct_sources(rag_sources or result.get("sources"))
+    # The works retrieved for this question, each once, and nothing else. The
+    # titles the model names are not used: with nothing retrieved the prompt had
+    # no research section, so no work backs them (ai-trainer-ops#465).
+    result["sources"] = distinct_sources(rag_sources)
 
     if outcome.ride_label_updates:
         result["ride_label_updates"] = outcome.ride_label_updates

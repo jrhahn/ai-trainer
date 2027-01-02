@@ -4,7 +4,7 @@
  * the store, the services and the utils alike, so none of them imports another
  * for its types; the store re-exports them for the components.
  */
-import type { HeartRateZonesSchema } from './api.gen'
+import type { CoachSourceSchema, HeartRateZonesSchema } from './api.gen'
 
 /** A session the athlete reports in the chat, offered for entry under the
  *  reply (ai-trainer-ops#166); `utils/reportedSession` reads it off their words. */
@@ -179,7 +179,7 @@ export interface ChatMessage {
   content: string
   timestamp: string
   planUpdateCount?: number
-  sources?: Array<{ title: string; doi?: string; url?: string; sourceType?: string }>
+  sources?: CoachSourceSchema[]
   failedUserMessage?: string
   // Live only, never stored with the chat: the confirm step for what this
   // reply's turn captured (ai-trainer-ops#65, #71). The three offers below

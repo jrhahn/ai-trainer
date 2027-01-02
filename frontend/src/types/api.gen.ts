@@ -105,7 +105,7 @@ export type AskTrainerResponse = {
   response: string
   rewritten?: boolean
   rideLabelUpdates?: RideLabelUpdateSchema[] | null
-  sources?: unknown[] | null
+  sources?: CoachSourceSchema[] | null
   updatedPlan?: unknown[] | null
 }
 
@@ -542,6 +542,14 @@ export type CoachSawSchema = {
   source: CodeSourceSchema
   text: string
   title: string
+}
+
+export type CoachSourceSchema = {
+  doi?: string | null
+  similarity?: number | null
+  sourceType?: string | null
+  title: string
+  url?: string | null
 }
 
 export type CoachTimelineResponse = {
