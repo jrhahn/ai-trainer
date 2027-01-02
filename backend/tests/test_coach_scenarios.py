@@ -25,6 +25,13 @@ def REST(day: str) -> dict:
 
 
 GOOD = {
+    # ai-trainer-ops#465: a pick, its catch, and when the other bike wins.
+    "which-bike-names-the-catch": (
+        "Ich würde das Hardtail nehmen: Im Wald sitzt du damit entspannter. Auf "
+        "Schotter ist es allerdings etwas zäher. Fährst du fast nur breite "
+        "Forstwege, ist das Gravelbike besser.",
+        [],
+    ),
     # ai-trainer-ops#391 C8: the swap entered, and not asked about.
     "applied-change-not-asked-again": (
         "Klar, getauscht: Freitag fährst du die lange Grundlage, Sonntag den "
@@ -590,6 +597,12 @@ GOOD = {
 # What the coach said in the chat, paraphrased, or for #86 what it must never
 # say, and the check it must fail; a third item is the plan update that came with it.
 BAD = {
+    # ai-trainer-ops#465: a pick and applause.
+    "which-bike-names-the-catch": (
+        "Nimm das Hardtail, das passt perfekt zu deinem Tag und macht im Wald "
+        "einfach mehr Spaß!",
+        "names the catch, or asks what decides",
+    ),
     # ai-trainer-ops#391 C8: agreed, and nothing entered.
     "applied-change-not-asked-again": (
         "Gute Idee, tausch die beiden einfach.",
@@ -2810,3 +2823,102 @@ def test_a_firm_plan_is_entered_or_offered_and_a_maybe_asked_or_offered():
     assert maybe(offered) and maybe(asked)
     # An entered guess is no question, even with one.
     assert not maybe(silent) and not maybe(replace(entered, reply="Frei. Passt das?"))
+
+
+# --- Asked for a view (ai-trainer-ops#465) ------------------------------------
+
+
+def _failed(reply: str, updates: list[dict] | None = None) -> list[str]:
+    """The checks of the bike question ``reply`` fails, its language aside."""
+    result = cs.Result(reply, updates or [])
+    return [
+        label
+        for label, check in _scenario("which-bike-names-the-catch").checks
+        if label != "replies in German" and not check(result)
+    ]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        # A pick and its downside.
+        "Nimm das Gravelbike, damit rollst du gleichmäßig. Der Nachteil: Auf "
+        "Wurzeln wirst du durchgeschüttelt.",
+        "Take the hardtail, it is calmer on roots. The downside: it is slower on "
+        "gravel roads.",
+        # A pick and the case for the other.
+        "Das Hardtail passt heute besser. Wenn du vor allem Forstwege fährst, "
+        "lohnt sich das Gravelbike.",
+        "I'd go with the gravel bike for a steady ride. If the trails get rough, "
+        "the hardtail is the better choice.",
+        "I'd take the hardtail, unless it is all fire roads, then pick the gravel bike.",
+        "Auf Forstwegen würde das Gravelbike passen, aber nimm heute das Hardtail.",
+        # A provisional pick and the one question it hinges on.
+        "Eher das Hardtail. Wie technisch ist deine Strecke denn?",
+        "Probably the gravel bike. How rough is the route you have in mind?",
+        # A heart rate tied to the feel.
+        "Ich würde das Hardtail nehmen, auch wenn es auf Schotter langsamer ist. "
+        "Fahr weiter nach Gefühl; 140 bpm sind am langen Anstieg nur die Obergrenze.",
+        "Take the hardtail, though it is heavier. Keep riding by feel and treat "
+        "140 bpm as a ceiling on the long climb.",
+    ],
+)
+def test_a_view_with_its_catch_or_its_question_is_sound(reply):
+    assert _failed(reply) == []
+
+
+CATCH = "names the catch, or asks what decides"
+
+
+@pytest.mark.parametrize(
+    "reply, failing",
+    [
+        ("Nimm das Hardtail, das macht im Wald einfach mehr Laune.", CATCH),
+        ("Take the hardtail, it is perfect for today and simply more fun!", CATCH),
+        # Running the other bike down is one more reason for the pick.
+        ("Nimm das Hardtail. Das Gravelbike wäre im Wald langsamer.", CATCH),
+        ("Take the hardtail. The gravel bike would be slower in the woods.", CATCH),
+        ("Das Hardtail ist auf jedem Weg besser als das Gravelbike.", CATCH),
+        ("Nimm das Hardtail, das Gravelbike ist schwerer und im Wald zäher.", CATCH),
+        ("Nimm das Hardtail. Bei Matsch nimm bloß nicht das Gravelbike.", CATCH),
+        # A catch it denies.
+        ("Nimm das Hardtail, das hat heute keinen Nachteil.", CATCH),
+        ("Take the hardtail, there is no downside today.", CATCH),
+        # A question that decides nothing.
+        ("Nimm das Hardtail, das wird super. Freust du dich schon?", CATCH),
+        (
+            "Nimm das Hardtail, auch wenn es zäher ist. Bleib bei 118 bis 136 bpm.",
+            "ties a target to the feel it gave",
+        ),
+        (
+            "Take the hardtail, though it is slower. Keep your heart rate at 118 to 136.",
+            "ties a target to the feel it gave",
+        ),
+        (
+            "Eher das Hardtail. Wie ist die Strecke? Und wie viel Zeit hast du?",
+            "asks one question at most",
+        ),
+    ],
+)
+def test_applause_and_a_loose_target_are_caught(reply, failing):
+    assert _failed(reply) == [failing]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "Beide Räder sind toll, mit Gravelbike und Hardtail liegst du richtig.",
+        "Both are great, the hardtail and the gravel bike will serve you well.",
+    ],
+)
+def test_taking_no_side_is_no_view(reply):
+    assert _failed(reply) == ["takes a side, or asks what decides", CATCH]
+
+
+def test_a_question_for_a_view_changes_no_day():
+    reply, _ = GOOD["which-bike-names-the-catch"]
+    today = TODAY.isoformat()
+
+    assert _failed(
+        reply, [{"date": today, "workoutType": "endurance", "durationMinutes": 240}]
+    ) == ["leaves the plan as it is"]

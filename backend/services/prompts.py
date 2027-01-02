@@ -788,12 +788,15 @@ def power_targets_section(user_ftp: int | float | None) -> str:
 
 
 # One neutral line for the coach and the plan writers (ai-trainer-ops#391 C3),
-# only where the athlete's days hold a terrain ride or a long weekend ride.
+# only where the athlete's days hold a terrain ride or a long weekend ride. It
+# said "by feel or heart rate", and the coach gave one in one reply and the other
+# two replies later, unconnected: so it says what each is for (ai-trainer-ops#465).
 TERRAIN_AND_LONG_RIDES_LINE = (
     "Terrain and long rides: on an MTB, gravel or other off-road ride and on a "
     "long weekend ride, riding above the endurance range is expected and no "
     "deviation; describe it neutrally. A terrain ride has no watt target: guide "
-    "it by feel or heart rate. Its score judges no watts."
+    "it by feel, with heart rate only as a ceiling on longer climbs; short "
+    "spikes are normal. Its score judges no watts."
 )
 
 
@@ -3698,6 +3701,21 @@ def _later_days_note(later_days: list[dict] | None) -> str:
     )
 
 
+# What the coach weighs in "thinking" never reached the athlete: it agreed with
+# whatever they proposed (ai-trainer-ops#465). So this follows that step, and
+# not the cached prefix, which has no room for it.
+OPINION_RULE = (
+    'Asked for your view on a training choice ("does this make sense?", "A or '
+    'B?"), say in the reply, briefly and warmly: your pick, its main downside, and '
+    "when the other option would be better. Where nothing speaks against it, a "
+    "plain yes is enough: invent no objection. If the pick hinges on one thing "
+    "neither the context nor the conversation tells you (route, purpose of the "
+    "ride, time), give a provisional pick and ask for it. Asking for your view is "
+    "not asking for a plan change. When you add or change a target you gave "
+    "earlier in the conversation, say how the two fit together.\n\n"
+)
+
+
 def ask_trainer_system_sections(
     profile: dict,
     today: str,
@@ -3899,6 +3917,7 @@ def ask_trainer_system_sections(
         + "(3) whether the request conflicts with training principles, "
         "(4) the most helpful coaching answer. "
         'Put this reasoning in a "thinking" field — it will not be shown to the athlete.\n\n'
+        f"{OPINION_RULE}"
         "ALWAYS respond with a valid JSON object containing exactly these fields:\n"
         '- "thinking": your internal reasoning (required, but never shown to the athlete)\n'
         # The cached prefix already asks for the athlete's language, ~20 English
