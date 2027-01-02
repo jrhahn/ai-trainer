@@ -168,7 +168,8 @@ def test_metrics_chain_prefers_provider_power_over_lossy_stream():
     assert m["normalized_power_w"] == 215
     assert m["normalized_power_w"] != m["avg_power_w"]  # no longer degenerate
     assert m["intensity_factor"] == round(215 / 320, 3)
-    assert m["tss"] == 170.0
+    # From the provider's NP and the app's own FTP (ai-trainer-ops#466).
+    assert (m["tss"], m["tss_source"]) == (170.8, "power")
 
 
 def test_metrics_chain_falls_back_to_stream_without_provider_power():

@@ -35,13 +35,15 @@ describe('a ride’s load in expert mode (ai-trainer-ops#311)', () => {
       <>
         <RideLoadLine ride={ride({ tss: 30, tssSource: 'duration' })} />
         <RideLoadLine ride={ride({ stravaActivityId: 2, tss: 52, tssSource: 'rpe' })} />
-        <RideLoadLine ride={ride({ stravaActivityId: 3, tss: 85, tssSource: 'provider' })} />
+        <RideLoadLine ride={ride({ stravaActivityId: 3, tss: 85, tssSource: 'power' })} />
+        <RideLoadLine ride={ride({ stravaActivityId: 4, tss: 41, tssSource: 'provider' })} />
       </>,
     )
 
     expect(screen.getByText('Load ≈ 30 · estimated from the duration only')).toBeInTheDocument()
     expect(screen.getByText('Load ≈ 52 · estimated from the effort you logged')).toBeInTheDocument()
     expect(screen.getByText('Load 85')).toBeInTheDocument()
+    expect(screen.getByText('Load ≈ 41 · taken from the import source')).toBeInTheDocument()
   })
 
   it('reads German on a German screen', () => {

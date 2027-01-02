@@ -10,7 +10,7 @@ const ride = (fields: Partial<RideMetricPoint>): RideMetricPoint => ({
 })
 
 describe('rideLoad (ai-trainer-ops#311)', () => {
-  it.each(['provider', 'power', 'pace'])('counts a load from %s as measured', (source) => {
+  it.each(['power', 'pace'])('counts a load from %s as measured', (source) => {
     expect(rideLoad(ride({ tss: 84.6, tssSource: source }))).toEqual({ value: 85, estimatedFrom: null })
   })
 
@@ -19,6 +19,8 @@ describe('rideLoad (ai-trainer-ops#311)', () => {
   })
 
   it.each([
+    // The source does not say how it came to its figure (ai-trainer-ops#466).
+    ['provider', 'taken from the import source'],
     ['heart_rate', 'estimated from your heart rate'],
     ['rpe', 'estimated from the effort you logged'],
     ['duration', 'estimated from the duration only'],

@@ -819,6 +819,7 @@ export const DE: Record<string, string> = {
   'Load {value}': 'Belastung {value}',
   'Load ≈ {value}': 'Belastung ≈ {value}',
   'Load {how}': 'Belastung {how}',
+  'taken from the import source': 'von der Importquelle übernommen',
   'estimated from your heart rate': 'aus deiner Herzfrequenz geschätzt',
   'estimated from the effort you logged': 'aus der eingetragenen Anstrengung geschätzt',
   'estimated from the duration only': 'nur aus der Dauer geschätzt',
@@ -2053,8 +2054,8 @@ export const DE: Record<string, string> = {
   'Training load': 'Trainingsbelastung',
   'Each session gets one load figure, in TSS or a TSS equivalent. The app takes the first of these six sources that has a value:':
     'Jede Einheit bekommt eine Belastungszahl, in TSS oder einem TSS-Äquivalent. Die App nimmt die erste dieser sechs Quellen, die einen Wert hat:',
-  'The load the import source computed itself, for example intervals.icu.':
-    'Die Belastung, die die Importquelle selbst berechnet hat, etwa intervals.icu.',
+  'The load the import source computed itself, for example intervals.icu, if it can be right for the duration and the heart rate. For a ride without power, heart rate comes before it.':
+    'Die Belastung, die die Importquelle selbst berechnet hat, etwa intervals.icu, wenn sie zur Dauer und zur Herzfrequenz passen kann. Bei einer Fahrt ohne Leistung kommt die Herzfrequenz davor.',
   'Power, for rides: TSS = hours × IF² × 100, where IF is normalized power divided by FTP.':
     'Leistung, für Fahrten: TSS = Stunden × IF² × 100, wobei IF die Normalized Power geteilt durch die FTP ist.',
   'Grade-adjusted pace, for runs: rTSS against your threshold pace, by the same formula.':
@@ -2160,8 +2161,8 @@ export const DE: Record<string, string> = {
   'Limits': 'Grenzen',
   'The time constants of 42 and 7 days are the common defaults. They are not fitted to you, although people adapt and recover at different rates.':
     'Die Zeitkonstanten von 42 und 7 Tagen sind die üblichen Standardwerte. Sie sind nicht an dich angepasst, obwohl Menschen sich unterschiedlich schnell anpassen und erholen.',
-  'Loads from heart rate, reported effort or duration are estimates. The load per hour for each sport is an assumption.':
-    'Belastungen aus Herzfrequenz, angegebener Anstrengung oder Dauer sind Schätzungen. Die Belastung pro Stunde je Sportart ist eine Annahme.',
+  'Loads from heart rate, the import source, reported effort or duration are estimates. The load per hour for each sport is an assumption.':
+    'Belastungen aus Herzfrequenz, von der Importquelle, aus angegebener Anstrengung oder Dauer sind Schätzungen. Die Belastung pro Stunde je Sportart ist eine Annahme.',
   'No transfer between sports is modelled: a long hike adds nothing to your cycling fitness here.':
     'Übertragung zwischen Sportarten ist nicht modelliert: Eine lange Wanderung bringt deiner Rad-Fitness hier nichts.',
   'The plan comes from a language model. The rules catch the errors they were written for, not every error.':

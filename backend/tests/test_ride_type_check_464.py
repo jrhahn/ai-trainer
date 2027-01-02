@@ -133,8 +133,8 @@ async def test_a_ride_the_browser_brings_has_its_stream(
     assert ride.ride_purpose == "interval_vo2max"
     assert ride.perf_signals
     assert ride.strava_activity_id == intervals_activity_id("i1")
-    # Priced with the provider's own load, as the sync prices it.
-    assert (ride.tss, ride.tss_source) == (21, "provider")
+    # Priced from its power, as the sync prices it.
+    assert (ride.tss, ride.tss_source) == (20.3, "power")
     assert ride_ingest.type_is_checked(ride)
     # The model is asked about the list it was asked about before.
     asked = mock_ai_service["analyse_strava_activities"].await_args.kwargs
