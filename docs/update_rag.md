@@ -129,7 +129,8 @@ a diagnosed limiter, chunks tagged with it are ranked above chunks that merely
 resemble the question (#627).
 
 The surviving top-k chunks are injected into the `ask_trainer` system prompt and
-their titles/DOIs/URLs are returned as `sources`.
+their titles/DOIs/URLs are returned as `sources`.  With nothing retrieved the
+list is empty: a title the model names by itself is not shown as a source.
 
 On SQLite (used in tests) the RAG layer is skipped gracefully and returns an
 empty context.

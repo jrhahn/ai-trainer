@@ -407,13 +407,17 @@ async def test_ask_trainer_response_includes_sources_when_rag_returns_results(
 @pytest.mark.parametrize(
     "sources, titles",
     [
-        (["Periodization", " periodization ", "FTP"], ["Periodization", "FTP"]),
+        # Titles the model named: nothing retrieved backs them.
+        (["Periodization", "FTP"], []),
         (
             [{"title": "B"}, {"title": "A"}, {"title": "b "}, {"title": "A"}],
             ["B", "A"],
         ),
         # Nothing the athlete could read, and nothing that may break the reply.
-        (["A", None, 7, "", "  ", ["A"], {}, {"title": None}, {"doi": "1"}], ["A"]),
+        (
+            [{"title": "A"}, None, 7, "", ["A"], {}, {"title": " "}, {"doi": "1"}],
+            ["A"],
+        ),
         ([], []),
         (None, []),
         ("Periodization", []),
@@ -422,7 +426,7 @@ async def test_ask_trainer_response_includes_sources_when_rag_returns_results(
 def test_each_source_is_listed_once_in_order(sources, titles):
     found = rag.distinct_sources(sources)
 
-    assert [s["title"] if isinstance(s, dict) else s for s in found] == titles
+    assert [s["title"] for s in found] == titles
 
 
 def test_the_first_passage_of_a_work_is_the_one_kept():
@@ -443,20 +447,51 @@ def test_two_works_of_one_title_are_both_kept():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("retrieved", [True, False])
-async def test_the_reply_lists_a_source_once(
-    client, auth_headers, mock_ai_service, retrieved
+@pytest.mark.parametrize(
+    "needs_science, found, shown",
+    [
+        # Two passages of one work are one source.
+        (
+            True,
+            [
+                {
+                    "title": "Polarized Training",
+                    "sourceType": "paper",
+                    "doi": "10.1/p",
+                    "similarity": 0.8,
+                },
+                {"title": "Polarized Training", "doi": "10.1/p"},
+            ],
+            [
+                {
+                    "title": "Polarized Training",
+                    "sourceType": "paper",
+                    "doi": "10.1/p",
+                    "url": None,
+                    "similarity": 0.8,
+                }
+            ],
+        ),
+        # Nothing retrieved, whether the search ran or not: the titles the model
+        # names have no research section behind them.
+        (True, [], []),
+        (False, [], []),
+    ],
+)
+async def test_the_reply_lists_only_what_was_retrieved(
+    client, auth_headers, mock_ai_service, needs_science, found, shown
 ):
-    """Two passages of one work, or a title the model named twice (ai-trainer-ops#465)."""
-    twice = [{"title": "Polarized Training"}, {"title": "Polarized Training"}]
-    mock_ai_service["classify_question"].return_value = {"needs_science_rag": retrieved}
+    """A title the model named was an empty bullet (ai-trainer-ops#465)."""
+    mock_ai_service["classify_question"].return_value = {
+        "needs_science_rag": needs_science
+    }
     mock_ai_service["ask_trainer"].return_value = {
         **mock_ai_service["ask_trainer"].return_value,
-        "sources": ["Tapering", "tapering"],
+        "sources": ["Tapering", {"title": "Periodization"}],
     }
     with patch(
         "routers.ai.retrieve_cycling_context",
-        new=AsyncMock(return_value=("Two passages.", twice)),
+        new=AsyncMock(return_value=("Passages." if found else "", found)),
     ):
         response = await client.post(
             "/api/v1/ai/ask-trainer",
@@ -465,7 +500,7 @@ async def test_the_reply_lists_a_source_once(
         )
 
     assert response.status_code == 200
-    assert response.json()["sources"] == (twice[:1] if retrieved else ["Tapering"])
+    assert response.json()["sources"] == shown
 
 
 @pytest.mark.asyncio

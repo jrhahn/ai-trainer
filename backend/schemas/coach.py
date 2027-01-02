@@ -32,6 +32,16 @@ class AnalyseActivitiesRequest(CamelModel):
     source: Literal["strava", "intervals"] = "strava"
 
 
+class CoachSourceSchema(CamelModel):
+    """One work of the knowledge base retrieved for the question."""
+
+    title: str
+    source_type: Optional[str] = None
+    doi: Optional[str] = None
+    url: Optional[str] = None
+    similarity: Optional[float] = None
+
+
 class AskTrainerRequest(CamelModel):
     # Bounded so a single message cannot carry ~75k tokens of model spend or an
     # empty bubble (ops#132). 8000 chars is ~2k tokens — generous for a typed
@@ -143,7 +153,7 @@ class AskTrainerResponse(CamelModel):
     message_id: Optional[str] = None
     plan_updates: Optional[list[PlanDayUpdateSchema]] = None
     updated_plan: Optional[list[Any]] = None
-    sources: Optional[list[Any]] = None
+    sources: Optional[list[CoachSourceSchema]] = None
     ride_label_updates: Optional[list[RideLabelUpdateSchema]] = None
     physiology_rationale: Optional[str] = None
     context_rationale: Optional[str] = None
