@@ -20,6 +20,7 @@ import services.ai_service as ai_service
 from services.prompts import (
     BADGE_GROUNDING_RULE,
     COACH_PERSONA,
+    OPINION_RULE,
     ask_trainer_plan_updates_rule,
     coach_static_prefix,
     ride_metrics_context_section,
@@ -125,3 +126,17 @@ PLAN_UPDATES_RULE_MAX_CHARS = 7500
 def test_the_fixed_rules_stay_as_short_as_they_were_made():
     assert len(coach_static_prefix()) <= PREFIX_MAX_CHARS
     assert len(ask_trainer_plan_updates_rule(None)) <= PLAN_UPDATES_RULE_MAX_CHARS
+
+
+def test_the_view_rule_follows_the_reasoning_it_brings_into_the_reply():
+    """The coach weighed the catch in "thinking" only (ai-trainer-ops#465). The
+    rule is no part of the cached prefix, which has no room for it."""
+    prompt = BUILDERS["ask_trainer_minimal"]()
+
+    assert prompt.count(OPINION_RULE) == 1
+    assert OPINION_RULE not in coach_static_prefix()
+    assert (
+        prompt.index('"thinking" field')
+        < prompt.index(OPINION_RULE)
+        < prompt.index("ALWAYS respond")
+    )

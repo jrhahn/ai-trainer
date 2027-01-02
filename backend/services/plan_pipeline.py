@@ -1528,7 +1528,7 @@ def _with_class_watts(day: dict, ftp: float | None) -> dict:
 
     Only a ride has watts: a run, a walk or a gym day is left as it is. A
     terrain ride (MTB, gravel) has none either: power swings with the ground
-    there, and it is guided by feel or heart rate (ai-trainer-ops#391 C3).
+    there, and it is guided by feel and heart rate (ai-trainer-ops#391 C3).
     """
     if not isinstance(day, dict):
         return day

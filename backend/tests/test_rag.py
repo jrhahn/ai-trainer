@@ -404,6 +404,70 @@ async def test_ask_trainer_response_includes_sources_when_rag_returns_results(
     assert body["sources"][0]["title"] == "Power Zones"
 
 
+@pytest.mark.parametrize(
+    "sources, titles",
+    [
+        (["Periodization", " periodization ", "FTP"], ["Periodization", "FTP"]),
+        (
+            [{"title": "B"}, {"title": "A"}, {"title": "b "}, {"title": "A"}],
+            ["B", "A"],
+        ),
+        # Nothing the athlete could read, and nothing that may break the reply.
+        (["A", None, 7, "", "  ", ["A"], {}, {"title": None}, {"doi": "1"}], ["A"]),
+        ([], []),
+        (None, []),
+        ("Periodization", []),
+    ],
+)
+def test_each_source_is_listed_once_in_order(sources, titles):
+    found = rag.distinct_sources(sources)
+
+    assert [s["title"] if isinstance(s, dict) else s for s in found] == titles
+
+
+def test_the_first_passage_of_a_work_is_the_one_kept():
+    best = {"title": "Polarized Training", "similarity": 0.8}
+    worse = {"title": "polarized training", "similarity": 0.7}
+
+    assert rag.distinct_sources([best, worse]) == [best]
+
+
+def test_two_works_of_one_title_are_both_kept():
+    works = [
+        {"title": "Tapering", "doi": "10.1/a"},
+        {"title": "Tapering", "doi": "10.1/b"},
+        {"title": "Tapering", "doi": "10.1/A"},
+    ]
+
+    assert rag.distinct_sources(works) == works[:2]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("retrieved", [True, False])
+async def test_the_reply_lists_a_source_once(
+    client, auth_headers, mock_ai_service, retrieved
+):
+    """Two passages of one work, or a title the model named twice (ai-trainer-ops#465)."""
+    twice = [{"title": "Polarized Training"}, {"title": "Polarized Training"}]
+    mock_ai_service["classify_question"].return_value = {"needs_science_rag": retrieved}
+    mock_ai_service["ask_trainer"].return_value = {
+        **mock_ai_service["ask_trainer"].return_value,
+        "sources": ["Tapering", "tapering"],
+    }
+    with patch(
+        "routers.ai.retrieve_cycling_context",
+        new=AsyncMock(return_value=("Two passages.", twice)),
+    ):
+        response = await client.post(
+            "/api/v1/ai/ask-trainer",
+            headers=auth_headers,
+            json={"question": "Why polarized training?"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["sources"] == (twice[:1] if retrieved else ["Tapering"])
+
+
 @pytest.mark.asyncio
 async def test_ask_trainer_response_has_no_sources_when_rag_returns_empty(
     client, auth_headers, mock_ai_service

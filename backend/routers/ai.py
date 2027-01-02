@@ -79,6 +79,7 @@ from services.dates import app_today, app_today_iso, request_timezone
 from services.intervals_service import intervals_activity_id
 from services.knowledge_topics import topics_for_limiter
 from services.rag import (
+    distinct_sources,
     knowledge_corpus_is_populated,
     retrieve_cycling_context,
 )
@@ -1154,8 +1155,8 @@ def _ask_trainer_response(
     # Merge RAG retrieval sources into the result.
     # rag_sources contains the full metadata for all retrieved chunks;
     # use them as the authoritative sources list when RAG context was retrieved.
-    if rag_sources:
-        result["sources"] = rag_sources
+    # Either way each work is listed once (ai-trainer-ops#465).
+    result["sources"] = distinct_sources(rag_sources or result.get("sources"))
 
     if outcome.ride_label_updates:
         result["ride_label_updates"] = outcome.ride_label_updates
