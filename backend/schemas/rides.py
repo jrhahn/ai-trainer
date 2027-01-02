@@ -243,7 +243,7 @@ class RideMetricSchema(CamelModel):
     normalized_power_w: Optional[int] = None
     intensity_factor: Optional[float] = None
     tss: Optional[float] = None
-    # "provider" / "power" / "heart_rate" / "duration" — the browser needs it to
+    # A rung of ``domain.training_load`` — the browser needs it to
     # avoid labelling an estimated load as a measured TSS (#579).
     tss_source: Optional[str] = None
     ftp_used: Optional[int] = None

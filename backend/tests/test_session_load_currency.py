@@ -53,18 +53,21 @@ def test_the_rungs_are_consulted_strongest_first():
         "max_heart_rate": 190,
         "perceived_effort": 4,
     }
-    assert session_load(LoadSignals(**everything)).source == LOAD_SOURCE_PROVIDER
+    assert session_load(LoadSignals(**everything)).source == LOAD_SOURCE_POWER
 
-    without_provider = {**everything, "provider_load": None}
-    assert session_load(LoadSignals(**without_provider)).source == LOAD_SOURCE_POWER
-
-    without_power = {**without_provider, "power_tss": None}
+    without_power = {**everything, "power_tss": None}
     assert session_load(LoadSignals(**without_power)).source == LOAD_SOURCE_HEART_RATE
+    # Off the bike the provider's figure comes before heart rate.
+    hike = {**without_power, "sport_type": "Hike"}
+    assert session_load(LoadSignals(**hike)).source == LOAD_SOURCE_PROVIDER
 
     without_hr = {**without_power, "avg_hr_bpm": None}
-    assert session_load(LoadSignals(**without_hr)).source == LOAD_SOURCE_RPE
+    assert session_load(LoadSignals(**without_hr)).source == LOAD_SOURCE_PROVIDER
 
-    without_rpe = {**without_hr, "perceived_effort": None}
+    without_provider = {**without_hr, "provider_load": None}
+    assert session_load(LoadSignals(**without_provider)).source == LOAD_SOURCE_RPE
+
+    without_rpe = {**without_provider, "perceived_effort": None}
     assert session_load(LoadSignals(**without_rpe)).source == LOAD_SOURCE_DURATION
 
 
@@ -109,7 +112,7 @@ def test_every_sport_yields_a_load_once_a_duration_is_known(sport_type):
 @pytest.mark.parametrize(
     "source,unit,confidence",
     [
-        (LOAD_SOURCE_PROVIDER, LOAD_UNIT_TSS, CONFIDENCE_HIGH),
+        (LOAD_SOURCE_PROVIDER, LOAD_UNIT_TSS_EQUIVALENT, CONFIDENCE_MEDIUM),
         (LOAD_SOURCE_POWER, LOAD_UNIT_TSS, CONFIDENCE_HIGH),
         (LOAD_SOURCE_HEART_RATE, LOAD_UNIT_TSS_EQUIVALENT, CONFIDENCE_MEDIUM),
         (LOAD_SOURCE_RPE, LOAD_UNIT_TSS_EQUIVALENT, CONFIDENCE_MEDIUM),
@@ -117,8 +120,8 @@ def test_every_sport_yields_a_load_once_a_duration_is_known(sport_type):
     ],
 )
 def test_each_rung_declares_its_unit_and_its_confidence(source, unit, confidence):
-    """Everything lands on one scale so CTL/ATL can add it up, but only the top
-    two are TSS in the sense an athlete's training software means it."""
+    """Everything lands on one scale so CTL/ATL can add it up, but only power
+    and pace are TSS in the sense an athlete's training software means it."""
     signals = {
         LOAD_SOURCE_PROVIDER: LoadSignals(provider_load=80.0),
         LOAD_SOURCE_POWER: LoadSignals(power_tss=80.0),

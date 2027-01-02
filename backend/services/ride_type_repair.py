@@ -8,10 +8,10 @@ intervals.icu's activity list for the stored ones, once.
 
 **Which rides.** A row does not say which door it came through. Taken are rides
 from intervals.icu stored as exactly "cycling", without stream signals and
-without intervals.icu's own load (:func:`needs_repair`): this door fetches no
+not priced from intervals.icu's own load (:func:`needs_repair`): this door fetches no
 stream and passes no load on, the sync and the import do both, and intervals.icu
 itself names no activity "cycling". What else could look like that is a ride the
-sync stored while intervals.icu gave it no type, no power stream and no load; it
+sync stored while intervals.icu gave it no type and no power stream; it
 gets its own type from its own provider, so nothing is lost. A session the
 athlete typed in and a file they uploaded have another source.
 

@@ -2188,7 +2188,7 @@ class RideMetric(Base):
     normalized_power_w: Mapped[int | None] = mapped_column(Integer, nullable=True)
     intensity_factor: Mapped[float | None] = mapped_column(nullable=True)
     tss: Mapped[float | None] = mapped_column(nullable=True)
-    # Where ``tss`` came from: "provider", "power", "heart_rate" or "duration"
+    # Where ``tss`` came from: "power", "provider", "pace", "heart_rate", "rpe" or "duration"
     # (``domain.training_load``). A session without a power meter used to enter
     # the fitness chain as a rest day; it now carries a derived load instead, and
     # a derived load that does not say so cannot be reasoned about later — the

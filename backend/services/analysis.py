@@ -2181,6 +2181,29 @@ def stream_avg_hr(streams: dict) -> float | None:
     return sum(samples) / len(samples)
 
 
+# A strap that recorded less than this share of a session says too little about the
+# rest of it to price it (ai-trainer-ops#466).
+MIN_HR_COVERAGE_FOR_LOAD = 0.5
+
+
+def _heart_rate_for_load(streams: dict, avg_hr_bpm: float | None) -> float | None:
+    """The average heart rate the load may be priced from, or ``None``.
+
+    The reported average, unless the stream shows that the sensor was off for most
+    of the session: then there is none.
+    """
+    quality = efficiency_factor.hr_stream_quality(
+        (streams.get("heartrate") or {}).get("data") or [],
+        (streams.get("time") or {}).get("data") or [],
+    )
+    if (
+        quality is not None
+        and quality[efficiency_factor.HR_COVERAGE_KEY] < MIN_HR_COVERAGE_FOR_LOAD
+    ):
+        return None
+    return avg_hr_bpm
+
+
 def compute_ride_performance_signals(
     streams: dict,
     duration_seconds: int | None = None,
@@ -2626,7 +2649,7 @@ def build_ride_metrics_chain(
             intervals = ride_type.intervals
 
         # --- Prefer the provider's own headline figures over stream recompute ---
-        # Providers (intervals.icu / Strava) compute avg/NP/TSS from full-resolution
+        # Providers (intervals.icu / Strava) compute avg/NP from full-resolution
         # data. The stream we ingest can be downsampled or gap-stripped, which both
         # inflates the sample-count mean and collapses NP onto avg (#466: avg == NP,
         # ~20 W above Strava). Trust the provider figure when present; the stream
@@ -2637,11 +2660,9 @@ def build_ride_metrics_chain(
         # and provider-ness is not what makes a number comparable to a cycling
         # FTP (#711).
         #
-        # The provider's *load* is not gated. It is the first rung of the load
-        # ladder precisely because the provider computed it for the sport it
-        # was — intervals.icu's figure for a run is its own run load, not a
-        # cycling TSS — so dropping it here would replace a better number with
-        # our own estimate for exactly the sessions that have least to go on.
+        # The provider's *load* is not gated: intervals.icu's figure for a run is
+        # its own run load, not a cycling TSS. ``session_load`` decides when it
+        # counts; a ride with power is priced from its watts (ai-trainer-ops#466).
         summary_avg = ride.get("_summary_avg_power_w") if power_applies else None
         summary_np = ride.get("_summary_np_w") if power_applies else None
         summary_tss = ride.get("_summary_tss")
@@ -2679,9 +2700,10 @@ def build_ride_metrics_chain(
                 duration_seconds=ride.get("duration_seconds"),
                 provider_load=summary_tss,
                 power_tss=tss,
+                power_recorded=avg_power is not None or np_value is not None,
                 gap_speed_m_s=run_model.mean_gap_speed(perf_signals),
                 threshold_speed_m_s=threshold_speed,
-                avg_hr_bpm=avg_hr_bpm,
+                avg_hr_bpm=_heart_rate_for_load(streams, avg_hr_bpm),
                 max_heart_rate=max_heart_rate,
                 resting_heart_rate=resting_heart_rate,
                 perceived_effort=ride.get("_reported_effort"),

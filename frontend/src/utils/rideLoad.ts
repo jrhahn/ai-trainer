@@ -1,13 +1,14 @@
 import type { RideMetricPoint } from '../store/useAppStore'
 import { activityNoun } from './activityType'
 
-/** The rungs a device or a provider measured: the backend's
+/** The rungs a device measured: the backend's
  *  domain/training_load.MEASURED_LOAD_SOURCES. A row with no source predates
  *  #579, and the coach's prompts count it as measured too (format_load). */
-const MEASURED_LOAD_SOURCES = new Set(['provider', 'power', 'pace'])
+const MEASURED_LOAD_SOURCES = new Set(['power', 'pace'])
 
 /** What an estimated load came from, as the athlete reads it (ai-trainer-ops#311). */
 const ESTIMATED_FROM: Record<string, string> = {
+  provider: 'taken from the import source',
   heart_rate: 'estimated from your heart rate',
   rpe: 'estimated from the effort you logged',
   duration: 'estimated from the duration only',
@@ -16,7 +17,7 @@ const ESTIMATED_FROM: Record<string, string> = {
 export interface RideLoad {
   /** The load, rounded as the coach's prompts round it. */
   value: number
-  /** How it was estimated, or null when it was measured. */
+  /** How it was estimated, or null when it was measured here. */
   estimatedFrom: string | null
 }
 

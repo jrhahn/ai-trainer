@@ -136,7 +136,9 @@ def _priced(day: str, load: float, number: int, sport: str = "Ride") -> dict:
         "strava_activity_id": number,
         "activity_date": day,
         "sport_type": sport,
-        "duration_seconds": 3600,
+        # As long as the load takes: one no hour can hold is not taken from the
+        # provider (ai-trainer-ops#466).
+        "duration_seconds": max(3600, round(load * 36)),
         "streams": {},
         "_summary_tss": load,
     }

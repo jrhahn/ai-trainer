@@ -485,8 +485,9 @@ def test_recalculate_metric_chain_keeps_a_derived_load():
     assert gym.atl_after > 0.0
 
 
-def test_recalculate_metric_chain_does_not_overwrite_a_provider_load():
-    """The provider computed that figure from data we never had (#579)."""
+def test_recalculate_metric_chain_prices_a_provider_ride_from_its_power():
+    """With normalized power and an FTP the app computes the load itself
+    (ai-trainer-ops#466); a provider's figure for a session without stays (#579)."""
     from services.metrics_service import _recalculate_metric_chain
 
     ride = MagicMock()
@@ -497,13 +498,19 @@ def test_recalculate_metric_chain_does_not_overwrite_a_provider_load():
     ride.tss = 88.0
     ride.tss_source = "provider"
 
-    _recalculate_metric_chain([ride], ftp_value=200)
+    run = MagicMock()
+    run.normalized_power_w = 250.0
+    run.duration_seconds = 3600
+    run.activity_date = "2026-08-06"
+    run.sport_type = "Run"
+    run.tss = 88.0
+    run.tss_source = "provider"
 
-    assert ride.tss == 88.0
-    assert ride.tss_source == "provider"
-    # The intensity factor is still restated against the new FTP: it describes
-    # power against threshold, which is exactly what changed.
+    _recalculate_metric_chain([ride, run], ftp_value=200)
+
+    assert (ride.tss, ride.tss_source) == (156.2, "power")
     assert ride.intensity_factor == 1.25
+    assert (run.tss, run.tss_source) == (88.0, "provider")
 
 
 def test_recalculate_metric_chain_gap_between_rides():

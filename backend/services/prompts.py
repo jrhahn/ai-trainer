@@ -98,8 +98,9 @@ BADGE_GROUNDING_RULE = (
 ESTIMATED_LOAD_RULE = (
     "A load written as 'load ~N' was estimated, not measured: that session had no "
     "power meter, so the figure comes from heart rate, from the athlete's own "
-    "reported effort, or from time on task — each line says which, and how much "
-    "weight it carries. Medium confidence (heart rate, reported effort) is real "
+    "reported effort, from the provider the activity was imported from, or from "
+    "time on task — each line says which, and how much weight it carries. Medium "
+    "confidence (heart rate, reported effort, provider-computed) is real "
     "evidence about how hard the session was; low confidence (time on task) only "
     "says how long it lasted, so lean on the athlete's account over it. Count "
     "every one of them as real fatigue — it is why CTL/ATL/TSB move — but do not "
@@ -5374,6 +5375,7 @@ def refresh_login_summary_user(
     latest_ride_sport_type: str | None = None,
     latest_ride_avg_power_w: int | None = None,
     latest_ride_tss: float | None = None,
+    latest_ride_tss_source: str | None = None,
     latest_ride_date: str | None = None,
 ) -> str:
     """Build the user message for login summary generation from existing assessment data.
@@ -5471,7 +5473,7 @@ def refresh_login_summary_user(
         if latest_ride_avg_power_w is not None:
             recorded.append(f"average power {round(latest_ride_avg_power_w)} W")
         if latest_ride_tss is not None:
-            recorded.append(f"TSS {round(float(latest_ride_tss))}")
+            recorded.append(format_load(latest_ride_tss, latest_ride_tss_source))
         if recorded:
             parts.append(
                 "Figures recorded for the most recent activity: "

@@ -141,8 +141,12 @@ export default function MethodPage({ language }: { language: Language }) {
               )}
             </p>
             <ol className="list-decimal space-y-1.5 pl-5 marker:text-gray-400">
-              <li>{t('The load the import source computed itself, for example intervals.icu.')}</li>
               <li>{t('Power, for rides: TSS = hours × IF² × 100, where IF is normalized power divided by FTP.')}</li>
+              <li>
+                {t(
+                  'The load the import source computed itself, for example intervals.icu, if it can be right for the duration and the heart rate. For a ride without power, heart rate comes before it.',
+                )}
+              </li>
               <li>{t('Grade-adjusted pace, for runs: rTSS against your threshold pace, by the same formula.')}</li>
               <li>
                 {t(
@@ -329,7 +333,7 @@ export default function MethodPage({ language }: { language: Language }) {
                   'The time constants of 42 and 7 days are the common defaults. They are not fitted to you, although people adapt and recover at different rates.',
                 ),
                 t(
-                  'Loads from heart rate, reported effort or duration are estimates. The load per hour for each sport is an assumption.',
+                  'Loads from heart rate, the import source, reported effort or duration are estimates. The load per hour for each sport is an assumption.',
                 ),
                 t('No transfer between sports is modelled: a long hike adds nothing to your cycling fitness here.'),
                 t(

@@ -321,8 +321,10 @@ def test_a_powered_ride_still_reports_a_measured_load():
     assert metrics[0]["tss"] > 0
 
 
-def test_the_provider_load_is_not_replaced_by_anything_we_derive():
-    ride = _activity_without_power("MountainBikeRide")
+def test_a_sessions_provider_load_is_not_replaced_by_a_heart_rate_estimate():
+    """Outside cycling; a bike ride without power is priced from its heart rate
+    (ai-trainer-ops#466)."""
+    ride = _activity_without_power("Hike")
     ride["_summary_tss"] = 63.0
     ride["_summary_avg_hr_bpm"] = 150
 

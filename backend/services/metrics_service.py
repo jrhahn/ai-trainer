@@ -19,13 +19,14 @@ import models
 from services import assessment_pipeline
 from domain import plan_compliance, run_model
 from services.analysis import compute_ride_tss
+from domain.activity_identity import power_model_applies
 from domain.fitness_ledger import (
     LoadLedger,
     days_between,
     ledger_from_metric,
     ledger_sport,
 )
-from domain.training_load import LOAD_SOURCE_PACE, LOAD_SOURCE_POWER
+from domain.training_load import LOAD_SOURCE_PACE, LOAD_SOURCE_POWER, format_load
 
 logger = logging.getLogger(__name__)
 
@@ -126,7 +127,7 @@ def build_last_ride_feedback(metric: models.RideMetric, ftp_value: int) -> str:
     if metric.intensity_factor is not None:
         details.append(f"IF {metric.intensity_factor:.2f}")
     if metric.tss is not None:
-        details.append(f"TSS {round(metric.tss)}")
+        details.append(format_load(metric.tss, metric.tss_source))
 
     # Written by a recalculation and by a sync alike, so it says what the figures
     # are, not that anything was recalculated. A sync may know no FTP at all.
@@ -348,7 +349,16 @@ def _recalculate_metric_chain(
             if metric.tss_source == LOAD_SOURCE_PACE and threshold_speed is not None
             else None
         )
-        if metric.tss_source in (None, LOAD_SOURCE_POWER) and np_w and duration_s > 0:
+        # A ride with normalized power belongs on the power rung, also one priced
+        # from something else while the athlete had no FTP (ai-trainer-ops#466).
+        if (
+            np_w
+            and duration_s > 0
+            and (
+                metric.tss_source in (None, LOAD_SOURCE_POWER)
+                or power_model_applies(metric.sport_type)
+            )
+        ):
             new_tss = compute_ride_tss(float(duration_s), float(np_w), ftp_float)
             new_source = LOAD_SOURCE_POWER if new_tss is not None else None
         elif pace_speed is not None:

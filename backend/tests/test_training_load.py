@@ -31,8 +31,9 @@ RESTING_HR = 50
 # --- The ladder, rung by rung ---------------------------------------------
 
 
-def test_the_provider_figure_wins_over_everything_we_could_derive():
-    """It was computed from full-resolution data we never received."""
+def test_power_wins_over_the_provider_figure():
+    """The provider's is the same formula against the FTP stored there
+    (ai-trainer-ops#466)."""
     load = resolve_training_load(
         provider_tss=88.0,
         power_tss=94.0,
@@ -41,7 +42,7 @@ def test_the_provider_figure_wins_over_everything_we_could_derive():
         avg_hr_bpm=150,
         max_heart_rate=MAX_HR,
     )
-    assert (load.tss, load.source) == (88.0, LOAD_SOURCE_PROVIDER)
+    assert (load.tss, load.source) == (94.0, LOAD_SOURCE_POWER)
 
 
 def test_power_wins_over_heart_rate():
@@ -103,7 +104,7 @@ def test_a_derived_load_never_displaces_a_measured_one():
 
 
 def test_measured_and_estimated_are_distinguishable():
-    measured = resolve_training_load(provider_tss=88.0)
+    measured = resolve_training_load(power_tss=88.0)
     estimated = resolve_training_load(duration_seconds=3600, sport_type="Yoga")
     assert measured is not None and estimated is not None
     assert measured.is_measured
@@ -224,7 +225,11 @@ def test_an_unknown_sport_costs_no_less_than_the_cheapest_known_one():
 
 def test_a_measured_load_reads_as_tss_and_an_estimate_does_not():
     assert format_load(94, LOAD_SOURCE_POWER) == "TSS 94"
-    assert format_load(88, LOAD_SOURCE_PROVIDER) == "TSS 88"
+    # It does not say what it was made from (ai-trainer-ops#466).
+    assert (
+        format_load(88, LOAD_SOURCE_PROVIDER)
+        == "load ~88 (provider-computed, medium confidence)"
+    )
     assert (
         format_load(28, LOAD_SOURCE_HEART_RATE)
         == "load ~28 (estimated from HR, medium confidence)"

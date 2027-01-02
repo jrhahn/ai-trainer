@@ -55,11 +55,12 @@ ATL_TIME_CONSTANT_DAYS = 7.0
 ALPHA_CTL = 1.0 - math.exp(-1.0 / CTL_TIME_CONSTANT_DAYS)
 ALPHA_ATL = 1.0 - math.exp(-1.0 / ATL_TIME_CONSTANT_DAYS)
 
-# The rules the stored chain values were computed with. Raised when a rule changes
-# what a stored ride's CTL, ATL or TSB should be: ``services.load_chain_replay``
+# The rules the stored loads and chain values were computed with. Raised when a rule
+# changes what a stored ride's load, CTL, ATL or TSB should be: ``services.load_chain_replay``
 # then replays every athlete whose ``User.load_chain_version`` is behind, once.
 # 1: a second session on one day decays nothing (ai-trainer-ops#408).
-LOAD_CHAIN_VERSION = 1
+# 2: a provider's load no longer comes first (ai-trainer-ops#466).
+LOAD_CHAIN_VERSION = 2
 
 # The rung a session goes to when nothing at all can be said about its sport.
 # A backstop rather than a live path — ``power_model_applies`` already answers

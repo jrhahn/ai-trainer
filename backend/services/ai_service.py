@@ -25,6 +25,7 @@ from . import metrics, output_audit, plan_priors, token_accounting
 from domain import heart_rate_zones, race_facts, untrusted_text
 from domain.german_spelling import with_eszett
 from domain.heart_rate_zones import HeartRateZones
+from domain.training_load import MEASURED_LOAD_SOURCES, format_load
 from domain.day_words import (
     DAY_ANNOTATION_RULE,
     annotate_day_words,
@@ -654,7 +655,7 @@ def _fallback_login_summary_from_rides(
     descriptor_text = f" ({', '.join(descriptors)})" if descriptors else ""
     load_bits: list[str] = []
     if tss is not None:
-        load_bits.append(f"TSS {round(float(tss))}")
+        load_bits.append(format_load(tss, getattr(latest, "tss_source", None)))
     if ctl is not None:
         # Sport-qualified: this is the latest activity's own sport's fitness,
         # where the ATL beside it is the athlete's aggregate (#713).
@@ -707,7 +708,12 @@ def _german_fallback_login_summary(latest: object) -> str:
 
     load_bits: list[str] = []
     if tss is not None:
-        load_bits.append(f"TSS {round(float(tss))}")
+        source = getattr(latest, "tss_source", None)
+        load_bits.append(
+            f"TSS {round(float(tss))}"
+            if source is None or source in MEASURED_LOAD_SOURCES
+            else f"Belastung ~{round(float(tss))} (geschätzt)"
+        )
     if ctl is not None:
         load_bits.append(f"{_german_load_label(ctl_label(latest))} {number(ctl)}")
     if atl is not None:
@@ -4922,6 +4928,7 @@ async def generate_login_summary(
     latest_ride_sport_type: str | None = None,
     latest_ride_avg_power_w: int | None = None,
     latest_ride_tss: float | None = None,
+    latest_ride_tss_source: str | None = None,
     latest_ride_date: str | None = None,
     reply_language: str | None = None,
 ) -> str:
@@ -4955,6 +4962,7 @@ async def generate_login_summary(
         latest_ride_sport_type=latest_ride_sport_type,
         latest_ride_avg_power_w=latest_ride_avg_power_w,
         latest_ride_tss=latest_ride_tss,
+        latest_ride_tss_source=latest_ride_tss_source,
         latest_ride_date=(
             anchored_activity_date(latest_ride_date, today)
             if latest_ride_date
