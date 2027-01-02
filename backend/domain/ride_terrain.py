@@ -7,7 +7,7 @@ the athlete rides.
 
 - On terrain (MTB, gravel, cyclocross) power swings with the ground, so a
   terrain ride gets no watt target and its score judges no watts: it is guided
-  by feel or heart rate (``domain.power_targets.with_class_target``,
+  by feel and heart rate (``domain.power_targets.with_class_target``,
   ``domain.plan_compliance``).
 - A weekend day on which the athlete is available and has ridden long often
   enough lately is a long-ride day: an endurance ride there is a window of
