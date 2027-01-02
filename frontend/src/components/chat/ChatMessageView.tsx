@@ -41,6 +41,8 @@ export default function ChatMessageView({
   const t = useT()
   const healthNotes = (msg.notes ?? []).filter(isHealthNote)
   const otherNotes = (msg.notes ?? []).filter((note) => !isHealthNote(note))
+  // An entry without a title was an empty bullet (ai-trainer-ops#465).
+  const sources = (msg.sources ?? []).filter((source) => source?.title?.trim())
   return (
     <div className={`flex gap-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
       {msg.role === 'assistant' && <CoachAvatar />}
@@ -98,11 +100,11 @@ export default function ChatMessageView({
         {msg.role === 'assistant' && msg.reportedSession && (
           <ReportedSessionOffer session={msg.reportedSession} />
         )}
-        {msg.role === 'assistant' && msg.sources && msg.sources.length > 0 && (
+        {msg.role === 'assistant' && sources.length > 0 && (
           <div className="mt-2 border-t border-gray-100 pt-2">
             <p className="mb-1 font-medium text-gray-700">{t('Sources')}</p>
             <ul className="space-y-0.5">
-              {msg.sources.map((source, idx) => (
+              {sources.map((source, idx) => (
                 <li key={idx} className="text-gray-500">
                   {source.url ? (
                     <a

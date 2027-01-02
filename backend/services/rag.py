@@ -123,25 +123,25 @@ async def knowledge_corpus_is_populated(db: AsyncSession) -> bool:
     return _corpus_populated
 
 
-def distinct_sources(sources: Any) -> list[Any]:
+def distinct_sources(sources: Any) -> list[dict[str, Any]]:
     """``sources`` with each work once, the first one kept, in order.
 
     Several passages of one work are retrieved together, and each brought its
     own entry, so the athlete read the same title twice (ai-trainer-ops#465).
-    Takes retrieved entries (dicts) and the titles the model names (strings);
-    titles compare trimmed and without case. Two works that share a title but
-    not a DOI or URL are both kept. An entry without a title shows the athlete
-    nothing and is left out, and anything but a list counts as none.
+    Titles compare trimmed and without case. Two works that share a title but
+    not a DOI or URL are both kept. Only a retrieved entry (a dict) with a title
+    counts: anything else shows the athlete nothing and is left out.
     """
     if not isinstance(sources, list):
         return []
-    distinct: dict[tuple[str, str], Any] = {}
+    distinct: dict[tuple[str, str], dict[str, Any]] = {}
     for source in sources:
-        work = source if isinstance(source, dict) else {"title": source}
-        title = work.get("title")
+        if not isinstance(source, dict):
+            continue
+        title = source.get("title")
         if not isinstance(title, str) or not title.strip():
             continue
-        link = str(work.get("doi") or work.get("url") or "")
+        link = str(source.get("doi") or source.get("url") or "")
         key = (" ".join(title.split()).casefold(), link.strip().casefold())
         distinct.setdefault(key, source)
     return list(distinct.values())
